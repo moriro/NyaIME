@@ -57,22 +57,59 @@ internal fun ClipboardHistoryLimitsSetting() {
         }
     }
     val shown = limits ?: ClipboardHistoryLimits(ClipboardRetention.DEFAULT_COUNT, ClipboardRetention.DEFAULT_DAYS)
+    var draftCount by remember(shown.maxCount) { mutableStateOf(shown.maxCount) }
+    var draftDays by remember(shown.keepDays) { mutableStateOf(shown.keepDays) }
     SettingsSection(title = "历史记录", content = {
-        HistoryLimitChoices("数量上限", "超出时删除最早的，固定和分组的不算", ClipboardRetention.COUNT_OPTIONS,
-            shown.maxCount, ClipboardRetention::countLabel, "clipboard-max-count", enabled = limits != null) {
-            choose(shown.copy(maxCount = it))
-        }
-        HistoryLimitChoices("保留时间", "到期自动删除，固定和分组的保留", ClipboardRetention.DAY_OPTIONS,
-            shown.keepDays, ClipboardRetention::daysLabel, "clipboard-keep-days", enabled = limits != null) {
-            choose(shown.copy(keepDays = it))
-        }
-        // 用户 11-17：剪贴板图片限制大小，默认 200 MB，可以调。
-        val images = remember(context) { ClipboardImages.getInstance(context) }
-        var imageMb by remember { mutableStateOf(images.cacheLimitMb()) }
-        HistoryLimitChoices("图片占用上限", "超出时删除最早的图片，固定的保留", CLIPBOARD_IMAGE_CACHE_MB_OPTIONS,
-            imageMb, ::clipboardImageCacheMbLabel, "clipboard-image-cache", enabled = true) {
-            imageMb = it
-            images.setCacheLimitMb(it)
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+            NumericSliderRow(
+                title = "数量上限",
+                subtitle = if (draftCount == 0) "不限（固定和分组的不计入）" else "最多保留 $draftCount 条，0 为不限",
+                value = draftCount.toFloat(),
+                valueRange = 0f..5000f,
+                step = 100f,
+                unit = "条",
+                defaultValue = ClipboardRetention.DEFAULT_COUNT.toFloat(),
+                enabled = limits != null,
+                sliderTag = "clipboard-max-count-slider",
+                onValueChange = { draftCount = (kotlin.math.round(it / 100f) * 100).toInt().coerceIn(0, 5000) },
+                onValueChangeFinished = {
+                    if (draftCount != shown.maxCount) choose(shown.copy(maxCount = draftCount))
+                },
+                modifier = Modifier.settingsSearchAnchor("数量上限"),
+            )
+            androidx.compose.material3.HorizontalDivider()
+            NumericSliderRow(
+                title = "保留时间",
+                subtitle = if (draftDays == 0) "不过期（固定和分组的始终保留）" else "$draftDays 天后自动清理，0 为不过期",
+                value = draftDays.toFloat(),
+                valueRange = 0f..365f,
+                step = 1f,
+                unit = "天",
+                defaultValue = ClipboardRetention.DEFAULT_DAYS.toFloat(),
+                enabled = limits != null,
+                sliderTag = "clipboard-keep-days-slider",
+                onValueChange = { draftDays = kotlin.math.round(it).toInt().coerceIn(0, 365) },
+                onValueChangeFinished = {
+                    if (draftDays != shown.keepDays) choose(shown.copy(keepDays = draftDays))
+                },
+                modifier = Modifier.settingsSearchAnchor("保留时间"),
+            )
+            androidx.compose.material3.HorizontalDivider()
+            val images = remember(context) { ClipboardImages.getInstance(context) }
+            var imageMb by remember { mutableStateOf(images.cacheLimitMb()) }
+            NumericSliderRow(
+                title = "图片占用上限",
+                subtitle = "超出时删除最早的图片，固定的保留",
+                value = imageMb.toFloat(),
+                valueRange = 50f..1000f,
+                step = 50f,
+                unit = "MB",
+                defaultValue = com.kingzcheung.xime.clipboard.DEFAULT_CLIPBOARD_IMAGE_CACHE_MB.toFloat(),
+                sliderTag = "clipboard-image-cache-slider",
+                onValueChange = { imageMb = (kotlin.math.round(it / 50f) * 50).toInt().coerceIn(50, 1000) },
+                onValueChangeFinished = { images.setCacheLimitMb(imageMb) },
+                modifier = Modifier.settingsSearchAnchor("图片占用上限"),
+            )
         }
     })
     pending?.let { (next, removed) ->

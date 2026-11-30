@@ -156,7 +156,7 @@ internal val ClipboardImageHeight.followsPicture: Boolean
  */
 internal const val CLIPBOARD_RECENT_IMAGE_COUNT_KEY = "recent_image_count"
 internal val ClipboardRecentImageCounts = listOf(2, 4, 8, 0)
-internal fun clipboardRecentImageCount(stored: Int): Int = if (stored in ClipboardRecentImageCounts) stored else 4
+internal fun clipboardRecentImageCount(stored: Int): Int = if (stored in 0..20) stored else 4
 
 /** 剪贴板图片从哪来：真的复制过的、系统截图、相册里最近的照片。 */
 internal enum class ClipboardImageKind { COPIED, SCREENSHOT, PHOTO }

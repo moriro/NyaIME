@@ -106,6 +106,7 @@ fun KeyEffectSettingsContent(
                             valueRange = 0f..100f,
                             step = 5f,
                             unit = "%",
+                            defaultValue = 50f,
                             onValueChange = { viewModel.setSoundVolume(it.toInt()) },
                             modifier = Modifier.settingsSearchAnchor("音量大小").padding(16.dp),
                         )
@@ -202,6 +203,7 @@ fun KeyEffectSettingsContent(
                             valueRange = 0f..100f,
                             step = 10f,
                             unit = "ms",
+                            defaultValue = 0f,
                             onValueChange = { viewModel.setPressDuration(it.toInt()) },
                             modifier = Modifier.settingsSearchAnchor("按键振动时长").padding(16.dp),
                         )
@@ -218,6 +220,7 @@ fun KeyEffectSettingsContent(
                             valueRange = 0f..100f,
                             step = 10f,
                             unit = "ms",
+                            defaultValue = 0f,
                             onValueChange = { viewModel.setLongPressDuration(it.toInt()) },
                             modifier = Modifier.settingsSearchAnchor("长按振动时长").padding(16.dp),
                         )
@@ -235,6 +238,7 @@ fun KeyEffectSettingsContent(
                                 value = uiState.pressAmplitude.toFloat(),
                                 valueRange = 0f..255f,
                                 step = 5f,
+                                defaultValue = 0f,
                                 onValueChange = { viewModel.setPressAmplitude(it.toInt()) },
                                 modifier = Modifier.settingsSearchAnchor("按键振动振幅").padding(16.dp),
                             )
@@ -250,6 +254,7 @@ fun KeyEffectSettingsContent(
                                 value = uiState.longPressAmplitude.toFloat(),
                                 valueRange = 0f..255f,
                                 step = 5f,
+                                defaultValue = 0f,
                                 onValueChange = { viewModel.setLongPressAmplitude(it.toInt()) },
                                 modifier = Modifier.settingsSearchAnchor("长按振动振幅").padding(16.dp),
                             )
@@ -265,11 +270,7 @@ fun KeyEffectSettingsContent(
                     }
                 })
             }
-            item {
-                KeyVisualEffectSettings(uiState.keyGlowEnabled, uiState.keyAnimationEnabled,
-                    viewModel::setKeyGlowEnabled, viewModel::setKeyAnimationEnabled,
-                    uiState.gapLight, viewModel::setGapLightEnabled, viewModel::setGapLight)
-            }
+            // 按键视效（按键动效、键内炫光、键缝动效）已统一归入「主题与外观 › 按键视效」，不在此重复。
             item {
                 KeySensitivityAndTimingSection()
             }
@@ -317,6 +318,7 @@ private fun KeySensitivityAndTimingSection() {
                 })
             }
             HorizontalDivider()
+            val defaults = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences()
             NumericSliderRow(
                 title = "长按触发时间",
                 subtitle = "所有键盘共用（起始 50ms，间隔 10ms）",
@@ -324,6 +326,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 50f..1000f,
                 step = 10f,
                 unit = "ms",
+                defaultValue = defaults.symbolLongPressSeconds * 1000f,
                 onValueChange = { settings = settings.copy(symbolLongPressSeconds = normalizeSymbolLongPressSeconds(it / 1000f)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("长按触发时间", bleed = 16.dp, bleedVertical = 6.dp),
@@ -336,6 +339,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 30f..90f,
                 step = 4f,
                 unit = "dp",
+                defaultValue = defaults.symbolSwipeDp,
                 onValueChange = { settings = settings.copy(symbolSwipeDp = normalizeSymbolSwipeDistance(it)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("上下滑输入符号的距离", bleed = 16.dp, bleedVertical = 6.dp),
@@ -348,26 +352,28 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 12f..72f,
                 step = 2f,
                 unit = "dp",
+                defaultValue = defaults.fourteenLetterSwipeDp,
                 onValueChange = { settings = settings.copy(fourteenLetterSwipeDp = normalizeLetterSwipeDistance(it)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("滑动触发距离", bleed = 16.dp, bleedVertical = 6.dp),
             )
             HorizontalDivider()
-            Column(Modifier.settingsSearchAnchor("长按删除速度", bleed = 16.dp, bleedVertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("长按删除速度：${settings.deleteRepeatSpeed.label}", style = MaterialTheme.typography.titleSmall)
-                Text("按住删除键时连续删除的快慢", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Slider(
-                    value = settings.deleteRepeatSpeed.ordinal.toFloat(),
-                    onValueChange = {
-                        settings = settings.copy(
-                            deleteRepeatSpeed = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.fromIndex(kotlin.math.round(it).toInt()),
-                        )
-                    },
-                    onValueChangeFinished = { settings.save(context) },
-                    valueRange = 0f..com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.lastIndex.toFloat(),
-                    steps = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.size - 2,
-                )
-            }
+            NumericSliderRow(
+                title = "长按删除速度",
+                subtitle = "当前：${settings.deleteRepeatSpeed.label}（按住删除键连续删除的快慢）",
+                value = (settings.deleteRepeatSpeed.ordinal + 1).toFloat(),
+                valueRange = 1f..com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.entries.size.toFloat(),
+                step = 1f,
+                unit = "档",
+                defaultValue = (defaults.deleteRepeatSpeed.ordinal + 1).toFloat(),
+                onValueChange = {
+                    settings = settings.copy(
+                        deleteRepeatSpeed = com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.fromIndex(kotlin.math.round(it).toInt() - 1),
+                    )
+                },
+                onValueChangeFinished = { settings.save(context) },
+                modifier = Modifier.settingsSearchAnchor("长按删除速度", bleed = 16.dp, bleedVertical = 6.dp),
+            )
             HorizontalDivider()
             NumericSliderRow(
                 title = "清空滑动距离",
@@ -376,6 +382,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 70f..120f,
                 step = 10f,
                 unit = "%",
+                defaultValue = defaults.clearSwipePercent,
                 onValueChange = { settings = settings.copy(clearSwipePercent = normalizeClearSwipePercent(it)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("清空滑动距离", bleed = 16.dp, bleedVertical = 6.dp),
@@ -388,6 +395,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 50f..1000f,
                 step = 10f,
                 unit = "ms",
+                defaultValue = defaults.cursorHoldSeconds * 1000f,
                 onValueChange = { settings = settings.copy(cursorHoldSeconds = normalizeCursorHoldSeconds(it / 1000f)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("长按空格多久开始", bleed = 16.dp, bleedVertical = 6.dp),
@@ -401,6 +409,7 @@ private fun KeySensitivityAndTimingSection() {
                 step = 0.25f,
                 decimals = 2,
                 unit = "行",
+                defaultValue = defaults.cursorSwipeLines,
                 onValueChange = { settings = settings.copy(cursorSwipeLines = normalizeCursorSwipeLines(it)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("从中间滑到边缘走几行", bleed = 16.dp, bleedVertical = 6.dp),
@@ -413,6 +422,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 6f..24f,
                 step = 1f,
                 unit = "档",
+                defaultValue = defaults.cursorStepDp,
                 onValueChange = { settings = settings.copy(cursorStepDp = it) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("光标每移动一字所需距离", bleed = 16.dp, bleedVertical = 6.dp),
@@ -425,6 +435,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 50f..1000f,
                 step = 10f,
                 unit = "ms",
+                defaultValue = defaults.languageMenuHoldSeconds * 1000f,
                 onValueChange = { settings = settings.copy(languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(it / 1000f)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("长按语言键弹出列表", bleed = 16.dp, bleedVertical = 6.dp),
@@ -437,6 +448,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 50f..2000f,
                 step = 10f,
                 unit = "ms",
+                defaultValue = defaults.symbolKeyHoldSeconds * 1000f,
                 onValueChange = { settings = settings.copy(symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(it / 1000f)) },
                 onValueChangeFinished = { settings.save(context) },
                 modifier = Modifier.settingsSearchAnchor("符号键变 Ctrl 的时长", bleed = 16.dp, bleedVertical = 6.dp),
@@ -449,6 +461,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 20f..80f,
                 step = 10f,
                 unit = "%",
+                defaultValue = defaults.candidateDragPercent,
                 enabled = !settings.t9MergeZeroIntoEnter,
                 onValueChange = { settings = settings.copy(candidateDragPercent = normalizeCandidateDragPercent(it)) },
                 onValueChangeFinished = { settings.save(context) },
@@ -462,6 +475,7 @@ private fun KeySensitivityAndTimingSection() {
                 valueRange = 16f..64f,
                 step = 4f,
                 unit = "dp",
+                defaultValue = 28f,
                 onValueChange = {
                     candidatePullDp = com.kingzcheung.xime.settings.SettingsPreferences.normalizeCandidatePullThresholdDp(it)
                 },
@@ -566,23 +580,25 @@ private fun KeyGapLightDetailSettings(
             }
         }
         Spacer(Modifier.height(8.dp))
-        KeyGapLightSlider("速度", "%.2f 倍".format(config.speed), config.speed, ranges.SPEED_RANGE, 5) {
+        val defGap = com.kingzcheung.xime.settings.KeyGapLightConfig()
+        KeyGapLightSlider("速度", "%.2f 倍".format(config.speed), config.speed, ranges.SPEED_RANGE, 5, defGap.speed) {
             onChange(config.copy(speed = it))
         }
-        KeyGapLightSlider("范围", "%.1f 个键".format(config.reach), config.reach, ranges.REACH_RANGE, 5) {
+        KeyGapLightSlider("范围", "%.1f 个键".format(config.reach), config.reach, ranges.REACH_RANGE, 5, defGap.reach) {
             onChange(config.copy(reach = it))
         }
-        KeyGapLightSlider("线宽", "%.1f".format(config.widthDp), config.widthDp, ranges.WIDTH_RANGE, 5) {
+        KeyGapLightSlider("线宽", "%.1f".format(config.widthDp), config.widthDp, ranges.WIDTH_RANGE, 5, defGap.widthDp) {
             onChange(config.copy(widthDp = it))
         }
-        KeyGapLightSlider("亮度", "${Math.round(config.brightness * 100)}%", config.brightness, ranges.BRIGHTNESS_RANGE, 6) {
+        KeyGapLightSlider("亮度", "${Math.round(config.brightness * 100)}%", config.brightness, ranges.BRIGHTNESS_RANGE, 6, defGap.brightness) {
             onChange(config.copy(brightness = it))
         }
-        KeyGapLightSlider("拖尾", "${Math.round(config.tail * 100)}%", config.tail, ranges.TAIL_RANGE, 9) {
+        KeyGapLightSlider("拖尾", "${Math.round(config.tail * 100)}%", config.tail, ranges.TAIL_RANGE, 9, defGap.tail) {
             onChange(config.copy(tail = it))
         }
         KeyGapLightSlider("层数", "${config.layers} 道", config.layers.toFloat(),
-            ranges.LAYERS_RANGE.first.toFloat()..ranges.LAYERS_RANGE.last.toFloat(), ranges.LAYERS_RANGE.last - ranges.LAYERS_RANGE.first - 1) {
+            ranges.LAYERS_RANGE.first.toFloat()..ranges.LAYERS_RANGE.last.toFloat(), ranges.LAYERS_RANGE.last - ranges.LAYERS_RANGE.first - 1,
+            defGap.layers.toFloat()) {
             onChange(config.copy(layers = Math.round(it)))
         }
         // 画多少跟这三根滑条走：调大了每帧要画的线段更多。
@@ -602,7 +618,7 @@ private fun KeyGapLightDetailSettings(
 
 @Composable
 private fun KeyGapLightSlider(title: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    steps: Int, onChange: (Float) -> Unit) {
+    steps: Int, defaultValue: Float, onChange: (Float) -> Unit) {
     val isPercent = valueText.endsWith("%")
     val unit = when {
         isPercent -> "%"
@@ -620,6 +636,7 @@ private fun KeyGapLightSlider(title: String, valueText: String, value: Float, ra
         decimals = if (isPercent || unit == "道") 0 else 2,
         displayScale = if (isPercent) 100f else 1f,
         unit = unit,
+        defaultValue = defaultValue,
         onValueChange = onChange,
         modifier = Modifier.padding(top = 8.dp),
     )

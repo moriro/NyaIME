@@ -136,76 +136,86 @@ private fun ClipboardPanelDisplaySettings(onNavigateToGroups: () -> Unit) {
             showArrow = true,
             status = groups.groups.size.takeIf { it > 0 }?.let { "$it 个" },
         )
-        Column(Modifier.settingsSearchAnchor("卡片显示行数").fillMaxWidth().padding(16.dp)) {
-            Text("卡片显示行数", style = MaterialTheme.typography.titleSmall)
-            Text("每条记录最多显示几行文字", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_LINE_CHOICES.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-card-lines:$option")
-                    .selectable(lines == option, role = Role.RadioButton) {
-                        lines = option
-                        prefs.edit().putInt(CLIPBOARD_CARD_MAX_LINES_KEY, option).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = lines == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text("$option 行", style = MaterialTheme.typography.titleSmall)
-                }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NumericSliderRow(
+                title = "卡片显示行数",
+                subtitle = "每条记录最多显示几行文字",
+                value = lines.toFloat(),
+                valueRange = 1f..12f,
+                step = 1f,
+                unit = "行",
+                defaultValue = 4f,
+                sliderTag = "clipboard-card-lines-slider",
+                onValueChange = { lines = kotlin.math.round(it).toInt().coerceIn(1, 12) },
+                onValueChangeFinished = {
+                    prefs.edit().putInt(CLIPBOARD_CARD_MAX_LINES_KEY, lines).apply()
+                },
+                modifier = Modifier.settingsSearchAnchor("卡片显示行数"),
+            )
+            androidx.compose.material3.HorizontalDivider()
+            NumericSliderRow(
+                title = "卡片文字大小",
+                subtitle = "只改剪贴板记录里的字，候选和按键不变",
+                value = textPercent.toFloat(),
+                valueRange = 80f..160f,
+                step = 5f,
+                unit = "%",
+                defaultValue = 100f,
+                sliderTag = "clipboard-card-text-slider",
+                onValueChange = { textPercent = (kotlin.math.round(it / 5f) * 5).toInt().coerceIn(80, 160) },
+                onValueChangeFinished = {
+                    prefs.edit().putInt(com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_TEXT_SIZE_KEY, textPercent).apply()
+                },
+                modifier = Modifier.settingsSearchAnchor("卡片文字大小"),
+            )
+            androidx.compose.material3.HorizontalDivider()
+            val heightOrder = remember {
+                listOf(
+                    ClipboardImageHeight.LOW,
+                    ClipboardImageHeight.RATIO,
+                    ClipboardImageHeight.STANDARD,
+                    ClipboardImageHeight.FULL,
+                )
             }
-        }
-        // #497：给老人用时卡片的字太小。只放大卡片里的字，候选、按键的字不变。
-        Column(Modifier.settingsSearchAnchor("卡片文字大小").fillMaxWidth().padding(16.dp)) {
-            Text("卡片文字大小", style = MaterialTheme.typography.titleSmall)
-            Text("只改剪贴板记录里的字，候选和按键不变", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_TEXT_SIZE_CHOICES.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-card-text:$option")
-                    .selectable(textPercent == option, role = Role.RadioButton) {
-                        textPercent = option
-                        prefs.edit().putInt(com.kingzcheung.xime.ui.menubar.CLIPBOARD_CARD_TEXT_SIZE_KEY, option).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = textPercent == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (option == 100) "标准" else "$option%", style = MaterialTheme.typography.titleSmall)
-                }
+            var heightIndex by remember(imageHeight) {
+                mutableStateOf(heightOrder.indexOf(imageHeight).coerceAtLeast(0))
             }
-        }
-        // 用户 11-09：图片卡片太矮。固定的图片照旧只露一条。
-        Column(Modifier.settingsSearchAnchor("图片高度").fillMaxWidth().padding(16.dp)) {
-            Text("图片高度", style = MaterialTheme.typography.titleSmall)
-            Text("剪贴板里图片的显示高度", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ClipboardImageHeight.entries.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-image-height:${option.key}")
-                    .selectable(imageHeight == option, role = Role.RadioButton) {
-                        imageHeight = option
-                        prefs.edit().putString(CLIPBOARD_IMAGE_HEIGHT_KEY, option.key).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = imageHeight == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(option.label, style = MaterialTheme.typography.titleSmall)
-                        Text(option.caption, style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
-        // 用户 11-17：一打开剪贴板全是图片。「全部」只放最新几张，其余在「图片」里。
-        Column(Modifier.settingsSearchAnchor("显示几张图片").fillMaxWidth().padding(16.dp)) {
-            Text("显示几张图片", style = MaterialTheme.typography.titleSmall)
-            Text("「全部」里显示几张，其余在「图片」里", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ClipboardRecentImageCounts.forEach { option ->
-                Row(Modifier.fillMaxWidth().testTag("clipboard-image-count:$option")
-                    .selectable(imageCount == option, role = Role.RadioButton) {
-                        imageCount = option
-                        prefs.edit().putInt(CLIPBOARD_RECENT_IMAGE_COUNT_KEY, option).apply()
-                    }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = imageCount == option, onClick = null)
-                    Spacer(Modifier.width(12.dp))
-                    Text(if (option == 0) "不限" else "$option 张", style = MaterialTheme.typography.titleSmall)
-                }
-            }
+            val currentHeightOption = heightOrder[heightIndex]
+            NumericSliderRow(
+                title = "图片高度",
+                subtitle = "${currentHeightOption.label} · ${currentHeightOption.caption}",
+                value = (heightIndex + 1).toFloat(),
+                valueRange = 1f..4f,
+                step = 1f,
+                unit = "档",
+                defaultValue = 4f,
+                sliderTag = "clipboard-image-height-slider",
+                onValueChange = {
+                    val idx = (kotlin.math.round(it).toInt() - 1).coerceIn(0, heightOrder.lastIndex)
+                    heightIndex = idx
+                    imageHeight = heightOrder[idx]
+                },
+                onValueChangeFinished = {
+                    prefs.edit().putString(CLIPBOARD_IMAGE_HEIGHT_KEY, heightOrder[heightIndex].key).apply()
+                },
+                modifier = Modifier.settingsSearchAnchor("图片高度"),
+            )
+            androidx.compose.material3.HorizontalDivider()
+            NumericSliderRow(
+                title = "显示几张图片",
+                subtitle = if (imageCount == 0) "不限（「全部」显示所有最近图片）" else "「全部」里显示 $imageCount 张，0 为不限",
+                value = imageCount.toFloat(),
+                valueRange = 0f..20f,
+                step = 1f,
+                unit = "张",
+                defaultValue = 4f,
+                sliderTag = "clipboard-image-count-slider",
+                onValueChange = { imageCount = kotlin.math.round(it).toInt().coerceIn(0, 20) },
+                onValueChangeFinished = {
+                    prefs.edit().putInt(CLIPBOARD_RECENT_IMAGE_COUNT_KEY, imageCount).apply()
+                },
+                modifier = Modifier.settingsSearchAnchor("显示几张图片"),
+            )
         }
         SettingsToggleItem(
             icon = Icons.TwoTone.PhotoLibrary,

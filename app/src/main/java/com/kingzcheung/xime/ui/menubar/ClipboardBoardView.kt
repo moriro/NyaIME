@@ -245,13 +245,13 @@ internal fun clipboardSectionKeys(cards: List<ClipboardCard>, pins: Set<String>,
 internal fun toggleClipboardSection(selected: Set<String>, section: Set<String>): Set<String> =
     if (section.isNotEmpty() && selected.containsAll(section)) selected - section else selected + section
 
-internal fun clipboardCardMaxLines(stored: Int): Int = if (stored in CLIPBOARD_CARD_LINE_CHOICES) stored else 4
+internal fun clipboardCardMaxLines(stored: Int): Int = if (stored in 1..12) stored else 4
 
 /** 剪贴板卡片字号（#497，默认 100 = 和现在一样）：给老人看的放大几档，只放大卡片里的字。 */
 internal const val CLIPBOARD_CARD_TEXT_SIZE_KEY = "card_text_percent"
 internal val CLIPBOARD_CARD_TEXT_SIZE_CHOICES = listOf(100, 115, 130, 150)
 
-internal fun clipboardCardTextPercent(stored: Int): Int = if (stored in CLIPBOARD_CARD_TEXT_SIZE_CHOICES) stored else 100
+internal fun clipboardCardTextPercent(stored: Int): Int = if (stored in 80..160) stored else 100
 
 /** 卡片显示行数能选的几档；1 行是 #300 要的像搜狗那样一条一行（默认仍是 4 行）。 */
 internal val CLIPBOARD_CARD_LINE_CHOICES = listOf(1, 2, 4, 8)

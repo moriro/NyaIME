@@ -379,6 +379,7 @@ fun LanguageKeyButton(
                             .pointerInput(Unit) { detectTapGestures { closeMenu() } } else Modifier)) {
                         LanguageMenuCard(
                             schemas = menuSchemas,
+                            originalSchemas = actions.schemas,
                             selectedId = selectedId ?: actions.currentInputModeId,
                             width = with(density) { menuGeometry.bounds.width.toDp() },
                             height = with(density) { menuGeometry.bounds.height.toDp() },
@@ -492,6 +493,7 @@ internal fun LanguageMenuCard(
     onViewport: (Rect) -> Unit,
     onChoose: (String) -> Unit,
     modifier: Modifier = Modifier,
+    originalSchemas: List<SchemaInfo> = emptyList(),
 ) {
     val colors = languageMenuColors(LocalKeyboardPalette.current, MaterialTheme.colorScheme.surface,
         MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.primary, glass, blurBehind)
@@ -528,7 +530,8 @@ internal fun LanguageMenuCard(
                     .verticalScroll(scroll)
             ) {
                 schemas.forEach { schema ->
-                    val modeName = schema.profile.summary
+                    val modeName = originalSchemas.firstOrNull { it.schemaId == schema.schemaId }?.selectionLabel
+                        ?: schema.selectionLabel
                     val isSelected = schema.schemaId == selectedId
                     Column(
                         Modifier.fillMaxWidth().height(rowHeight)

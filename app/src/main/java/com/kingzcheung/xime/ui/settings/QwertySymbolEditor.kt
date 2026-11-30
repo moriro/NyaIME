@@ -238,7 +238,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                     }
                 }
             }
-                .onSuccess { message = "已恢复 CyIME 默认"; reload++ }
+                .onSuccess { message = "已恢复 NyaIME 默认"; reload++ }
                 .onFailure { message = "保存失败：${it.message}" }
             busy = false
         }
@@ -433,24 +433,26 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                         }
                     }
 
-                    // 完整底行：!@# / 123 / 逗号 / 空格 / 句号 / 语言切换 / 回车
+                    // 底行：仅逗号（，/,）与句号（。/.）可配置，其余功能键置灰不可配置
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                         FunctionPreviewKey(
                             keyId = "symbol",
                             label = "!@#",
-                            configured = charKeyValues["symbol"].orEmpty(),
-                            selected = editing == "symbol",
-                            enabled = loaded && !busy,
-                            onClick = { editing = "symbol"; message = "" },
+                            configured = emptyList(),
+                            selected = false,
+                            enabled = false,
+                            configurable = false,
+                            onClick = {},
                             modifier = Modifier.weight(1.2f).height(46.dp),
                         )
                         FunctionPreviewKey(
                             keyId = "number",
                             label = "123",
-                            configured = charKeyValues["number"].orEmpty(),
-                            selected = editing == "number",
-                            enabled = loaded && !busy,
-                            onClick = { editing = "number"; message = "" },
+                            configured = emptyList(),
+                            selected = false,
+                            enabled = false,
+                            configurable = false,
+                            onClick = {},
                             modifier = Modifier.weight(1.1f).height(46.dp),
                         )
                         FunctionPreviewKey(
@@ -459,16 +461,18 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                             configured = charKeyValues[","].orEmpty(),
                             selected = editing == ",",
                             enabled = loaded && !busy,
+                            configurable = true,
                             onClick = { editing = ","; message = "" },
                             modifier = Modifier.weight(0.9f).height(46.dp),
                         )
                         FunctionPreviewKey(
                             keyId = "space",
                             label = "空格",
-                            configured = charKeyValues["space"].orEmpty(),
-                            selected = editing == "space",
-                            enabled = loaded && !busy,
-                            onClick = { editing = "space"; message = "" },
+                            configured = emptyList(),
+                            selected = false,
+                            enabled = false,
+                            configurable = false,
+                            onClick = {},
                             modifier = Modifier.weight(3.1f).height(46.dp),
                         )
                         FunctionPreviewKey(
@@ -477,25 +481,28 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                             configured = charKeyValues["."].orEmpty(),
                             selected = editing == ".",
                             enabled = loaded && !busy,
+                            configurable = true,
                             onClick = { editing = "."; message = "" },
                             modifier = Modifier.weight(0.9f).height(46.dp),
                         )
                         FunctionPreviewKey(
                             keyId = "earth",
                             label = "🌐",
-                            configured = charKeyValues["earth"].orEmpty(),
-                            selected = editing == "earth",
-                            enabled = loaded && !busy,
-                            onClick = { editing = "earth"; message = "" },
+                            configured = emptyList(),
+                            selected = false,
+                            enabled = false,
+                            configurable = false,
+                            onClick = {},
                             modifier = Modifier.weight(1.0f).height(46.dp),
                         )
                         FunctionPreviewKey(
                             keyId = "enter",
                             label = "↵",
-                            configured = charKeyValues["enter"].orEmpty(),
-                            selected = editing == "enter",
-                            enabled = loaded && !busy,
-                            onClick = { editing = "enter"; message = "" },
+                            configured = emptyList(),
+                            selected = false,
+                            enabled = false,
+                            configurable = false,
+                            onClick = {},
                             modifier = Modifier.weight(1.5f).height(46.dp),
                         )
                     }
@@ -640,6 +647,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                     onValueChange = { presetName = it },
                     label = { Text("方案名称") },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                     modifier = Modifier.fillMaxWidth().testTag("symbol-new-preset-name"),
                 )
             },
@@ -681,13 +689,14 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                         onValueChange = { editName = it },
                         label = { Text("方案名称") },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = editCode,
                         onValueChange = { editCode = it },
                         label = { Text("方案代码") },
-                        textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                        textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                         minLines = 8,
                         maxLines = 14,
                         modifier = Modifier.fillMaxWidth(),
@@ -741,14 +750,16 @@ private fun FunctionPreviewKey(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    configurable: Boolean = true,
 ) {
     Surface(
         modifier = modifier
             .testTag("symbol-editor-key:$keyId")
-            .clickable(enabled = enabled, onClick = onClick),
+            .alpha(if (configurable) 1f else 0.36f)
+            .clickable(enabled = enabled && configurable, onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (configurable) 0.85f else 0.55f),
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(
@@ -814,14 +825,24 @@ private fun KeySymbolDialog(
         title = { Text(keyTitle) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val codeFont = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily
                 OutlinedTextField(
                     value = configText,
                     onValueChange = { configText = it },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
                     label = { Text("扩展配置") },
-                    placeholder = { Text("a;b;\\cyNone;c;d;eve（前4位左上右下，空为 \\cyNone）") },
+                    placeholder = {
+                        Text(
+                            text = "a;b;\\cyNone;c;d;eve",
+                            fontFamily = codeFont,
+                            fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f),
+                            maxLines = 1,
+                        )
+                    },
                     supportingText = {
-                        Text("默认单字拆分，含 ; 按 ; 分隔，\\ 转义；前4项为左拂/上拂/右拂/下拂，其余为长按气泡", style = MaterialTheme.typography.bodySmall)
+                        Text("默认单字符分隔，多字符时以;分隔，\\转义。", style = MaterialTheme.typography.bodySmall)
                     },
                     modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"),
                 )
@@ -857,15 +878,15 @@ private fun KeySymbolDialog(
                     }
                 }
 
-                // 最下方完整预览：左拂 / 上拂 / 右拂 / 下拂 + 长按气泡项
+                // 最下方完整预览：←a ↖︎b ↑c ↗︎d →e ↘︎f ↓g ↙︎h i j...（非 emoji 箭头 + 等宽字体）
                 if (parsed.isNotEmpty()) {
                     HorizontalDivider()
                     Text("预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val octaMode = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().octaFlickInput
-                    val directionNames = if (octaMode) {
-                        listOf("左", "左上", "上", "右上", "右", "右下", "下", "左下")
+                    val arrowPrefixes = if (octaMode) {
+                        listOf("←\uFE0E", "↖\uFE0E", "↑\uFE0E", "↗\uFE0E", "→\uFE0E", "↘\uFE0E", "↓\uFE0E", "↙\uFE0E")
                     } else {
-                        listOf("左拂", "上拂", "右拂", "下拂")
+                        listOf("←\uFE0E", "↑\uFE0E", "→\uFE0E", "↓\uFE0E")
                     }
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val previewCount = maxOf(parsed.size, if (octaMode && parsed.size > 4) 8 else if (parsed.size > 2) 4 else parsed.size)
@@ -873,7 +894,7 @@ private fun KeySymbolDialog(
                             val rawSym = parsed.getOrNull(idx).orEmpty()
                             val shown = if (rawSym.isEmpty()) KeySymbolConfigCodec.NONE_TOKEN
                                 else KeySymbolConfigCodec.displayLabel(rawSym)
-                            val label = if (idx < directionNames.size) "${directionNames[idx]} $shown" else shown
+                            val label = if (idx < arrowPrefixes.size) "${arrowPrefixes[idx]}$shown" else shown
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = if (rawSym.isEmpty()) MaterialTheme.colorScheme.surfaceVariant
@@ -882,7 +903,7 @@ private fun KeySymbolDialog(
                                 Text(
                                     text = label,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = codeFont),
                                     color = if (rawSym.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
                                     else MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
@@ -925,7 +946,7 @@ private fun KeySymbolCodeDialog(
                 OutlinedTextField(
                     value = code,
                     onValueChange = { code = it; copiedHint = false },
-                    textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                    textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                     minLines = 10,
                     maxLines = 16,
                     modifier = Modifier.fillMaxWidth().testTag("symbol-code-input"),
@@ -933,7 +954,7 @@ private fun KeySymbolCodeDialog(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        cm?.setPrimaryClip(ClipData.newPlainText("CyIME Key Symbols", code))
+                        cm?.setPrimaryClip(ClipData.newPlainText("NyaIME Key Symbols", code))
                         copiedHint = true
                     }) { Text(if (copiedHint) "已复制" else "复制代码") }
                     Text(
@@ -982,7 +1003,7 @@ private fun KeySymbolPresetDialog(
                         .clickable(onClick = onSelectDefault),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("CyIME 默认", style = MaterialTheme.typography.titleSmall)
+                        Text("NyaIME 默认", style = MaterialTheme.typography.titleSmall)
                         Text("恢复当前面板默认方案", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

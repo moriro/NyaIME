@@ -489,12 +489,12 @@ fun UnifiedSymbolKeyboardLayout(
                     onHapticFeedback?.invoke()
                     onSwitchNumber()
                 },
-                onComma = { commitSymbol(if (isAsciiMode) "," else "，", preserveWidth = false) },
+                onComma = { commitSymbol(",", preserveWidth = true) },
                 onSpace = {
                     onHapticFeedback?.invoke()
                     onSelectExact(" ")
                 },
-                onPeriod = { commitSymbol(if (isAsciiMode) "." else "。", preserveWidth = false) },
+                onPeriod = { commitSymbol(".", preserveWidth = true) },
                 onDeletePress = {
                     if (onKeyPressDown != null) onKeyPressDown("delete") else onHapticFeedback?.invoke()
                 },
@@ -759,7 +759,8 @@ private fun InlineEmojiSearchPanel(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                placeholder = { Text("英文 / 中文 / 代码，如 笑、smile、1f600", fontSize = 12.sp) },
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = textColor, fontFamily = AppFonts.codeFontFamily),
+                placeholder = { Text("英文 / 中文 / 代码，如 笑、smile、1f600", fontSize = 12.sp, fontFamily = AppFonts.codeFontFamily) },
                 modifier = Modifier.weight(1f).testTag("inline-emoji-search-input"),
             )
             Box(
@@ -899,7 +900,7 @@ private fun UnifiedSymbolBottomBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (isAsciiMode) "," else "，",
+                    text = ",",
                     color = textColor,
                     fontSize = 18.sp,
                     fontFamily = keyFontFamily,
@@ -942,7 +943,7 @@ private fun UnifiedSymbolBottomBar(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (isAsciiMode) "." else "。",
+                    text = ".",
                     color = textColor,
                     fontSize = 18.sp,
                     fontFamily = keyFontFamily,

@@ -209,7 +209,7 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
                         OutlinedTextField(
                             value = codeText,
                             onValueChange = { codeText = it },
-                            textStyle = TextStyle(fontFamily = FontFamily.Monospace),
+                            textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                             minLines = 6,
                             maxLines = 14,
                             modifier = Modifier.fillMaxWidth().testTag("side-symbol-code-input"),
@@ -287,6 +287,7 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = draft, onValueChange = { draft = it }, singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                         placeholder = { Text("符号或短语") },
                         modifier = Modifier.fillMaxWidth().testTag("side-symbol-field"))
                     // 前后移动、删除马上生效，背后的键盘跟着变；框里的字点「完成」才写入。

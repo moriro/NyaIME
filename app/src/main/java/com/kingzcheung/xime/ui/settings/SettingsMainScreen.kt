@@ -254,7 +254,7 @@ fun SettingsMainContent(
                     SettingsItem(
                         icon = Icons.TwoTone.Keyboard,
                         title = "布局与手势", searchKey = "布局与手势",
-                        subtitle = "键盘布局、滑行、手势、尺寸、数字面板与候选",
+                        subtitle = "键盘布局、滑行、手势、数字面板与物理键盘",
                         onClick = onNavigateToLayoutDisplay,
                         showArrow = true
                     )
@@ -293,7 +293,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Vibration,
-                        title = "效果与偏好", searchKey = "按键效果",
+                        title = "效果与偏好", searchKey = "效果与偏好",
                         subtitle = "按键音效、振动、灵敏度与时长",
                         onClick = onNavigateToKeyEffect,
                         showArrow = true
@@ -365,8 +365,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.AutoAwesome,
-                        title = "智能联想", searchKey = "智能联想",
-                        subtitle = "LLM、智能联想、个人学习与模型增强",
+                        title = "智能与隐私", searchKey = "智能与隐私",
+                        subtitle = "无痕隐私、学习规则、非 LLM 联想与 LLM API 配置",
                         onClick = onNavigateToSmartPrediction,
                         showArrow = true
                     )
@@ -401,7 +401,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Build,
-                        title = "维护", searchKey = "其他设置",
+                        title = "维护", searchKey = "维护",
                         subtitle = "备份与恢复、性能与省电、存储与日志",
                         onClick = { onNavigateToRoute(SettingsRoutes.Other) },
                         showArrow = true
@@ -413,7 +413,7 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Info,
-                        title = "关于", searchKey = "关于 CyIME",
+                        title = "关于", searchKey = "关于",
                         subtitle = stringResource(R.string.item_about_summary),
                         onClick = onNavigateToAbout,
                         showArrow = true

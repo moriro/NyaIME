@@ -2048,6 +2048,9 @@ fun KeyboardView(
                         keyBackgroundColor = keyBgColor,
                         bottomPaddingDp = renderedBottomPaddingDp,
                         singleCharFilter = singleCharFilter,
+                        totalCandidateCount = sentenceEdit?.let { sentenceWords.size }
+                            ?: if (expandedEntries.isNotEmpty()) expandedEntries.size + visibleBarCandidates.size
+                            else barAssociationWords.size,
                         railSymbols = if (sentenceEdit != null || canChooseSyllable && merged14) emptyList() else customRailSymbols?.takeIf { it.isNotEmpty() },
                         railPinyinOptions = if (sentenceEdit != null) sentenceOptions.map { it.pinyin } else railPinyinOptions,
                         railPinyinNear = railPinyinNear,

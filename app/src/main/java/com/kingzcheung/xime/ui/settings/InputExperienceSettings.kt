@@ -155,30 +155,7 @@ internal fun InputExperienceSettings(
                     }
                 }
             }
-            HorizontalDivider()
-            run {
-                val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
-                Row(
-                    Modifier
-                        .settingsSearchAnchor("显示按键扩展角标", bleed = 16.dp, bleedVertical = 6.dp)
-                        .settingsSearchAnchor("上方角标提示", bleed = 16.dp, bleedVertical = 6.dp)
-                        .fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("显示按键扩展角标", style = MaterialTheme.typography.titleSmall)
-                        Text("打开时仅在键帽角落显示第一个扩展字符", style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(
-                        checked = hints.up,
-                        modifier = Modifier.testTag("show-extension-corner-hint"),
-                        onCheckedChange = { on ->
-                            SettingsPreferences.setSwipeUpHintsEnabled(context, on)
-                            SettingsPreferences.setSwipeDownHintsEnabled(context, false)
-                        },
-                    )
-                }
-            }
+            // 按键角标开关已统一归入「主题与外观 › 角标轮盘与气泡 › 角标」，不在此重复。
             }
             if (InputExperiencePart.DELETE in parts) {
             // 删除键的几种行为放一组（11-01，B站评论找「删除跳过候选」找不到）：原来分在「角标与长按」和「智能联想」两页。
@@ -280,35 +257,7 @@ internal fun InputExperienceSettings(
                 DeleteRecoveryLegend(deleteRecovery)
             }
             }
-            if (InputExperiencePart.FLICK_DISC in parts) {
-            divider()
-            Row(Modifier.settingsSearchAnchor("拂动时显示方向圆盘", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("拂动时显示方向圆盘", style = MaterialTheme.typography.titleSmall)
-                    Text("拂动时在键上方显示方向圆盘",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = settings.flickDirectionDisc,
-                    modifier = Modifier.testTag("flick-direction-disc"), onCheckedChange = {
-                        settings = settings.copy(flickDirectionDisc = it); settings.save(context)
-                    })
-            }
-            }
-            // 假名方向提示只对日语假名九键有用：没开日语不显示（用户 11-22）。
-            if (InputExperiencePart.KANA in parts && com.kingzcheung.xime.settings.LanguagePreferences.japaneseOn(context)) {
-            divider()
-            Row(Modifier.settingsSearchAnchor("假名方向提示", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("假名方向提示", style = MaterialTheme.typography.titleSmall)
-                    Text("日语九键按键四周显示各方向的假名",
-                        style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(checked = settings.kanaDirectionHints,
-                    modifier = Modifier.testTag("kana-direction-hints"), onCheckedChange = {
-                        settings = settings.copy(kanaDirectionHints = it); settings.save(context)
-                    })
-            }
-            }
+            // 方向轮盘与假名角标已统一归入「主题与外观 › 角标轮盘与气泡」，不在此重复。
             if (InputExperiencePart.EDGE in parts) {
             divider()
             // 11-20 荣耀用户：系统边缘手势吞掉贴边按键。默认关，打开后键盘两边不再能侧滑返回。
@@ -399,19 +348,7 @@ internal fun InputExperienceSettings(
             }
             if (InputExperiencePart.TIMING in parts) {
             divider()
-            // 长按语言键切换输入法（GitHub #60 #68，默认关）：打开后长按弹系统的输入法选择框，语言靠点按语言键轮换。
-            Row(Modifier.settingsSearchAnchor("长按语言键切换输入法", bleed = 16.dp, bleedVertical = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("长按语言键切换输入法", style = MaterialTheme.typography.titleSmall)
-                    Text("长按语言键弹出系统的输入法列表", style = MaterialTheme.typography.bodySmall)
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LANGUAGE_KEY_IME_PICKER)
-                }
-                Switch(checked = settings.languageKeyImePicker, colors = settingsSwitchColors(),
-                    modifier = Modifier.testTag("language-key-ime-picker"), onCheckedChange = {
-                        settings = settings.copy(languageKeyImePicker = it); settings.save(context)
-                    })
-            }
-            SettingsNote("长按时长、拂动与光标灵敏度等设置已归入「按键效果」", jumps = listOf("按键效果"))
+            SettingsNote("长按时长、拂动与光标灵敏度等设置已归入「效果与偏好」", jumps = listOf("效果与偏好"))
             }
             if (InputExperiencePart.HANDWRITING in parts) {
             divider()
@@ -423,6 +360,7 @@ internal fun InputExperienceSettings(
                 step = 0.1f,
                 decimals = 1,
                 unit = "秒",
+                defaultValue = 0.6f,
                 sliderTag = "handwriting-pause-slider",
                 onValueChange = { settings = settings.copy(handwritingPauseSeconds = normalizeHandwritingPause(it)) },
                 onValueChangeFinished = { settings.save(context) },

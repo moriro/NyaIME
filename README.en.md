@@ -1,33 +1,33 @@
-<h1 align="center">CyIME</h1>
+<h1 align="center">NyaIME</h1>
 
 <p align="center">
   <a href="README.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
-**CyIME** is an Android input method made by Cyletix. It runs on the [Rime](https://rime.im/) engine. Chinese Pinyin, Shuangpin, Wubi, stroke, Cangjie and Zhuyin, plus Japanese, English and Spanish, handwriting, voice and photo text recognition all run on the device. It also has live captions for people who are hard of hearing.
+**NyaIME** is an open-source Android input method maintained by [moriro](https://github.com/moriro), running on the [Rime](https://rime.im/) engine and forked from [CyIME](https://github.com/Cyletix/CyIME) (originally derived from [Xime](https://github.com/ximeiorg/Xime)). Chinese Pinyin, Shuangpin, Wubi, stroke, Cangjie and Zhuyin, plus Japanese, English, Korean and European languages, customizable 4-way/8-way flick & key extensions, Lua hotstrings, handwriting, voice and photo text recognition all run on the device.
 
 ## Highlights
 
-- **Everything works offline**: dictionaries, handwriting, speech recognition, photo text recognition and live captions all run on the phone. The full package works offline right after install.
-- **Its own 9-key model**: 9-key input uses a phrase model trained for CyIME, so you can type a whole sentence and pick words key by key.
-- **One keyboard, many ways to type**: 26-key Pinyin, 9-key, 14-key; six built-in Shuangpin layouts plus your own; Wubi, stroke, Cangjie, Zhuyin; Japanese, English and Spanish.
+- **Everything works offline**: dictionaries, handwriting, speech recognition, photo text recognition and live captions all run on the phone.
+- **Customizable flick & extensions**: supports vertical, 4-way cross, and 8-way flick input, customizable key extensions, unified symbol panel with Emoji search, and Lua hotstrings.
+- **One keyboard, many ways to type**: 26-key Pinyin, 9-key, 14-key; six built-in Shuangpin layouts plus your own; Wubi, stroke, Cangjie, Zhuyin; Japanese (12-key kana / QWERTY / GODAN / Gojuon), English and more.
 - **Write several characters at once**: Chinese, English and Japanese handwriting in one go, math formulas recognized as LaTeX, S Pen support.
 - **Live captions for people who are hard of hearing**: turns speech around you into captions, tells speakers apart, works during calls, and vibrates when someone says your name.
-- **Put it where you want**: fixed, floating or split; the floating keyboard can be moved, resized and rotated; color themes, glass effect, your own picture as background.
+- **Put it where you want**: fixed, floating or split; the floating keyboard can be moved, resized and rotated; color themes, glass effect, custom fonts, your own picture as background.
 
 ## Download and install
 
-Requires Android 9.0 (API 28) or later. Packages are ARM64 only.
+Requires Android 9.0 (API 28) or later. Packages are ARM64 (`com.moriro.nyaime`, can coexist side by side with CyIME / Xime).
 
-1. Download from [Releases](https://github.com/Cyletix/CyIME/releases) or [ModelScope](https://www.modelscope.cn/models/Cyletix/cyime-model/files) (mainland China, `app/<version>/` folder). Both packages are built from the same source and differ only in the bundled offline models:
-   - **Lite** `CyIME-<version>-arm64-v8a.apk`: no voice, handwriting or prediction models; download them in "Extensions › Models" when needed.
-   - **Full** `CyIME-<version>-full-arm64-v8a.apk`: bundles the SenseVoice voice model, handwriting, speaker, prediction and 9-key phrase models, so it works offline right away. The streaming Paraformer model is not bundled; download it in the app if you want text while you speak.
-2. Enable **CyIME** in the system settings and make it the current keyboard.
-3. Later updates: "Settings › About › Check for updates" downloads the same edition (lite or full) and hands it to the system installer; mainland China downloads from ModelScope first.
+1. Download from [Releases](https://github.com/moriro/NyaIME/releases):
+   - **Lite** `NyaIME-<version>-arm64-v8a.apk`: no voice, handwriting or prediction models; download them in "Extensions › Models" when needed.
+   - **Full** `NyaIME-<version>-full-arm64-v8a.apk`: bundles offline voice, handwriting, speaker, prediction and 9-key phrase models.
+2. Enable **NyaIME** in the system settings and make it the current keyboard.
+3. Later updates: check "Settings › About › Check for updates".
 
-> On phones with Google services (Samsung, global models), apps from developers not registered with Google need a one-time "advanced flow" to install from 2027. Phones sold in mainland China and adb installs are not affected. See [Google developer verification](docs/android-developer-verification.md) (Chinese).
+> On phones with Google services (Samsung, global models), apps from developers not registered with Google need a one-time "advanced flow" to install from 2027. See [Google developer verification](docs/android-developer-verification.md) (Chinese).
 
-> Moving from the old `com.kingzcheung.xime`: the install ID is now `com.cyletix.cyime`, so Android treats CyIME as a new app. Both can be installed side by side, and old data is not carried over.
+> Install ID is `com.moriro.nyaime`. It can be installed side by side with `com.cyletix.cyime` and `com.kingzcheung.xime`; migrate data via "Maintenance › Backup and restore".
 
 ## Features
 
@@ -84,7 +84,7 @@ Features marked "off by default" have to be turned on in the settings.
 
 ```bash
 # Clone with submodules
-git clone --recursive https://github.com/Cyletix/CyIME.git
+git clone --recursive https://github.com/moriro/NyaIME.git
 
 # Or, in an existing clone
 git submodule update --init --recursive
@@ -97,40 +97,24 @@ git submodule update --init --recursive
 ./gradlew assembleOffline
 ```
 
-Needs JDK 17 and NDK `29.0.14206865`. The build downloads rime-ice, the Japanese dictionaries, the stroke and Cangjie tables and the sherpa-onnx runtime, checks them against recorded SHA-256 digests and packs them into the APK. Day-to-day packages are built with `packager.cmd` in the repo root (double-click for the GUI, or pass arguments); presets are in `scripts/packager/config.json`, version rules in [docs/packaging.md](docs/packaging.md) (Chinese).
-
-The offline build `assembleOffline` adds `app/src/offline/AndroidManifest.xml` on top of release to remove the `INTERNET` permission, so the OS forbids all network access: model/dictionary downloads, the extension store, update checks, online speech, sample contribution and clipboard sync are unavailable. Pair it with the full offline-model package; suited to high-sensitivity environments.
+Needs JDK 17+ and NDK `29.0.14206865`. The build downloads rime-ice, the Japanese dictionaries, the stroke and Cangjie tables and the sherpa-onnx runtime, checks them against recorded SHA-256 digests and packs them into the APK.
 
 Tech stack: Kotlin · Jetpack Compose · Material 3 · librime (JNI / C++) · ONNX Runtime · sherpa-onnx · OpenCV
 
-The source namespace `com.kingzcheung.xime`, plugin IDs, `xime.yaml` / `xime.custom.yaml` and the extension store protocol keep their early names; the install ID is `com.cyletix.cyime`. See [docs/cyime-identity.md](docs/cyime-identity.md) (Chinese).
+The source namespace `com.kingzcheung.xime`, plugin IDs, and `xime.yaml` / `xime.custom.yaml` are preserved for upstream compatibility; the application install ID is `com.moriro.nyaime`.
 
-## Related projects
+## Upstream Projects
 
-- The author's earlier work: [Cyletix-Keyboard](https://github.com/Cyletix/Cyletix-Keyboard) (2024 keyboard layout research, where the Cyletix10 layout comes from) and ASRInput (desktop voice captions; CyIME's caption pacing follows it).
-- Community Linux port: [tuxKOH/CyIME, branch linux-desktop-preview](https://github.com/tuxKOH/CyIME/tree/feat/linux-desktop-preview) (IBus Pinyin + desktop clipboard, maintained by tuxKOH). Linux forks are welcome, but I don't have the time to maintain a Linux version myself for now.
+- [CyIME](https://github.com/Cyletix/CyIME) by Cyletix (GPL-3.0)
+- [Xime](https://github.com/ximeiorg/Xime) by Kingz Cheung (GPL-3.0)
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) (Chinese): open an issue first, then a minimal pull request.
-
-## Support the author
-
-CyIME is free and open source, built in my spare time. If it helps you, you can buy me a coffee on [Ko-fi](https://ko-fi.com/cyletix). Bug reports are just as welcome.
-
-My [Afdian](https://afdian.com/a/cyletix) account is now verified. You can support me there or scan the corresponding code below with Alipay or WeChat Pay.
-
-Alipay
-
-<img src="docs/images/alipay.jpg" alt="Author’s personal Alipay payment code" width="240">
-
-WeChat Pay
-
-<img src="docs/images/wechat-pay.png" alt="WeChat Pay" width="240">
+Issues and pull requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
-CyIME builds on the projects, data and models below. Thanks to all their authors. Full license texts and copyright notices ship in `app/src/main/assets/NOTICE.txt`, `app/src/main/assets/licenses/` and the NOTICE files next to each scheme. In the app, see "Settings › About › Credits" and "Open source licenses".
+NyaIME builds on upstream CyIME, Xime, and the open-source projects, data and models below. Thanks to all their authors. Full license texts and copyright notices ship in `app/src/main/assets/NOTICE.txt`, `app/src/main/assets/licenses/` and the NOTICE files next to each scheme. In the app, see "Settings › About › Credits" and "Open source licenses".
 
 ### Input engine
 
@@ -212,4 +196,4 @@ CyIME's interaction, look and key layouts drew on these products and schemes:
 
 ## License
 
-[GPLv3](LICENSE). Since 2026-09-21 CyIME has been developed independently on the basis of [Xime](https://github.com/ximeiorg/Xime) (GPL-3.0); the original copyright notices in the source files are kept. Third-party components, data and models are distributed under their own licenses, listed in the credits above and in `app/src/main/assets/NOTICE.txt`. Note that the base prediction model (CC BY-NC-SA 4.0) and the formula handwriting model (trained on MathWriting, CC BY-NC-SA 4.0) may not be used commercially.
+[GPLv3](LICENSE). NyaIME is maintained by [moriro](https://github.com/moriro), based on [CyIME](https://github.com/Cyletix/CyIME) (GPL-3.0) and [Xime](https://github.com/ximeiorg/Xime) (GPL-3.0); original copyright notices in the source files are preserved. Third-party components, data and models are distributed under their own licenses, listed in the credits above and in `app/src/main/assets/NOTICE.txt`. Note that the base prediction model (CC BY-NC-SA 4.0) and the formula handwriting model (trained on MathWriting, CC BY-NC-SA 4.0) may not be used commercially.

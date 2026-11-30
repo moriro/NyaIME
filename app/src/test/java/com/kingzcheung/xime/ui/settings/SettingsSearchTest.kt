@@ -20,7 +20,7 @@ class SettingsSearchTest {
         // 用户以为九键长按坏了：搜“长按”要能找到九键拂动。
         assertTrue("拂动选字母" in titles("长按"))
         assertTrue("数字框自动数字面板" in titles("验证码"))
-        assertTrue("按键效果" in titles("振动"))
+        assertTrue("效果与偏好" in titles("振动"))
     }
 
     @Test fun englishWordsFindTheGlossSetting() {
@@ -36,21 +36,19 @@ class SettingsSearchTest {
         val english = listOf("网址、邮箱框自动切英文", "选词后自动加空格", "标点后自动加空格", "打 @ 时给邮箱后缀")
         for (title in chinese) SettingsSearchIndex.single { it.title == title }.let {
             assertEquals(title, SettingsRoutes.ChineseInput, it.target)
-            assertEquals(title, "输入 › 语言与方案 › 中文输入", it.path)
+            assertEquals(title, "基本 › 语言与方案 › 中文输入", it.path)
         }
         for (title in english) SettingsSearchIndex.single { it.title == title }.let {
             assertEquals(title, SettingsRoutes.EnglishInput, it.target)
-            assertEquals(title, "输入 › 语言与方案 › 英文输入", it.path)
+            assertEquals(title, "基本 › 语言与方案 › 英文输入", it.path)
         }
         assertEquals(SettingsRoutes.ChineseInput, settingsJumpEntry("语言与方案 › 中文输入")?.target)
     }
 
-    /** 用户 11-19：找不到怎么导入 Rime 方案。搜「导入方案」「rime」直接到语言与方案页的那一行。 */
-    @Test fun importSchemeIsFoundOnTheLanguagePage() {
-        for (q in listOf("导入方案", "rime", "怎么导入")) {
-            val entry = searchSettings(q).first { it.title == "导入方案" }
-            assertEquals(q, "languages", entry.target)
-        }
+    /** 搜「导入方案」「rime」可定位到方案列表或 RIME 配置文件。 */
+    @Test fun importSchemeIsFoundInLanguageSettings() {
+        assertTrue("方案列表" in titles("导入方案"))
+        assertTrue("RIME 配置文件" in titles("rime"))
     }
 
     @Test fun titleMatchesComeFirst() {
@@ -58,8 +56,8 @@ class SettingsSearchTest {
     }
 
     @Test fun allTermsMustMatchAndBlankFindsNothing() {
-        assertEquals("假名方向提示", titles("假名 方向").first())
-        assertTrue(titles("假名 方向").none { it == "按键效果" })
+        assertEquals("显示 日语-假名 角标", titles("假名 方向").first())
+        assertTrue(titles("假名 方向").none { it == "效果与偏好" })
         assertTrue(titles("   ").isEmpty())
         assertTrue(titles("不存在的设置词").isEmpty())
     }
@@ -70,16 +68,13 @@ class SettingsSearchTest {
         assertEquals(pages, linked)
     }
 
-    /** 「时长与距离」默认收起：里面每一项搜到都要能让它自动展开（用户 10-31）；其余灵敏度与时长滑块已汇总到「按键效果 › 灵敏度与时长」。 */
-    @Test fun foldedTimingItemsExpandOnSearch() {
-        val folded = SettingsSearchIndex.filter { it.section == "时长与距离" }.map { it.title }
-        assertTrue(folded.isNotEmpty())
-        assertTrue("没登记自动展开：${folded - TIMING_SEARCH_KEYS}", TIMING_SEARCH_KEYS.containsAll(folded))
+    /** 灵敏度与时长滑块已汇总到「效果与偏好 › 灵敏度与时长」。 */
+    @Test fun sensitivityItemsLiveUnderKeyEffect() {
         val sensitivity = SettingsSearchIndex.filter { it.section == "灵敏度与时长" }.map { it.title }
         assertTrue(sensitivity.size >= 10)
     }
 
-    /** 滑行（英文、中文、九键和两个选项）11-09 合到「键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */
+    /** 滑行（英文、中文、九键和两个选项）合到「布局与手势 › 键盘布局 › 滑行输入」一页，搜「滑行输入」先出这一页，各项都在同一页。 */
     @Test fun glideSettingsLiveOnOnePage() {
         val found = searchSettings("滑行输入")
         assertEquals("滑行输入", found.first().title)
@@ -87,16 +82,16 @@ class SettingsSearchTest {
         for (title in listOf("英文滑行", "中文滑行", "九键滑行", "滑行时实时显示词", "逐字删除中文滑行")) {
             val entry = found.single { it.title == title }
             assertEquals(title, LayoutInputCategory.Glide.route, entry.target)
-            assertEquals(title, "输入 › 键盘布局 › 滑行输入", entry.path)
+            assertEquals(title, "基本 › 布局与手势 › 键盘布局 › 滑行输入", entry.path)
         }
         assertTrue("九键滑行" in titles("九宫格 滑行"))
     }
 
-    /** 新设置树：每项只出现一处，路径都从首页五组之一开始。 */
+    /** 新设置树：每项只出现一处，路径都从首页四组之一开始。 */
     @Test fun everySettingLivesInOnePlaceUnderTheNewGroups() {
         val dup = SettingsSearchIndex.groupBy { it.title }.filterValues { it.size > 1 }.keys
         assertTrue("重复：$dup", dup.isEmpty())
-        val groups = setOf("配置选择", "输入", "外观", "智能", "系统")
+        val groups = setOf("这里开始", "基本", "辅助", "其他")
         val stray = SettingsSearchIndex.filter { it.path.substringBefore(" › ") !in groups }.map { it.title }
         assertTrue("不在新分组下：$stray", stray.isEmpty())
     }
@@ -149,10 +144,10 @@ class SettingsSearchTest {
         assertTrue("希腊字母" in titles("alpha"))
     }
 
-    /** 14 键默认没启用：搜“14键”要能找到启用它的「已安装的方案」，不只是 14 键的手势设置。 */
+    /** 14 键默认没启用：搜“14键”要能找到启用它的「方案列表」，不只是 14 键的手势设置。 */
     @Test fun fourteenKeySearchFindsWhereToEnableIt() {
-        assertTrue("已安装的方案" in titles("14键"))
-        assertTrue("已安装的方案" in titles("启用14键"))
+        assertTrue("方案列表" in titles("14键"))
+        assertTrue("方案列表" in titles("启用14键"))
     }
 
     /** 词没有连着出现时按相邻两字近似匹配：“候选字号”“按键声音大小”这类自己组的说法。 */

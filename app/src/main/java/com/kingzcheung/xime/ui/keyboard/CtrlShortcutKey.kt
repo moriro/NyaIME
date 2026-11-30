@@ -34,10 +34,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private const val CTRL_DOUBLE_TAP_MS = 220L
-
 /**
- * 符号键按住当 Ctrl（用户 10-24）；快速双击上档为单次 Ctrl（再点一次或用一次恢复）。
+ * 符号键按住当 Ctrl（用户 10-24）；轻点直接打开符号面板（不再支持双击切换 Ctrl）。
  */
 internal fun Modifier.ctrlSymbolKeyGesture(
     targets: ShiftSlideTargets,
@@ -55,18 +53,11 @@ internal fun Modifier.ctrlSymbolKeyGesture(
     val shortcut by rememberUpdatedState(onShortcut)
     val pressed by rememberUpdatedState(onPressedChange)
     val scope = rememberCoroutineScope()
-    val pendingOpen = remember { arrayOfNulls<Job>(1) }
     onGloballyPositioned { bounds = Rect(dragSpace.point(it), it.size.toSize()) }.pointerInput(targets) {
         awaitEachGesture {
             // 先于键帽自己的手势拿到按下（Initial），键帽只负责画。
             val first = awaitFirstDown(pass = PointerEventPass.Initial)
             first.consume()
-            val wasLatched = targets.ctrlLatched
-            val isSecondTap = pendingOpen[0]?.isActive == true
-            if (isSecondTap) {
-                pendingOpen[0]?.cancel()
-                pendingOpen[0] = null
-            }
             pressed(true)
             down()
             targets.beginCtrl { shortcut(it) }
@@ -87,10 +78,7 @@ internal fun Modifier.ctrlSymbolKeyGesture(
                     val target = if (dragged) targets.move(bounds, pointer) else null
                     if (!change.pressed) {
                         if (dragged) {
-                            target?.ctrl?.let {
-                                shortcut(it)
-                                if (targets.ctrlLatched) targets.clearCtrlLatch()
-                            }
+                            target?.ctrl?.let { shortcut(it) }
                         } else {
                             tap = !targets.ctrlUsed && change.uptimeMillis - first.uptimeMillis < hold
                         }
@@ -102,20 +90,7 @@ internal fun Modifier.ctrlSymbolKeyGesture(
                 targets.finish()
                 pressed(false)
             }
-            if (tap) {
-                when {
-                    wasLatched -> targets.clearCtrlLatch()
-                    isSecondTap -> targets.latchCtrl { shortcut(it) }
-                    else -> {
-                        pendingOpen[0]?.cancel()
-                        pendingOpen[0] = scope.launch {
-                            delay(CTRL_DOUBLE_TAP_MS)
-                            pendingOpen[0] = null
-                            open()
-                        }
-                    }
-                }
-            }
+            if (tap) open()
         }
     }
 }

@@ -1,21 +1,28 @@
 package com.kingzcheung.xime.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -23,11 +30,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.keyboard.AppFonts
+import kotlin.math.abs
 import kotlin.math.round
 
 /**
- * 带直接数值输入框的通用滑块行：
- * - 右侧提供紧凑数值输入框（支持直接键入数值并自动按区间与步长吸附）；
+ * 带直接数值输入框与左侧默认复位图标的通用滑块行：
+ * - 右侧提供收窄的等宽数值输入框（支持直接键入数值并自动按区间与步长吸附）；
+ * - 输入框左侧提供「恢复默认」图标按钮（当传入 [defaultValue] 时启用）；
  * - 拖动滑块时实时更新，松手或输入框确认后回调 [onValueChangeFinished]。
  */
 @Composable
@@ -47,6 +57,7 @@ internal fun NumericSliderRow(
         else (round((valueRange.endInclusive - valueRange.start) / step).toInt() - 1).coerceIn(0, 200)
     },
     displayScale: Float = 1f,
+    defaultValue: Float? = null,
     sliderTag: String? = null,
     onValueChangeFinished: (() -> Unit)? = null,
     trailingAction: (@Composable () -> Unit)? = null,
@@ -80,11 +91,13 @@ internal fun NumericSliderRow(
         }
     }
 
+    val isModified = defaultValue != null && abs(value - defaultValue) > maxOf(step * 0.25f, 1e-4f)
+
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
@@ -97,6 +110,33 @@ internal fun NumericSliderRow(
                 }
             }
             trailingAction?.invoke()
+            if (defaultValue != null) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = enabled && isModified,
+                            role = Role.Button,
+                            onClick = {
+                                val target = defaultValue.coerceIn(valueRange.start, valueRange.endInclusive)
+                                onValueChange(target)
+                                onValueChangeFinished?.invoke()
+                                text = formatDisplay(target)
+                            },
+                        )
+                        .then(if (sliderTag != null) Modifier.testTag("$sliderTag-reset") else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RestartAlt,
+                        contentDescription = "恢复默认",
+                        modifier = Modifier.size(17.dp),
+                        tint = if (enabled && isModified) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f),
+                    )
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -107,13 +147,13 @@ internal fun NumericSliderRow(
                 ),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     BasicTextField(
                         value = text,
                         onValueChange = { next ->
-                            if (next.length <= 8 && next.all { it.isDigit() || (decimals > 0 && it == '.') }) {
+                            if (next.length <= 6 && next.all { it.isDigit() || (decimals > 0 && it == '.') }) {
                                 text = next
                             }
                         },
@@ -121,7 +161,8 @@ internal fun NumericSliderRow(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                            fontFamily = AppFonts.codeFontFamily,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.End,
                         ),
@@ -135,7 +176,7 @@ internal fun NumericSliderRow(
                             focusManager.clearFocus()
                         }),
                         modifier = Modifier
-                            .widthIn(min = 36.dp, max = 56.dp)
+                            .widthIn(min = 24.dp, max = 38.dp)
                             .onFocusChanged { state ->
                                 val wasFocused = focused
                                 focused = state.isFocused
@@ -146,7 +187,7 @@ internal fun NumericSliderRow(
                         Spacer(Modifier.width(2.dp))
                         Text(
                             unit,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

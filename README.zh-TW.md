@@ -1,33 +1,33 @@
-<h1 align="center">CyIME</h1>
+<h1 align="center">NyaIME</h1>
 
 <p align="center">
   <a href="README.en.md">English</a> · <a href="README.md">简体中文</a>
 </p>
 
-**CyIME** 是 Cyletix 開發的 Android 輸入法，基於 [Rime](https://rime.im/) 引擎。中文拼音、雙拼、五筆、筆畫、倉頡、注音，日語、英文、西班牙語，手寫、語音、拍照識字都在本機完成，另有給聽障人士用的實時字幕。
+**NyaIME** 是 [moriro](https://github.com/moriro) 維護開發的 Android 開源輸入法，基於 [Rime](https://rime.im/) 引擎，fork 自 [CyIME](https://github.com/Cyletix/CyIME)（上游源自 [Xime](https://github.com/ximeiorg/Xime)）。支持中文拼音、九鍵、14 鍵、雙拼、五筆、筆畫、倉頡、注音與日語、英語等多語言，提供四向/八向米字拂動、自訂按鍵擴展、統一符號面板、Lua 熱字串、離線語音手寫拍照識字與實時字幕。
 
 ## 亮點
 
-- **不聯網也能全部用**：詞庫、手寫、語音識別、拍照識字、實時字幕都在手機上運行，完整版裝上就能離線用。
-- **自己訓練的九鍵模型**：九鍵用 CyIME 自己訓練的詞組模型，長句一口氣打完，逐鍵選詞。
-- **一個鍵盤，多種打法**：全拼 26 鍵、九鍵、14 鍵；六種內置雙拼，還能自建方案；五筆、筆畫、倉頡、注音；日語、英文、西班牙語。
+- **不聯網也能全部用**：詞庫、手寫、語音識別、拍照識字、實時字幕都在手機上運行。
+- **高效手勢與按鍵擴展**：支持上下、十字與米字（八向）拂動，自訂按鍵擴展方案、統一符號面板與 Lua 熱字串。
+- **一個鍵盤，多種打法**：全拼 26 鍵、九鍵、14 鍵；六種內置雙拼，還能自建方案；五筆、筆畫、倉頡、注音；日語、英文、韓語等。
 - **手寫一次寫好幾個字**：中文、英文、日語連寫，數學公式直接識別成 LaTeX，支持 S Pen。
 - **給聽障人士的實時字幕**：把周圍的話轉成字幕，自動區分說話人，通話時也能用，有人叫你名字時振動。
-- **想怎麼放就怎麼放**：固定、懸浮、分體三種放法，懸浮鍵盤能拖動、縮放、旋轉；多套配色、玻璃效果、自己的圖片做背景。
+- **想怎麼放就怎麼放**：固定、懸浮、分體三種放法，懸浮鍵盤能拖動、縮放、旋轉；多套配色、玻璃效果、自訂字體與背景圖片。
 
 ## 下載與安裝
 
-要求 Android 9.0（API 28）及以上，安裝包只有 ARM64。
+要求 Android 9.0（API 28）及以上，安裝包為 ARM64（包名 `com.moriro.nyaime`，可與 CyIME / Xime 並存）。
 
-1. 在 [Releases](https://github.com/Cyletix/CyIME/releases) 或[魔搭](https://www.modelscope.cn/models/Cyletix/cyime-model/files)（中國大陸，`app/<版本>/` 資料夾）下載安裝包，兩個包源碼相同，只差帶不帶離線模型：
-   - **輕量版** `CyIME-<版本>-arm64-v8a.apk`：不帶語音、手寫、聯想模型，需要時在「擴展 › 模型」下載。
-   - **完整版** `CyIME-<版本>-full-arm64-v8a.apk`：內置 SenseVoice 語音、手寫、聲紋、聯想模型和九鍵詞組模型，裝上就能離線用。邊說邊出字的 Paraformer 不內置，需要時在應用裡下載。
-2. 安裝後在系統設置裡啟用 **CyIME**，並把它設為當前輸入法。
-3. 以後在「設置 › 關於 › 檢查更新」更新，會下載和現在同一種（輕量／完整）的安裝包交給系統安裝，中國大陸先從魔搭下載。
+1. 在 [Releases](https://github.com/moriro/NyaIME/releases) 下載安裝包：
+   - **輕量版** `NyaIME-<版本>-arm64-v8a.apk`：不帶語音、手寫、聯想模型，需要時在「擴展 › 模型」下載。
+   - **完整版** `NyaIME-<版本>-full-arm64-v8a.apk`：內置離線語音、手寫、聲紋、聯想模型和九鍵詞組模型，裝上就能離線用。
+2. 安裝後在系統設置裡啟用 **NyaIME**，並把它設為當前輸入法。
+3. 以後在「設置 › 關於 › 檢查更新」查看新版本。
 
-> 帶谷歌服務的手機（三星、海外版機型等）從 2027 年起安裝未在谷歌登記的應用要先開一次「高級安裝」，國行手機和 adb 安裝不受影響，見 [谷歌開發者驗證與安裝](docs/android-developer-verification.md)。
+> 帶谷歌服務的手機（三星、海外版機型等）從 2027 年起安裝未在谷歌登記的應用要先開一次「高級安裝」，見 [谷歌開發者驗證與安裝](docs/android-developer-verification.md)。
 
-> 從舊版 `com.kingzcheung.xime` 遷移：安裝身份已獨立為 `com.cyletix.cyime`，系統當作新應用，可以並存，舊版數據不會自動繼承。
+> 安裝身份為獨立的 `com.moriro.nyaime`，可與 `com.cyletix.cyime` / `com.kingzcheung.xime` 並存，可透過「維護 › 備份與恢復」遷移數據。
 
 ## 功能
 
@@ -84,7 +84,7 @@
 
 ```bash
 # 克隆項目（含子模塊）
-git clone --recursive https://github.com/Cyletix/CyIME.git
+git clone --recursive https://github.com/moriro/NyaIME.git
 
 # 已克隆過則初始化子模塊
 git submodule update --init --recursive
@@ -97,26 +97,24 @@ git submodule update --init --recursive
 ./gradlew assembleOffline
 ```
 
-需要 JDK 17 和 NDK `29.0.14206865`。構建時會聯網下載霧凇拼音、日語詞庫、筆畫、倉頡碼錶和 sherpa-onnx 運行庫，按記錄的 SHA-256 校驗後打進安裝包。日常出包用倉庫根目錄的 `packager.cmd`（雙擊打開圖形界面，帶參數是命令行），預設見 `scripts/packager/config.json`；版本規則見 [打包與版本規則](docs/packaging.md)。
-
-離線包 `assembleOffline` 在發佈包基礎上經 `app/src/offline/AndroidManifest.xml` 移除 `INTERNET` 權限，安裝後由系統禁止一切聯網：模型/詞庫下載、擴展商店、檢查更新、在線語音、樣本貢獻、剪貼板同步均不可用，請配合完整版離線模型內置包使用，適合高敏感環境。
+需要 JDK 17+ 和 NDK `29.0.14206865`。
 
 技術棧：Kotlin · Jetpack Compose · Material 3 · librime（JNI / C++）· ONNX Runtime · sherpa-onnx · OpenCV
 
-源碼包名 `com.kingzcheung.xime`、插件標識、`xime.yaml` / `xime.custom.yaml` 和擴展商店協議沿用早期命名，安裝身份是 `com.cyletix.cyime`。取捨見 [命名與身份記錄](docs/cyime-identity.md)。
+源碼包名 `com.kingzcheung.xime`、插件標識、`xime.yaml` / `xime.custom.yaml` 沿用上游以保持相容性，應用安裝身份為 `com.moriro.nyaime`。
 
-## 相關項目
+## 上游項目
 
-- 作者自己的前作：[Cyletix-Keyboard](https://github.com/Cyletix/Cyletix-Keyboard)（2024 年的鍵盤佈局研究，Cyletix10 佈局出自這裡）、ASRInput（電腦上的語音字幕，字幕逐字出現的節奏沿用它）。
-- 社區 Linux 版：[tuxKOH/CyIME 的 linux-desktop-preview 分支](https://github.com/tuxKOH/CyIME/tree/feat/linux-desktop-preview)（IBus 拼音 + 電腦剪貼簿，tuxKOH 維護）。歡迎 Linux 版本的魔改，但由於本人精力有限，暫時不會維護 Linux 版本。
+- [CyIME](https://github.com/Cyletix/CyIME)（Cyletix，GPL-3.0）
+- [Xime](https://github.com/ximeiorg/Xime)（Kingz Cheung，GPL-3.0）
 
 ## 貢獻
 
-見 [CONTRIBUTING.md](CONTRIBUTING.md)：先提 Issue，再提最小修改的 PR。
+歡迎提交 Issue 與 PR，見 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 鳴謝
 
-CyIME 用到了下面這些項目、數據和模型，感謝作者們的工作。安裝包裡的許可證全文和版權聲明見 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目錄下的 NOTICE 文件；應用裡在「設置 › 關於 › 鳴謝」和「開源許可證」。
+NyaIME 基於上游 CyIME、Xime 並使用了下列開源項目、數據與模型，感謝各位作者的貢獻。安裝包裡的許可證全文和版權聲明見 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目錄下的 NOTICE 文件；應用裡在「設置 › 關於 › 鳴謝」和「開源許可證」。
 
 ### 輸入引擎
 
@@ -198,4 +196,4 @@ CyIME 的交互、外觀和鍵位參考過下面這些產品和方案：
 
 ## 許可證
 
-[GPLv3](LICENSE)。CyIME 自 2026-09-21 起基於 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）獨立開發，源文件中原有的版權聲明照常保留。第三方組件、數據和模型按各自的許可證分發，見上面的鳴謝和 `app/src/main/assets/NOTICE.txt`。注意智能聯想 base 模型（CC BY-NC-SA 4.0）和公式手寫模型（訓練數據 MathWriting 為 CC BY-NC-SA 4.0）不能用於商業用途。
+[GPLv3](LICENSE)。NyaIME 由 [moriro](https://github.com/moriro) 維護開發，基於 [CyIME](https://github.com/Cyletix/CyIME)（GPL-3.0）與 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0），源文件中原有的版權聲明照常保留。第三方組件、數據和模型按各自的許可證分發，見上面的鳴謝和 `app/src/main/assets/NOTICE.txt`。注意智能聯想 base 模型（CC BY-NC-SA 4.0）和公式手寫模型（訓練數據 MathWriting 為 CC BY-NC-SA 4.0）不能用於商業用途。

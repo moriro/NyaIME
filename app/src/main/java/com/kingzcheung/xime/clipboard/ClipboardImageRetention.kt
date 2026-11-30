@@ -11,9 +11,9 @@ internal const val CLIPBOARD_IMAGE_CACHE_MB_KEY = "image_cache_mb"
 internal const val DEFAULT_CLIPBOARD_IMAGE_CACHE_MB = 200
 internal val CLIPBOARD_IMAGE_CACHE_MB_OPTIONS = listOf(100, 200, 500, 1000)
 
-/** 存着的值不在选项里（没设过、旧版本写的）时用默认。 */
+/** 存着的值不在有效区间（没设过、旧版本写的）时用默认。 */
 internal fun clipboardImageCacheMb(stored: Int): Int =
-    stored.takeIf { it in CLIPBOARD_IMAGE_CACHE_MB_OPTIONS } ?: DEFAULT_CLIPBOARD_IMAGE_CACHE_MB
+    stored.takeIf { it in 50..2000 } ?: DEFAULT_CLIPBOARD_IMAGE_CACHE_MB
 
 internal fun clipboardImageCacheMbLabel(mb: Int): String = if (mb >= 1000) "${mb / 1000} GB" else "$mb MB"
 

@@ -33,6 +33,7 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
     }
     Column(verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 8.dp)) {
         if (!compact) Text(if (isDark) "深色玻璃效果" else "浅色玻璃效果", style = MaterialTheme.typography.titleMedium)
+        val defaultGlass = FrostedGlassConfig.defaults(isDark)
         NumericSliderRow(
             title = "模糊强度",
             subtitle = if (blurAvailable) null else "当前系统不可用",
@@ -40,6 +41,7 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
             valueRange = 0f..40f,
             step = 1f,
             unit = "dp",
+            defaultValue = defaultGlass.blurRadiusDp,
             enabled = blurAvailable,
             onValueChange = { onChange(config.copy(blurRadiusDp = it.roundToInt().toFloat())) },
         )
@@ -54,6 +56,7 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
             step = 0.05f,
             displayScale = 100f,
             unit = "%",
+            defaultValue = defaultGlass.backgroundOpacity,
             onValueChange = {
                 val snapped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f)
                 onChange(config.copy(backgroundOpacity = snapped, lightPanelCustom = config.lightPanelCustom || !isDark))
@@ -67,6 +70,7 @@ internal fun FrostedThemeControls(config: FrostedGlassConfig, isDark: Boolean,
             step = 0.05f,
             displayScale = 100f,
             unit = "%",
+            defaultValue = defaultGlass.keyOpacity,
             onValueChange = {
                 val snapped = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f)
                 onChange(config.copy(keyOpacity = snapped))

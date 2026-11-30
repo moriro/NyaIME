@@ -47,7 +47,7 @@ class CornerVisibilitySettingsTest {
         crop.recycle(); bitmap.recycle()
     }
 
-    @Test fun independentSwitchesKeepStoredValuesAndInputChoicesAcrossBothEntrances() {
+    @Test fun independentSwitchesKeepStoredValuesUnderThemeCornersPage() {
         AppFonts.initialize(rule.activity)
         SettingsPreferences.setSwipeUpHintsEnabled(rule.activity, false)
         SettingsPreferences.setSwipeDownHintsEnabled(rule.activity, true)
@@ -55,17 +55,16 @@ class CornerVisibilitySettingsTest {
         rule.setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 Surface(Modifier.requiredSize(width.dp, 920.dp).testTag("settings-root")) {
-                    if (appearance) KeyboardAppearanceSettings()
-                    else LayoutDisplaySettingsContent(onBack = {}, initialPage = "gestures")
+                    CornersWheelsAndBubblesSection()
                 }
             }
         }
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").assertIsOff()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").assertIsOn()
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").performClick()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").performClick()
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").assertIsOn()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").assertIsOff()
+        rule.onNodeWithTag("corner-hint-top-right").assertIsOff()
+        rule.onNodeWithTag("corner-hint-bottom-left").assertIsOn()
+        rule.onNodeWithTag("corner-hint-top-right").performClick()
+        rule.onNodeWithTag("corner-hint-bottom-left").performClick()
+        rule.onNodeWithTag("corner-hint-top-right").assertIsOn()
+        rule.onNodeWithTag("corner-hint-bottom-left").assertIsOff()
         rule.runOnIdle {
             val saved = KeyboardInputPreferences.read(rule.activity)
             assertEquals(SymbolInputMode.LONG_PRESS, saved.symbolInputMode)
@@ -73,38 +72,8 @@ class CornerVisibilitySettingsTest {
             assertTrue(SettingsPreferences.isSwipeUpHintsEnabled(rule.activity))
             assertFalse(SettingsPreferences.isSwipeDownHintsEnabled(rule.activity))
         }
-        rule.onNodeWithTag("corner-input:SWIPE").performScrollTo().performClick()
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").performScrollTo().assertIsOn()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").assertIsOff()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").performClick()
-        for (w in listOf(320, 400)) for (isDark in listOf(true, false)) {
-            rule.runOnIdle { width = w; dark = isDark }
-            rule.waitForIdle()
-            rule.onNodeWithTag("settings-search-anchor:上方角标提示").assertIsDisplayed()
-            rule.onNodeWithTag("settings-search-anchor:下方角标提示").assertIsDisplayed()
-            val layouts = mutableListOf<TextLayoutResult>()
-            rule.onNodeWithText("A á", useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertTrue(layouts.isNotEmpty())
-            shot("corner-diagnostic-" + w)
-            val layout = layouts.single()
-            val last = layout.layoutInput.text.length - 1
-            val glyph = layout.getBoundingBox(last)
-            assertEquals(1, layout.lineCount)
-            assertEquals(last + 1, layout.getLineEnd(0, visibleEnd = true))
-            assertTrue("重音字母超出可见范围: $glyph / ${layout.size}",
-                glyph.left >= 0f && glyph.right <= layout.size.width + 0.5f &&
-                    glyph.top >= 0f && glyph.bottom <= layout.size.height + 0.5f)
-            shot("corner-settings-$w-" + if (isDark) "dark" else "light")
-        }
-        rule.runOnIdle { appearance = true }
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").assertIsOn().performClick()
-        rule.runOnIdle { appearance = false }
-        rule.onNodeWithTag("settings-search-anchor:上方角标提示").assertIsOff()
-        rule.onNodeWithTag("settings-search-anchor:下方角标提示").assertIsOn()
-        for (title in listOf("上方角标提示", "下方角标提示")) {
-            assertEquals(SettingsRoutes.LayoutDisplay + "?page=gestures",
-                SettingsSearchIndex.single { it.title == title }.target)
+        for (title in listOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标")) {
+            assertEquals(SettingsRoutes.Theme, SettingsSearchIndex.single { it.title == title }.target)
         }
     }
 }

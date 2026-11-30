@@ -24,6 +24,7 @@ import java.io.File
 object AppFonts {
     private const val TAG = "AppFonts"
     private const val CHAI_PUA_FONT = "ChaiPUA-0.2.7-snow.ttf"
+    private const val CODE_MONO_FONT = "JetBrainsMono-Regular.ttf"
 
     private var initialized = false
     private lateinit var assetManager: AssetManager
@@ -42,6 +43,17 @@ object AppFonts {
     val chaiPuaFontFamily: FontFamily by lazy {
         FontFamily(Font(CHAI_PUA_FONT, assetManager))
     }
+
+    /** 等宽代码字体（JetBrains Mono，清晰区分 O0 / 1Il，且方向箭头以文本字形绘制） */
+    private var _codeFontFamily: FontFamily? = null
+    val codeFontFamily: FontFamily
+        get() {
+            _codeFontFamily?.let { return it }
+            if (!initialized) return FontFamily.Monospace
+            return runCatching {
+                FontFamily(Font(CODE_MONO_FONT, assetManager)).also { _codeFontFamily = it }
+            }.getOrElse { FontFamily.Monospace }
+        }
 
     // ── 自定义字体缓存 ──
     // Typeface 用于 native Canvas 绘制（如 SwipeBubble）

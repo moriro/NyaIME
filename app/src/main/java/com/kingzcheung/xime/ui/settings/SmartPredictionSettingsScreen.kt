@@ -105,7 +105,85 @@ fun SmartPredictionSettingsContent(
         }
     }
 
-    KeyboardSettingsScaffold("智能联想", onBack, preview = pendingImport == null,
+    var showLlmApiDialog by remember { mutableStateOf(false) }
+    var llmApiUrl by remember { mutableStateOf(SettingsPreferences.getLlmApiUrl(context)) }
+    var llmApiKey by remember { mutableStateOf(SettingsPreferences.getLlmApiKey(context)) }
+    var llmModel by remember { mutableStateOf(SettingsPreferences.getLlmModel(context)) }
+
+    if (showLlmApiDialog) {
+        val codeFont = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily
+        var draftUrl by remember { mutableStateOf(llmApiUrl) }
+        var draftKey by remember { mutableStateOf(llmApiKey) }
+        var draftModel by remember { mutableStateOf(llmModel) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showLlmApiDialog = false },
+            title = { Text("LLM API 配置") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "配置 OpenAI 兼容接口地址、密钥与模型名称，仅在主动调用 LLM 功能时联网发送请求。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draftUrl,
+                        onValueChange = { draftUrl = it },
+                        label = { Text("接口地址 (Base URL)") },
+                        placeholder = {
+                            Text(
+                                "https://api.openai.com/v1",
+                                fontFamily = codeFont,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draftKey,
+                        onValueChange = { draftKey = it },
+                        label = { Text("API Key") },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = draftModel,
+                        onValueChange = { draftModel = it },
+                        label = { Text("模型名称 (Model)") },
+                        placeholder = {
+                            Text(
+                                "gpt-4o-mini / gemini-2.5-flash",
+                                fontFamily = codeFont,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    llmApiUrl = draftUrl.trim()
+                    llmApiKey = draftKey.trim()
+                    llmModel = draftModel.trim()
+                    SettingsPreferences.setLlmApiUrl(context, llmApiUrl)
+                    SettingsPreferences.setLlmApiKey(context, llmApiKey)
+                    SettingsPreferences.setLlmModel(context, llmModel)
+                    showLlmApiDialog = false
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showLlmApiDialog = false }) { Text("取消") }
+            },
+        )
+    }
+
+    KeyboardSettingsScaffold("智能与隐私", onBack, preview = pendingImport == null && !showLlmApiDialog,
         example = if (uiState.isEnabled) com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Associations
             else com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Keyboard) { modifier ->
         val listState = rememberSettingsSearchListState()
@@ -116,101 +194,16 @@ fun SmartPredictionSettingsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding(top = 8.dp, bottom = 8.dp)
         ) {
+            // # 隐私
             item {
-                SettingsSection(title = "功能开关", content = {
-                    Row(
-                        modifier = Modifier.settingsSearchAnchor("启用智能联想")
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "启用智能联想",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "上屏后接着给出下一个词；英文直接输入时补全单词",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PREDICTION)
-                        }
-                        if (uiState.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Switch(
-                                checked = uiState.isEnabled,
-                                onCheckedChange = { viewModel.setEnabled(it) },
-                                colors = SwitchDefaults.colors()
-                            )
-                        }
-                    }
-                })
-            }
-
-            if (uiState.isEnabled) {
-                item {
-                    var spaceCommitEnabled by remember {
-                        mutableStateOf(SettingsPreferences.isSpaceCommitAssociationEnabled(context))
-                    }
-                    var singleMode by remember {
-                        mutableStateOf(SettingsPreferences.isSingleAssociationMode(context))
-                    }
-                    Column { SettingsSection(title = "联想行为", content = {
-                        SettingsToggleItem(
-                            icon = Icons.TwoTone.AutoAwesome,
-                            title = "空格上屏联想候选",
-                            subtitle = "有联想词时，按空格上屏第一个",
-                            checked = spaceCommitEnabled,
-                            onCheckedChange = {
-                                spaceCommitEnabled = it
-                                SettingsPreferences.setSpaceCommitAssociationEnabled(context, it)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = "连续联想",
-                            subtitle = "选了联想词后接着出下一批，接不上时自动停",
-                            isSelected = !singleMode,
-                            onClick = {
-                                singleMode = false
-                                SettingsPreferences.setAssociationSingleMode(context, false)
-                            }
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
-                        AssociationModeRow(
-                            title = "单次联想",
-                            subtitle = "选一个联想词就停，下次打字再出",
-                            isSelected = singleMode,
-                            onClick = {
-                                singleMode = true
-                                SettingsPreferences.setAssociationSingleMode(context, true)
-                            }
-                        )
-                    })
-                    // 「退格直接删字」「删字后给同音字」11-01 搬到 按键与手势 › 删除键，这里只指个路，不放第二个开关。
-                    SettingsNote("退格直接删字、删字后给同音字在「键盘手势 › 删除键」。", jumps = listOf("键盘手势 › 删除键"))
-                    }
-                }
-            }
-
-            item {
-                // 与键盘菜单「无痕」是同一个开关，两边改动立即互相反映。
                 val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                SettingsSection(title = "无痕", content = {
+                var unlearnRejected by remember { mutableStateOf(SettingsPreferences.isUnlearnRejectedCommit(context)) }
+                var minLearnEnabled by remember { mutableStateOf(SettingsPreferences.isMinLearnCountEnabled(context)) }
+                var minLearnCount by remember { mutableStateOf(SettingsPreferences.getMinLearnCount(context)) }
+                var lockWordOrder by remember { mutableStateOf(SettingsPreferences.isLockWordOrder(context)) }
+                var showLearnedMark by remember { mutableStateOf(SettingsPreferences.showLearnedMark(context)) }
+
+                SettingsSection(title = "隐私", content = {
                     SettingsToggleItem(
                         icon = Icons.TwoTone.VisibilityOff,
                         title = "无痕模式",
@@ -223,8 +216,6 @@ fun SmartPredictionSettingsContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 删掉刚上屏的词不学习（B站反馈 10-31，默认关）；无痕开着时本来就什么都不学，置灰。
-                    var unlearnRejected by remember { mutableStateOf(SettingsPreferences.isUnlearnRejectedCommit(context)) }
                     SettingsToggleItem(
                         icon = Icons.AutoMirrored.TwoTone.Backspace,
                         title = "删掉刚打的词不学习",
@@ -241,11 +232,40 @@ fun SmartPredictionSettingsContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 锁定词序（专业打字手，11-18，默认关）：候选顺序固定，每个位置都能盲打。
-                    var lockWordOrder by remember { mutableStateOf(SettingsPreferences.isLockWordOrder(context)) }
                     SettingsToggleItem(
                         icon = Icons.TwoTone.Lock,
-                        title = "锁定词序",
+                        title = "输入少于 ${minLearnCount} 次的不学习",
+                        searchKey = "输入少于x次的不学习",
+                        subtitle = "同一词条至少输入 $minLearnCount 次后才记入自学习",
+                        checked = minLearnEnabled,
+                        onCheckedChange = {
+                            minLearnEnabled = it
+                            SettingsPreferences.setMinLearnCountEnabled(context, it)
+                        },
+                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
+                    )
+                    if (minLearnEnabled && !toggles.incognito) {
+                        NumericSliderRow(
+                            title = "最少输入次数",
+                            value = minLearnCount.toFloat(),
+                            valueRange = 2f..10f,
+                            step = 1f,
+                            unit = "次",
+                            defaultValue = SettingsPreferences.DEFAULT_MIN_LEARN_COUNT.toFloat(),
+                            onValueChange = { minLearnCount = kotlin.math.round(it).toInt().coerceIn(2, 10) },
+                            onValueChangeFinished = { SettingsPreferences.setMinLearnCount(context, minLearnCount) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.Lock,
+                        title = "固定词序",
+                        searchKey = "固定词序",
                         subtitle = "候选顺序固定，不随使用改变，也不记新词",
                         checked = lockWordOrder,
                         onCheckedChange = {
@@ -259,11 +279,10 @@ fun SmartPredictionSettingsContent(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
-                    // 自造词角标（用户 11-19 要开关，默认显示，同以前）：关掉只是候选上不画角标，照常学习。角标 11-25 从小铅笔改成实心小圆点（cc17f3c0f），这里的图标和说明跟着改。
-                    var showLearnedMark by remember { mutableStateOf(SettingsPreferences.showLearnedMark(context)) }
                     SettingsToggleItem(
                         icon = Icons.TwoTone.FiberManualRecord,
-                        title = "显示自造词角标",
+                        title = "显示自学习角标",
+                        searchKey = "显示自学习角标",
                         subtitle = "学到的词在候选右上角显示小圆点",
                         checked = showLearnedMark,
                         onCheckedChange = {
@@ -274,13 +293,146 @@ fun SmartPredictionSettingsContent(
                 })
             }
 
+            // # 非LLM联想
+            item {
+                var spaceCommitEnabled by remember {
+                    mutableStateOf(SettingsPreferences.isSpaceCommitAssociationEnabled(context))
+                }
+                var singleMode by remember {
+                    mutableStateOf(SettingsPreferences.isSingleAssociationMode(context))
+                }
+                var smartRanking by remember {
+                    mutableStateOf(SettingsPreferences.isSmartCandidateRankingEnabled(context))
+                }
+                Column {
+                    SettingsSection(title = "非LLM联想", content = {
+                        Row(
+                            modifier = Modifier.settingsSearchAnchor("智能联想")
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "智能联想",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "上屏后接着给出下一个词；英文直接输入时补全单词",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PREDICTION)
+                            }
+                            if (uiState.isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Switch(
+                                    checked = uiState.isEnabled,
+                                    onCheckedChange = { viewModel.setEnabled(it) },
+                                    colors = SwitchDefaults.colors()
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "单次联想",
+                            subtitle = "选一个联想词就停，下次打字再出",
+                            checked = uiState.isEnabled && singleMode,
+                            onCheckedChange = { on ->
+                                singleMode = on
+                                SettingsPreferences.setAssociationSingleMode(context, on)
+                            },
+                            lockMessage = if (!uiState.isEnabled) "需先开启「智能联想」" else null,
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "连续联想",
+                            subtitle = "选了联想词后接着出下一批，接不上时自动停",
+                            checked = uiState.isEnabled && !singleMode,
+                            onCheckedChange = { on ->
+                                singleMode = !on
+                                SettingsPreferences.setAssociationSingleMode(context, !on)
+                            },
+                            lockMessage = if (!uiState.isEnabled) "需先开启「智能联想」" else null,
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "空格上屏联想候选",
+                            subtitle = "有联想词时，按空格上屏第一个",
+                            checked = spaceCommitEnabled,
+                            onCheckedChange = {
+                                spaceCommitEnabled = it
+                                SettingsPreferences.setSpaceCommitAssociationEnabled(context, it)
+                            },
+                            lockMessage = if (!uiState.isEnabled) "需先开启「智能联想」" else null,
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 16.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "候选词智能排序",
+                            subtitle = "按上下文与常用搭配动态优化候选词与联想排序",
+                            checked = smartRanking,
+                            onCheckedChange = {
+                                smartRanking = it
+                                SettingsPreferences.setSmartCandidateRankingEnabled(context, it)
+                            },
+                        )
+                    })
+                    SettingsNote("退格直接删字、删字后给同音字在「键盘手势 › 删除键」。", jumps = listOf("键盘手势 › 删除键"))
+                }
+            }
+
+            // # LLM
+            item {
+                val configured = llmApiUrl.isNotBlank() && llmApiKey.isNotBlank()
+                SettingsSection(title = "LLM", content = {
+                    SettingsItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "API配置",
+                        searchKey = "API配置",
+                        subtitle = if (configured) {
+                            listOf(llmModel.ifBlank { "默认模型" }, llmApiUrl).joinToString(" · ")
+                        } else {
+                            "配置接口地址、API Key 与模型名称"
+                        },
+                        status = if (configured) "已配置" else "未配置",
+                        onClick = { showLlmApiDialog = true },
+                        showArrow = true,
+                    )
+                })
+            }
+
             item {
                 LearningDataControls(
                     unique = uiState.cacheSize, observations = uiState.observations,
                     profileSize = uiState.profileSize, busy = uiState.isSaving,
                     status = uiState.learningStatus,
                     onSave = viewModel::saveUserData, onRefresh = viewModel::refreshCacheSize,
-                    onExport = { exportFile.launch("CyIME-personal-learning.json") },
+                    onExport = { exportFile.launch("NyaIME-personal-learning.json") },
                     // 不按类型筛：md、srt 等在很多手机上没有 text/plain 类型，选了再看内容是不是文字（用户 11-15：md 都选不了）
                     onImport = { importFile.launch(arrayOf("*/*")) }
                 )

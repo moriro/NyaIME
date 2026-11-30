@@ -1,46 +1,42 @@
-<h1 align="center">CyIME</h1>
+<h1 align="center">NyaIME</h1>
 
 <p align="center">
   <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a>
 </p>
 
-**CyIME** 是 Cyletix 开发的 Android 输入法，基于 [Rime](https://rime.im/) 引擎，fork自Xime。中文拼音九键双拼五笔笔画仓颉注音英日西俄法德意越，离线语音手写拍照OCR识别，另有给听障人士用的实时字幕。
+**NyaIME** 是 [moriro](https://github.com/moriro) 维护开发的 Android 开源输入法，基于 [Rime](https://rime.im/) 引擎，fork 自 [CyIME](https://github.com/Cyletix/CyIME)（上游源自 [Xime](https://github.com/ximeiorg/Xime)）。支持中文拼音、九键、14 键、双拼、五笔、笔画、仓颉、注音及英日韩西俄法德意越等多语言，提供四向/八向米字拂动、可定制按键扩展与符号面板、Lua 热字串、离线语音手写拍照 OCR 识别与实时字幕。
 
-## 目标
+## 特性
 
-我想做出世界上最好用的开源输入法：最好的词库、最好的算法、最好的性能优化、最全面的多模态辅助输入、最好看的主题、音效、震动，最合理的排布，最全面的输入法，以及离线语音手写拍照识别。
-
-- **全功能离线服务**：词库、手写、语音识别、拍照识字、实时字幕都在手机上运行，完整版装上就能离线用。
-- **个人算法模型**：九键用 CyIME 自己训练的词组模型，长句一口气打完，逐键选词。
-- **多语言布局方案**：全拼 26 键、九键、14 键；六种内置双拼，还能自建方案；五笔、笔画、仓颉、注音；英语、日语、韩语、西班牙语、俄语、法语、德语、意大利语、越南语、马来语。
-- **手写**：中文、英文、日语连写，LaTeX公式识别，支持 S Pen。
-- **自定义外观**：固定、悬浮、分体三种放法，悬浮键盘能拖动、缩放、旋转；多套配色、玻璃效果、自己的图片做背景。
-- **无障碍服务**：听障 言语障碍人士， 把周围的话转成字幕，自动区分说话人，通话时也能用，有人叫你名字时振动。将来会支持肢体残疾障碍人士的输入方式。
+- **全功能离线服务**：词库、手写、语音识别、拍照识字、实时字幕均可在本地离线运行。
+- **高效手势与按键扩展**：支持上下拂动、十字拂动、米字（八向）拂动、长按气泡与自定义按键扩展方案；内置统一符号面板、Emoji 检索与 Lua 热字串。
+- **多语言布局方案**：全拼 26 键、九键、14 键；多种内置双拼与自建双拼方案；五笔、笔画、仓颉、注音；英语、日语（12 键假名 / 26 键 QWERTY / GODAN / 五十音）、韩语、西班牙语、俄语、法语、德语、意大利语、越南语、马来语。
+- **手写**：中文、英文、日语连写，LaTeX 公式识别，支持 S Pen。
+- **自定义外观**：固定、悬浮、分体三种放法，悬浮键盘支持拖动、缩放、旋转；多套配色、玻璃效果、自定义背景图片、自定义字体导入与角标/轮盘精细定制。
+- **无障碍服务**：为听障与言语障碍人士提供实时字幕、说话人区分、通话字幕与呼名振动提醒。
 
 ## 下载与安装
 
-要求 Android 9.0（API 28）及以上，安装包只有 ARM64。如有32位要求可以另提，不会为每个版本都打包32位安装包。
+要求 Android 9.0（API 28）及以上，安装包默认提供 ARM64（包名 `com.moriro.nyaime`，可与上游 CyIME / Xime 并存）。
 
-1. 在 此GitHub页面的[Releases](https://github.com/Cyletix/CyIME/releases) 或[魔搭社区](https://www.modelscope.cn/models/Cyletix/cyime-model/files)（国内，`app/<版本>/` 文件夹）下载安装包，两个包源码相同，区别只是带不带离线模型：
-   - **轻量版** `CyIME-<版本>-arm64-v8a.apk`：不带语音、手写、联想等模型，需要时在「扩展 › 模型」下载。
-   - **完整版** `CyIME-<版本>-full-arm64-v8a.apk`：内置 SenseVoice 语音、手写、声纹、联想模型和九键词组模型，装上就能离线用。边说边出字的 Paraformer 不内置，需要时在应用里下载。
-2. 安装后在系统设置里启用 **CyIME**，并把它设为当前输入法。
-3. 以后在「设置 › 关于 › 检查更新」更新，会下载和现在同一种（轻量／完整）的安装包交给系统安装，国内先从魔搭下载。
+1. 在本仓库的 [Releases](https://github.com/moriro/NyaIME/releases) 下载安装包：
+   - **轻量版** `NyaIME-<版本>-arm64-v8a.apk`：不带语音、手写、联想等离线模型，按需在「扩展 › 模型」下载。
+   - **完整版** `NyaIME-<版本>-full-arm64-v8a.apk`：内置离线语音、手写、声纹、联想模型和九键词组模型，装上即可离线使用。
+2. 安装后在系统设置里启用 **NyaIME**，并设为当前输入法。
+3. 后续可在「设置 › 关于 › 检查更新」查看新版本。
 
 <details>
-<summary>安装失败、谷歌开发者验证、从旧版迁移</summary>
+<summary>安装失败、谷歌开发者验证、从上游迁移</summary>
 
 **安装失败时，先看系统安装器弹窗的原文。**
 
-- **「安装包缺乏开发者证书」或「未包含任何证书」**　华为、三星、vivo 上都有人遇到过。安装包本身签名没问题，原因还在查。用户试过管用的办法有两个：删掉已下载的安装包，重新下载再装，可能要多试一两次；或者用 MT 管理器打开安装包安装。[官方发布文件](https://github.com/Cyletix/CyIME/releases/latest)
-- **「不允许此来源安装应用」**　在手机设置里搜索「安装未知应用」，只给实际打开官方 APK 的浏览器或文件管理器开启安装权限。[vivo 安装说明](https://kefu.vivo.com.cn/robot/imgmsgData/e61815a2c963482ebbaf71a4adebb160/index_1.html)
-- **「与已安装应用签名不一致」**　保留旧版和词库，先核对旧版的下载渠道。覆盖更新要求签名兼容，卸载会清除应用数据。[Android 应用签名说明](https://developer.android.com/studio/publish/app-signing)
+- **「不允许此来源安装应用」**　在手机设置里搜索「安装未知应用」，仅向打开 APK 的浏览器或文件管理器开启安装权限。
+- **「与已安装应用签名不一致」**　覆盖更新要求签名一致；如无法覆盖请先导出备份再重装。
+- 如有安装或使用问题，请在 [Issues](https://github.com/moriro/NyaIME/issues) 反馈，附上机型、系统版本与错误提示。
 
-如果官方包仍被拦截，请附上**系统安装失败弹窗**、机型和系统版本、APK 文件名和下载来源，并注明是首次安装还是覆盖更新。[反馈安装问题](https://github.com/Cyletix/CyIME/issues)
+> 带谷歌服务的手机（三星、海外版机型等）从 2027 年起安装未在谷歌登记的应用要先开一次「高级安装」，见 [谷歌开发者验证与安装](docs/android-developer-verification.md)。
 
-> 带谷歌服务的手机（三星、海外版机型等）从 2027 年起安装未在谷歌登记的应用要先开一次「高级安装」，国行手机和 adb 安装不受影响，见 [谷歌开发者验证与安装](docs/android-developer-verification.md)。
-
-> 从旧版 `com.kingzcheung.xime` 迁移：安装身份已独立为 `com.cyletix.cyime`，系统当作新应用，可以并存，旧版数据不会自动继承。
+> 安装身份为独立的 `com.moriro.nyaime`，可与上游 `com.cyletix.cyime` / `com.kingzcheung.xime` 并存，旧版数据不会自动继承，可通过「维护 › 备份与恢复」迁移。
 
 </details>
 
@@ -99,16 +95,15 @@
 ## 更多
 
 - [使用说明](docs/usage.md)：各项功能在哪里设置、怎么用。
-- [贡献](CONTRIBUTING.md)：先提 Issue，再提最小修改的 PR。
-- 作者自己的前作：[Cyletix-Keyboard](https://github.com/Cyletix/Cyletix-Keyboard)（2024 年的键盘布局研究，Cyletix10 布局出自这里）、ASRInput（PC语音字幕软件，语音参数和矫正逻辑沿用此项目）。
-- 社区 Linux 版：[tuxKOH/CyIME 的 linux-desktop-preview 分支](https://github.com/tuxKOH/CyIME/tree/feat/linux-desktop-preview)（IBus 拼音 + 电脑剪贴板，tuxKOH 维护）。欢迎 Linux 版本的魔改，但由于本人精力有限，暂时不会维护 Linux 版本。
+- [贡献](CONTRIBUTING.md)：欢迎提 Issue 与 PR。
+- 上游项目：[CyIME](https://github.com/Cyletix/CyIME)（Cyletix）、[Xime](https://github.com/ximeiorg/Xime)（Kingz Cheung）。
 
 <details>
 <summary>构建</summary>
 
 ```bash
 # 克隆项目（含子模块）
-git clone --recursive https://github.com/Cyletix/CyIME.git
+git clone --recursive https://github.com/moriro/NyaIME.git
 
 # 已克隆过则初始化子模块
 git submodule update --init --recursive
@@ -121,22 +116,23 @@ git submodule update --init --recursive
 ./gradlew assembleOffline
 ```
 
-需要 JDK 17 和 NDK `29.0.14206865`。构建时会联网下载雾凇拼音、日语词库、笔画、仓颉码表和 sherpa-onnx 运行库，按记录的 SHA-256 校验后打进安装包。日常出包用仓库根目录的 `packager.cmd`（双击打开图形界面，带参数是命令行），预设见 `scripts/packager/config.json`；版本规则见 [打包与版本规则](docs/packaging.md)。
+需要 JDK 17+ 和 NDK `29.0.14206865`。构建时会联网下载雾凇拼音、日语词库、笔画、仓颉码表和 sherpa-onnx 运行库，按记录的 SHA-256 校验后打进安装包。版本规则见 [打包与版本规则](docs/packaging.md)。
 
 离线包 `assembleOffline` 在发布包基础上经 `app/src/offline/AndroidManifest.xml` 移除 `INTERNET` 权限，安装后由系统禁止一切联网：模型/词库下载、扩展商店、检查更新、在线语音、样本贡献、剪贴板同步均不可用，请配合完整版离线模型内置包使用，适合高敏感环境。
 
 技术栈：Kotlin · Jetpack Compose · Material 3 · librime（JNI / C++）· ONNX Runtime · sherpa-onnx · OpenCV
 
-源码包名 `com.kingzcheung.xime`、插件标识、`xime.yaml` / `xime.custom.yaml` 和扩展商店协议沿用早期命名，安装身份是 `com.cyletix.cyime`。取舍见 [命名与身份记录](docs/cyime-identity.md)。
+源码包名 `com.kingzcheung.xime`、插件标识、`xime.yaml` / `xime.custom.yaml` 沿用上游以保持兼容性，应用安装身份为 `com.moriro.nyaime`。
 
 </details>
 
 ## 鸣谢
 
-CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用里在「设置 › 关于 › 鸣谢」和「开源许可证」。
+NyaIME 用到了下面这些开源项目、数据和模型，衷心感谢各位上游与社区作者的贡献。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用内可在「设置 › 关于 › 鸣谢」与「开源许可证」查看。
 
 | 项目 | 作者 | 用途 | 许可证 |
 | --- | --- | --- | --- |
+| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | NyaIME 基于 CyIME 开发 | GPL-3.0 |
 | [Xime](https://github.com/ximeiorg/Xime) | Kingz Cheung | CyIME 基于 Xime 2.8.5 版本开发 | GPL-3.0 |
 
 核心依赖：[librime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)、[Paraformer](https://github.com/modelscope/FunASR)、[ochwpro](https://www.modelscope.cn/models/bikeand/ochwpro)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[LCCC](https://github.com/thu-coai/CDial-GPT)。
@@ -245,6 +241,7 @@ CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作�
 | [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) | Apache 软件基金会 | 解压 | Apache-2.0 |
 | [LuaJ](https://github.com/luaj/luaj) | LuaJ 作者 | 插件运行时 | MIT |
 | [sora-editor](https://github.com/Rosemoe/sora-editor) | Rosemoe | 方案文件编辑器 | LGPL-2.1 |
+| [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono) | JetBrains | 配置与代码输入框等宽字体 | OFL-1.1 |
 
 ### 设计参考
 
@@ -265,22 +262,4 @@ CyIME 用到了下面这些项目、数据和模型，感谢作者们的工作�
 
 ## 许可证
 
-[GPLv3](LICENSE)。CyIME 自 2026-09-21 起基于 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0）独立开发，源文件中原有的版权声明照常保留。第三方组件、数据和模型按各自的许可证分发，见上面的鸣谢和 `app/src/main/assets/NOTICE.txt`。注意公式手写模型的训练数据 MathWriting 为 CC BY-NC-SA 4.0，不能用于商业用途。
-
-## 支持作者
-
-CyIME 输入法是我空闲时间制作的一款输入法, 遵循GPL协议, 所以此项目永久免费开源, 并且此项目的任何fork项目也同样必须开源.
-
-如果它帮到了你, 愿意的话可以请我喝杯咖啡, 用来支付agent开销 模型训练和个人测试的时间开销, 感谢支持, 不打赏也完全没关系, 欢迎反馈问题, 同样是很大的支持
-
-我的[爱发电](https://afdian.com/a/cyletix)账号已通过认证。你可以在爱发电支持我，也可以用支付宝或微信扫描对应的个人收款码。
-
-支付宝
-
-<img src="docs/images/alipay.jpg" alt="作者的支付宝个人收款码" width="240">
-
-微信支付
-
-<img src="docs/images/wechat-pay.png" alt="微信支付" width="240">
-
-海外也可以通过 [Ko-fi](https://ko-fi.com/cyletix) 支持我。
+[GPLv3](LICENSE)。NyaIME 由 [moriro](https://github.com/moriro) 维护开发，基于 [CyIME](https://github.com/Cyletix/CyIME)（GPL-3.0）与 [Xime](https://github.com/ximeiorg/Xime)（GPL-3.0），源文件中原有的版权声明照常保留。第三方组件、数据和模型按各自的许可证分发，见上面的鸣谢与 `app/src/main/assets/NOTICE.txt`。注意公式手写模型的训练数据 MathWriting 为 CC BY-NC-SA 4.0，不能用于商业用途。

@@ -136,7 +136,9 @@ internal fun DictionarySearchField(value: String, onValueChange: (String) -> Uni
                                    modifier: Modifier = Modifier) {
     // 进页面不抢焦点、不弹键盘：手指按到搜索框才允许它拿焦点（11-03：从键盘菜单进词库时搜索框自己弹出键盘）。
     var touched by remember { mutableStateOf(false) }
-    OutlinedTextField(value = value, onValueChange = onValueChange, placeholder = { Text(placeholder) },
+    OutlinedTextField(value = value, onValueChange = onValueChange,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
+        placeholder = { Text(placeholder) },
         singleLine = true, modifier = modifier
             .pointerInput(Unit) {
                 awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); touched = true }
@@ -274,14 +276,19 @@ private fun PhraseEditDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             // 短语可以多行（发票抬头、地址）：回车换行，粘贴多行原样保留。
+            val codeFont = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily
             OutlinedTextField(value = word, onValueChange = onWordChange,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
                 label = { Text("短语") }, maxLines = 6, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = code, onValueChange = onCodeChange,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
                 label = { Text("编码，例如 dz") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = weight, onValueChange = onWeightChange,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
                 label = { Text("排序(可不填，数字大的在前)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             // 搜狗「zm,1=」那样指定第几位：锁在这个位置，别的词照常学习；各键盘按自己打出的编码固定。
             OutlinedTextField(value = place, onValueChange = onPlaceChange,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = codeFont),
                 label = { Text("固定在第几位(可不填，1–$MAX_PHRASE_PLACE)") }, singleLine = true,
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -371,6 +378,7 @@ private fun LuaHotstringsTabContent() {
                         value = testInput,
                         onValueChange = { testInput = it },
                         singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                         label = { Text("输入测试词（如 now、现在、sj、@、sigma、rand4）") },
                         modifier = Modifier.fillMaxWidth().testTag("lua-hotstrings-test-input"),
                     )
@@ -399,7 +407,7 @@ private fun LuaHotstringsTabContent() {
                         value = scriptText,
                         onValueChange = { scriptText = it; statusMessage = "" },
                         textStyle = androidx.compose.ui.text.TextStyle(
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
                         ),
                         minLines = 12,
                         maxLines = 24,

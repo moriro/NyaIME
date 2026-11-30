@@ -47,6 +47,7 @@ internal fun SpeechCorrectionSettings() {
             OutlinedTextField(
                 value = rules,
                 onValueChange = { rules = it; SettingsPreferences.setSttCorrectionsText(context, it) },
+                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                 label = { Text("纠错词表") },
                 placeholder = { Text("南崩 难绷\n塞伯朋克 赛博朋克") },
                 supportingText = { Text("$count 条") },

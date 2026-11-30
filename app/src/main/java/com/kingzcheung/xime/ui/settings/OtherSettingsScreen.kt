@@ -20,6 +20,10 @@ import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -101,6 +105,30 @@ fun OtherSettingsContent(onBack: () -> Unit, onNavigateToRoute: (String) -> Unit
                     onClick = { onNavigateToRoute(SettingsRoutes.LogViewer) },
                     showArrow = true
                 )
+                if (com.kingzcheung.xime.BuildConfig.DEBUG) {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    var verboseLoggingEnabled by androidx.compose.runtime.remember {
+                        androidx.compose.runtime.mutableStateOf(
+                            com.kingzcheung.xime.settings.SettingsPreferences.isVerboseLoggingEnabled(context)
+                        )
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.Description,
+                        title = "调试日志",
+                        subtitle = "记录更详细的运行日志（仅调试版）",
+                        checked = verboseLoggingEnabled,
+                        onCheckedChange = { enabled ->
+                            verboseLoggingEnabled = enabled
+                            com.kingzcheung.xime.settings.SettingsPreferences.setVerboseLoggingEnabled(context, enabled)
+                            com.kingzcheung.xime.util.FileLogger.setVerboseLoggingEnabled(enabled)
+                        },
+                    )
+                }
                 // 界面语言：默认跟随系统；选英文时设置各页按 assets/i18n/en.tsv 显示英文。
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 56.dp),

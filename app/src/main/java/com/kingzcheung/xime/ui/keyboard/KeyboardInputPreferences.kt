@@ -306,6 +306,14 @@ data class KeyboardInputPreferences(
     val voiceSwipeCancel: Boolean = false,
     /** 固定键盘按键区左右两边不触发系统边缘手势（返回、侧边栏），默认关（11-20 荣耀用户：边缘手势吞掉贴边按键）。 */
     val edgeGestureExclusion: Boolean = false,
+    /** 角标、轮盘与气泡中的全角符号/全角字符外围显示细方框以与半角区分，默认关。 */
+    val fullWidthCharBox: Boolean = false,
+    /** 键面显示十字轮盘角标（四向角标），默认关。 */
+    val crossCornerHints: Boolean = false,
+    /** 键面显示米字轮盘角标（八向角标），默认关。 */
+    val octaCornerHints: Boolean = false,
+    /** 有长按/更多扩展符号的按键在右下角显示圆点角标，默认开。 */
+    val showLongPressDot: Boolean = true,
 ) {
     internal val showCodeInCandidateBar: Boolean get() = showPreeditPreview &&
         com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { inputTextLocation } == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR
@@ -448,6 +456,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
+                "full_width_char_box", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -524,6 +533,10 @@ data class KeyboardInputPreferences(
                 bottomLiftCursor = prefs.getBoolean(BOTTOM_LIFT_CURSOR_KEY, false),
                 voiceSwipeCancel = prefs.getBoolean(VOICE_SWIPE_CANCEL_KEY, false),
                 edgeGestureExclusion = prefs.getBoolean(EDGE_GESTURE_EXCLUSION_KEY, false),
+                fullWidthCharBox = prefs.getBoolean("full_width_char_box", false),
+                crossCornerHints = prefs.getBoolean("cross_corner_hints", false),
+                octaCornerHints = prefs.getBoolean("octa_corner_hints", false),
+                showLongPressDot = prefs.getBoolean("show_long_press_dot", true),
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
@@ -699,6 +712,10 @@ data class KeyboardInputPreferences(
             .putBoolean("shift_syllable_split", shiftSyllableSplit)
             .putBoolean(SHIFT_TAP_LOCKS_KEY, shiftTapLocks)
             .putString(JAPANESE_LONG_VOWEL_KEY, japaneseLongVowelKey.name)
+            .putBoolean("full_width_char_box", fullWidthCharBox)
+            .putBoolean("cross_corner_hints", crossCornerHints)
+            .putBoolean("octa_corner_hints", octaCornerHints)
+            .putBoolean("show_long_press_dot", showLongPressDot)
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

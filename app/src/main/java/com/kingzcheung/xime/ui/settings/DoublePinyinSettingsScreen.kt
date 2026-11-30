@@ -130,7 +130,7 @@ fun DoublePinyinSettingsContent(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // 双拼键位提示 11-01 搬到「主题与外观 › 角标与气泡」，和上下角标放一起；这里只指路。
-                SettingsNote("键盘上的双拼键位提示在「主题与外观 › 角标与气泡」", jumps = listOf("主题与外观 › 角标与气泡"))
+                SettingsNote("键盘上的双拼角标在「主题与外观 › 显示 中文-双拼 角标」", jumps = listOf("主题与外观 › 显示 中文-双拼 角标"))
                 // 双拼简拼（别人提的需求，用户 11-02 转述）：默认关，所有双拼 26 键方案共用；改完在后台写拼写补丁再重新部署。
                 var abbreviation by remember { mutableStateOf(SpellingPatches.doublePinyinAbbreviation(context)) }
                 Column(Modifier.settingsSearchAnchor("双拼简拼")) {

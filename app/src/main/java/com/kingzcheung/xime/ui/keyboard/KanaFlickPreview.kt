@@ -2,8 +2,10 @@ package com.kingzcheung.xime.ui.keyboard
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,12 +97,15 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
             .semantics { stateDescription = labels[direction] ?: "无字符" }, contentAlignment = Alignment.Center) {
             Box(Modifier.size((100f * scale).dp).testTag("$tagPrefix-preview-bubble")
                 .shadow(4.dp, CircleShape).background(background, CircleShape).padding((5f * scale).dp)) {
+                val boxFullWidth = LocalKeyboardInputPreferences.current.fullWidthCharBox
                 for (item in KanaFlickDirection.entries) {
                     val selected = direction == item
                     // Re-aiming fades the highlight across instead of jumping (stable call count per direction).
                     val emphasis by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "disc-${item.name}")
                     val rawLabel = labels[item]?.takeIf { it.isNotEmpty() } ?: continue
                     val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
+                    val shownLabel = punctuationKeyLabel(label)
+                    val showBox = boxFullWidth && item != KanaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
                     val requestedSp = when {
                         item == KanaFlickDirection.TAP -> 24f
                         selected -> 21f
@@ -110,9 +115,10 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                         30f * scale, 30f * scale, density.fontScale, scaleOverride = 1f)
                     Box(Modifier.align(kanaDirectionAlignment(item)).size((30f * scale).dp)
                         .testTag("$tagPrefix-preview-choice:${item.name}").semantics { this.selected = selected }
-                        .background(foreground.copy(alpha = .2f * emphasis), CircleShape),
+                        .background(foreground.copy(alpha = .2f * emphasis), CircleShape)
+                        .then(if (showBox) Modifier.padding(3.dp).border(0.8.dp, foreground.copy(alpha = 0.45f), RoundedCornerShape(3.dp)) else Modifier),
                         contentAlignment = Alignment.Center) {
-                        Text(punctuationKeyLabel(label), color = foreground.copy(alpha = .75f + .25f * emphasis),
+                        Text(shownLabel, color = foreground.copy(alpha = .75f + .25f * emphasis),
                             fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.15f).sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 2, softWrap = true, fontFamily = AppFonts.keyFontFamily)
@@ -172,11 +178,14 @@ internal fun DirectionDiscPreview8(
                     .shadow(4.dp, CircleShape).background(background, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
+                val boxFullWidth = LocalKeyboardInputPreferences.current.fullWidthCharBox
                 for (item in OctaFlickDirection.entries) {
                     val selected = direction == item
                     val emphasis by animateFloatAsState(if (selected) 1f else 0f, tween(120), label = "octa-${item.name}")
                     val rawLabel = labels[item]?.takeIf { it.isNotEmpty() } ?: continue
                     val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
+                    val shownLabel = punctuationKeyLabel(label)
+                    val showBox = boxFullWidth && item != OctaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
                     val angleDeg = when (item) {
                         OctaFlickDirection.TAP -> null
                         OctaFlickDirection.LEFT -> 180.0
@@ -203,11 +212,12 @@ internal fun DirectionDiscPreview8(
                             .size(itemDp.dp)
                             .testTag("$tagPrefix-preview-choice:${item.name}")
                             .semantics { this.selected = selected }
-                            .background(foreground.copy(alpha = .22f * emphasis), CircleShape),
+                            .background(foreground.copy(alpha = .22f * emphasis), CircleShape)
+                            .then(if (showBox) Modifier.padding(2.dp).border(0.8.dp, foreground.copy(alpha = 0.45f), RoundedCornerShape(3.dp)) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            punctuationKeyLabel(label),
+                            shownLabel,
                             color = foreground.copy(alpha = .75f + .25f * emphasis),
                             fontSize = sizeSp.sp,
                             lineHeight = (sizeSp * 1.1f).sp,

@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ui.keyboard
 
 import com.kingzcheung.xime.ui.theme.KeyShapes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -1034,34 +1035,123 @@ fun SwipeableKeyButton(
 
                 // 上滑提示与角标文字相同（如九键/笔画上滑输入键面数字）时不再重复渲染提示，
                 // 角标已表达该信息；swipeText 状态保持非空，上滑触发与气泡不受影响。
+                val boxFullWidth = inputPreferences.fullWidthCharBox
+                val hintColorUp = keyHintColor(resolvedText, frostedGlass, 0.6f, inputPreferences.cornerHintOpacity)
+                val hintColorDown = keyHintColor(resolvedText, frostedGlass, 0.5f, inputPreferences.cornerHintOpacity)
+                val showCrossHints = inputPreferences.crossCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
+                val showOctaHints = inputPreferences.octaCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
                 if (hintsVisible && !dpHidesCorners && flickPreview?.fromTop != true && !upCornerLabel.isNullOrEmpty() && upCornerLabel != badgeText) {
                     val keyLabel = upCornerLabel
                     val displayText = if (keyLabel.length <= 4) keyLabel else keyLabel.take(4)
+                    val shown = punctuationKeyLabel(displayText)
+                    val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
                     Text(
-                        text = punctuationKeyLabel(displayText),
-                        color = keyHintColor(resolvedText, frostedGlass, 0.6f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
+                        text = shown,
+                        color = hintColorUp,
                         fontSize = effectiveSwipeFontSize,
                         lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 2.dp, end = 5.dp)
+                            .then(if (wrapBox) Modifier.border(0.7.dp, hintColorUp.copy(alpha = 0.6f), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
                         fontFamily = keyLabelFontFamily
                     )
                 }
 
                 if (downLine == null && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != false && !downCornerLabel.isNullOrEmpty()) {
                     val displayText = if (downCornerLabel.length <= 4) downCornerLabel else downCornerLabel.take(4)
+                    val shown = punctuationKeyLabel(displayText)
+                    val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
                     Text(
-                        text = punctuationKeyLabel(displayText),
-                        color = keyHintColor(resolvedText, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
+                        text = shown,
+                        color = hintColorDown,
                         fontSize = effectiveSwipeFontSize,
                         lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
                         fontWeight = FontWeight.Normal,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 2.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 5.dp, bottom = 2.dp)
+                            .then(if (wrapBox) Modifier.border(0.7.dp, hintColorDown.copy(alpha = 0.6f), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
                         fontFamily = keyLabelFontFamily
+                    )
+                }
+
+                // 十字轮盘角标 / 米字轮盘角标：在键面四周显示左/右（及米字斜向）拂动提示
+                if (showCrossHints || showOctaHints) {
+                    val miniSp = (effectiveSwipeFontSize.value * 0.82f).coerceAtLeast(6.5f).sp
+                    val leftLabel = swipeLeftText?.takeIf { it.isNotEmpty() }
+                        ?.let { com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(it) }
+                    val rightLabel = swipeRightText?.takeIf { it.isNotEmpty() }
+                        ?.let { com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(it) }
+                    if (!leftLabel.isNullOrEmpty()) {
+                        val shownL = punctuationKeyLabel(leftLabel.take(2))
+                        Text(
+                            text = shownL,
+                            color = hintColorDown,
+                            fontSize = miniSp,
+                            lineHeight = miniSp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 2.dp)
+                                .then(if (boxFullWidth && isFullWidthDisplayChar(shownL)) Modifier.border(0.6.dp, hintColorDown.copy(alpha = 0.55f), RoundedCornerShape(2.dp)) else Modifier),
+                            fontFamily = keyLabelFontFamily,
+                        )
+                    }
+                    if (!rightLabel.isNullOrEmpty()) {
+                        val shownR = punctuationKeyLabel(rightLabel.take(2))
+                        Text(
+                            text = shownR,
+                            color = hintColorDown,
+                            fontSize = miniSp,
+                            lineHeight = miniSp,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 2.dp)
+                                .then(if (boxFullWidth && isFullWidthDisplayChar(shownR)) Modifier.border(0.6.dp, hintColorDown.copy(alpha = 0.55f), RoundedCornerShape(2.dp)) else Modifier),
+                            fontFamily = keyLabelFontFamily,
+                        )
+                    }
+                    if (showOctaHints && octaChoicesMap.isNotEmpty()) {
+                        val diagSlots = listOf(
+                            OctaFlickDirection.UP_LEFT to Alignment.TopStart,
+                            OctaFlickDirection.DOWN_RIGHT to Alignment.BottomEnd,
+                        )
+                        diagSlots.forEach { (dir, align) ->
+                            val raw = octaChoicesMap[dir]?.first?.takeIf { it.isNotEmpty() } ?: return@forEach
+                            val shownD = punctuationKeyLabel(com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(raw).take(2))
+                            Text(
+                                text = shownD,
+                                color = hintColorDown,
+                                fontSize = miniSp,
+                                lineHeight = miniSp,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .align(align)
+                                    .padding(horizontal = 3.dp, vertical = 1.dp)
+                                    .then(if (boxFullWidth && isFullWidthDisplayChar(shownD)) Modifier.border(0.6.dp, hintColorDown.copy(alpha = 0.55f), RoundedCornerShape(2.dp)) else Modifier),
+                                fontFamily = keyLabelFontFamily,
+                            )
+                        }
+                    }
+                }
+
+                // 右下角圆点角标：配置了长按气泡或更多扩展符号的按键显示细小圆点提示
+                val hasMoreExtensions = customLongPressSymbols.isNotEmpty() || (!longPressItems.isNullOrEmpty() && longPressItems.size > 1)
+                if (inputPreferences.showLongPressDot && hintsVisible && !dpHidesCorners && !showOctaHints && hasMoreExtensions && flickPreview == null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 4.dp, bottom = 3.dp)
+                            .size(3.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(hintColorDown.copy(alpha = 0.72f))
                     )
                 }
 

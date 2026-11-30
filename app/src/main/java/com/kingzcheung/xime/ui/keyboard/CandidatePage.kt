@@ -118,6 +118,8 @@ data class CandidatePageState(
     val matchT9Geometry: Boolean = false,
     val qwertyGeometry: CandidateQwertyGeometry? = null,
     val floating: Boolean = false,
+    /** 展开页总候选项数（含顶栏已显示的前缀，默认按本页候选+联想计）。 */
+    val totalCandidateCount: Int = 0,
 )
 
 /**
@@ -385,14 +387,47 @@ private fun CandidatePageContent(
                         ExpandedCandidatePager.flowRows(all.indices.toList(), all, rowWidthUnits)
                             .map { row -> row.map { state.candidates[it] } }
                     }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize()
-                            .onSizeChanged { viewportHeightPx = it.height }
-                            .testTag("expanded-candidates"),
-                        state = listState,
-                        flingBehavior = rememberCandidateFlingBehavior(),
-                        contentPadding = PaddingValues(vertical = 6.dp)
-                    ) {
+                    val totalCount = if (state.totalCandidateCount > 0) state.totalCandidateCount
+                        else state.candidates.size + state.associationCandidates.size
+                    val pageSummary by remember(candidateRows.size, totalCount, listState) {
+                        androidx.compose.runtime.derivedStateOf {
+                            if (totalCount <= 0) ""
+                            else {
+                                val visibleCount = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                                val totalRows = candidateRows.size.coerceAtLeast(1)
+                                val totalPages = kotlin.math.ceil(totalRows.toFloat() / visibleCount).toInt().coerceAtLeast(1)
+                                val currentPage = if (!listState.canScrollForward && totalPages > 1) totalPages
+                                    else (listState.firstVisibleItemIndex / visibleCount + 1).coerceIn(1, totalPages)
+                                "$currentPage/$totalPages ($totalCount)"
+                            }
+                        }
+                    }
+                    Column(Modifier.fillMaxSize()) {
+                        if (pageSummary.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, end = 4.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                Text(
+                                    text = pageSummary,
+                                    color = state.textColor.copy(alpha = 0.52f),
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    maxLines = 1,
+                                    modifier = Modifier.testTag("expanded-page-indicator"),
+                                )
+                            }
+                        }
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                                .onSizeChanged { viewportHeightPx = it.height }
+                                .testTag("expanded-candidates"),
+                            state = listState,
+                            flingBehavior = rememberCandidateFlingBehavior(),
+                            contentPadding = PaddingValues(vertical = 4.dp)
+                        ) {
                         itemsIndexed(
                             candidateRows,
                             // Reflow changes row membership; do not reuse a cached row by its first word alone.
@@ -451,6 +486,7 @@ private fun CandidatePageContent(
                                 }
                             }
                         }
+                    }
                     }
 
                 }

@@ -148,9 +148,6 @@ private fun LayoutDisplayPage(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsItem(Icons.TwoTone.Gesture, LayoutInputCategory.Glide.title, LayoutInputCategory.Glide.description,
                         onClick = { onOpenLayout(LayoutInputCategory.Glide.route) }, showArrow = true)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsItem(Icons.TwoTone.FormatListNumbered, "候选词", "候选栏样式、注释、按钮与编码显示",
-                        onClick = { openPage("candidates") }, showArrow = true)
                 })
             }
             if (page == null) item {
@@ -230,11 +227,6 @@ private fun LayoutDisplayPage(
             }
             if (page == null) item {
                 SettingsSection(title = "尺寸与位置", content = {
-                    SettingsItem(Icons.TwoTone.AspectRatio, "调整尺寸",
-                        "高度、宽度、悬浮、透明度",
-                        onClick = { onOpenLayout(SettingsRoutes.KeyboardResize) }, showArrow = true,
-                        searchKey = keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE))
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsToggleItem(Icons.TwoTone.Lock, "锁定悬浮键盘位置和大小",
                         "锁定后不能移动或缩放，长按底部横条解锁",
                         checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
@@ -242,10 +234,6 @@ private fun LayoutDisplayPage(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     SettingsItem(Icons.TwoTone.VerticalAlignBottom, "底部留白校准", "调整键盘底排的高度",
                         onClick = { openPage("bottom_gap") }, showArrow = true)
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsItem(Icons.TwoTone.Reorder, keyboardPanelTitle(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE),
-                        "工具栏和菜单里放什么、怎么排",
-                        onClick = { onOpenLayout(SettingsRoutes.ToolbarArrange) }, showArrow = true)
                 })
             }
             if (page == null) item {
@@ -514,6 +502,7 @@ private fun LayoutDisplayPage(
                             valueRange = 20f..50f,
                             step = 1f,
                             unit = "个",
+                            defaultValue = 20f,
                             enabled = !swipeExpand,
                             onValueChange = { pageSizeSlider = it },
                             onValueChangeFinished = {
@@ -783,165 +772,6 @@ internal val LayoutDisplayPages = listOf(
     // 不在首页列出，从「按键与手势」最下面进入。
     Triple("key_tips", "按键技巧", "Shift、Ctrl、空格、删除键的小技巧"),
 )
-
-/** 按键显示：字号、键帽大小写、角标与双拼键位提示、点按气泡、顶部样式和底部圆角；放在「主题与外观」。 */
-@Composable
-internal fun KeyboardAppearanceSettings() {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        InputExperienceSettings(setOf(InputExperiencePart.KEY_TEXT), "键盘上显示的字")
-                SettingsSection(title = "角标与气泡", content = {
-                    // 11-01：去掉和「双拼键位提示」的互锁和「和角标一起显示」开关；都开着时键面自动分层（KeyButton 的 dpWithCorners）。
-                    val keyPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
-                    CornerHintVisibilitySettings(Modifier.padding(16.dp))
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 双拼键位提示（11-01 从「双拼方案」页搬来，存的值不变）：和角标同在键面上，放一起。
-                    Row(
-                        modifier = Modifier.settingsSearchAnchor("双拼键位提示")
-                            .fillMaxWidth()
-                            .testTag("double-pinyin-key-hints")
-                            .toggleable(value = keyPrefs.doublePinyinKeyHints, role = Role.Switch) {
-                                keyPrefs.copy(doublePinyinKeyHints = it).save(context)
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "双拼键位提示",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "用双拼时，按键上显示声母和韵母",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
-                        }
-                        Switch(checked = keyPrefs.doublePinyinKeyHints, onCheckedChange = null)
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    // 功能键不显示提示字（GitHub #11 #60，别人的需求，默认关）：空格的方案名、删除键的「清空」、重输键的「重输」。
-                    Row(
-                        modifier = Modifier.settingsSearchAnchor("功能键不显示提示字")
-                            .fillMaxWidth()
-                            .testTag("hide-function-key-hints")
-                            .toggleable(value = keyPrefs.hideFunctionKeyHints, role = Role.Switch) {
-                                keyPrefs.copy(hideFunctionKeyHints = it).save(context)
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "功能键不显示提示字",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "空格、删除、重输键上不显示提示字",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.HIDE_FUNCTION_KEY_HINTS)
-                        }
-                        Switch(checked = keyPrefs.hideFunctionKeyHints, onCheckedChange = null)
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    val showPressBubble = keyPrefs.showPressBubble
-                    Row(
-                        modifier = Modifier.settingsSearchAnchor("点按弹出气泡")
-                            .fillMaxWidth()
-                            .toggleable(value = showPressBubble, role = Role.Switch) {
-                                SettingsPreferences.setShowPressBubble(context, it)
-                            }
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "点按弹出气泡",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "按下时在键上方显示放大的字",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PRESS_BUBBLE)
-                        }
-                        Switch(checked = showPressBubble, onCheckedChange = null)
-                    }
-                })
-                SettingsSection(title = "键盘顶部样式", content = {
-                    // 11-01：主题页「柔化顶部边缘」并进来成三选一；存的还是「顶部圆角」「柔化顶部边缘」两个值，见 KeyboardTopStyle。
-                    val roundedTop = com.kingzcheung.xime.ui.keyboard.rememberRoundedKeyboardTop()
-                    val softTopEdge = com.kingzcheung.xime.ui.keyboard.rememberGlassSoftTopEdge()
-                    val glassOn = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().frostedGlass.enabled
-                    val topStyle = com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.of(roundedTop, softTopEdge, glassOn)
-                    Column(Modifier.settingsSearchAnchor("键盘顶部样式").fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth().choiceCardRowHeight(110.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.entries.forEach { style ->
-                                val enabled = style != com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT || glassOn
-                                IllustratedChoiceCard(style.label, topStyle == style, enabled = enabled,
-                                    onClick = {
-                                        SettingsPreferences.setRoundedKeyboardTop(context, style.roundedTop)
-                                        SettingsPreferences.setGlassSoftTopEdge(context, style.softTopEdge)
-                                    },
-                                    modifier = Modifier.weight(1f), tag = "keyboard-top-style:${style.name}") {
-                                    KeyboardTopStyleIllustration(style)
-                                }
-                            }
-                        }
-                        Text(when (topStyle) {
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.ROUNDED -> "固定键盘顶部两角是圆角。"
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SQUARE -> "固定键盘顶部是直角。"
-                            com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT -> "固定键盘上沿渐变过渡。"
-                        } + "悬浮键盘不受影响。", style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (!glassOn) SettingsNote("「柔化」要先打开「材质效果 › 玻璃效果」", jumps = listOf("材质效果 › 玻璃效果"))
-                    }
-                })
-                SettingsSection(title = "键盘底部样式", content = {
-                    var rounded by remember { mutableStateOf(SettingsPreferences.roundedKeyboardBottom(context)) }
-                    Row(
-                        Modifier.settingsSearchAnchor("底部圆角与透明导航栏").fillMaxWidth().testTag("rounded-keyboard-bottom-setting")
-                            .toggleable(value = rounded, role = Role.Switch, onValueChange = {
-                                rounded = it
-                                SettingsPreferences.setRoundedKeyboardBottom(context, it)
-                            }).padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("底部圆角与透明导航栏", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                if (rounded) "底部圆角，导航栏透明"
-                                else "底部直角，导航栏跟键盘同色",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Switch(checked = rounded, onCheckedChange = null)
-                    }
-                })
-    }
-}
 
 /** 手写：停顿识别、公式标记；放在「语音与手写」。 */
 @Composable

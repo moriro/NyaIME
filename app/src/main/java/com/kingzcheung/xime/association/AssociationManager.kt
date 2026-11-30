@@ -14,11 +14,15 @@ object AssociationManager {
     
     @Volatile
     private var fusionEngine: NgramFusionEngine? = null
+    @Volatile
+    private var appContext: Context? = null
+    private val pendingSeenCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val mutex = Mutex()
     private val generation = java.util.concurrent.atomic.AtomicLong()
     
     private var learningCache: UserNgramCache? = null
     private fun learningCache(ctx: Context): UserNgramCache = synchronized(this) {
+        appContext = ctx.applicationContext
         learningCache ?: UserNgramCache(ctx.applicationContext).also { learningCache = it }
     }
     
@@ -84,6 +88,16 @@ object AssociationManager {
     }
 
     fun recordInput(text: String) {
+        val ctx = appContext
+        if (ctx != null && SettingsPreferences.isMinLearnCountEnabled(ctx)) {
+            val minCount = SettingsPreferences.getMinLearnCount(ctx)
+            val key = text.trim()
+            if (key.isEmpty()) return
+            if (pendingSeenCounts.size > 4096) pendingSeenCounts.clear()
+            val seen = (pendingSeenCounts[key] ?: 0) + 1
+            pendingSeenCounts[key] = seen
+            if (seen < minCount) return
+        }
         fusionEngine?.recordUserInput(text)
     }
     

@@ -514,6 +514,55 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_LOCK_WORD_ORDER, enabled).apply()
     }
 
+    /** 「输入少于 x 次的不学习」：开关与门槛次数（默认关，门槛 3 次）。 */
+    const val KEY_MIN_LEARN_COUNT_ENABLED = "min_learn_count_enabled"
+    const val KEY_MIN_LEARN_COUNT = "min_learn_count"
+    const val DEFAULT_MIN_LEARN_COUNT = 3
+
+    fun isMinLearnCountEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_MIN_LEARN_COUNT_ENABLED, false)
+
+    fun setMinLearnCountEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_MIN_LEARN_COUNT_ENABLED, enabled).apply()
+    }
+
+    fun getMinLearnCount(context: Context): Int =
+        getPrefs(context).getInt(KEY_MIN_LEARN_COUNT, DEFAULT_MIN_LEARN_COUNT).coerceIn(2, 10)
+
+    fun setMinLearnCount(context: Context, count: Int) {
+        getPrefs(context).edit().putInt(KEY_MIN_LEARN_COUNT, count.coerceIn(2, 10)).apply()
+    }
+
+    /** 「候选词智能排序」：按使用频率与上下文动态调整非 LLM 候选与联想排序，默认开。 */
+    const val KEY_SMART_CANDIDATE_RANKING = "smart_candidate_ranking"
+
+    fun isSmartCandidateRankingEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SMART_CANDIDATE_RANKING, true)
+
+    fun setSmartCandidateRankingEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SMART_CANDIDATE_RANKING, enabled).apply()
+    }
+
+    /** LLM API 配置（接口地址、密钥、模型名）。 */
+    private const val KEY_LLM_API_URL = "llm_api_url"
+    private const val KEY_LLM_API_KEY = "llm_api_key"
+    private const val KEY_LLM_MODEL = "llm_model"
+
+    fun getLlmApiUrl(context: Context): String = getPrefs(context).getString(KEY_LLM_API_URL, "").orEmpty()
+    fun setLlmApiUrl(context: Context, url: String) {
+        getPrefs(context).edit().putString(KEY_LLM_API_URL, url.trim()).apply()
+    }
+
+    fun getLlmApiKey(context: Context): String = getPrefs(context).getString(KEY_LLM_API_KEY, "").orEmpty()
+    fun setLlmApiKey(context: Context, key: String) {
+        getPrefs(context).edit().putString(KEY_LLM_API_KEY, key.trim()).apply()
+    }
+
+    fun getLlmModel(context: Context): String = getPrefs(context).getString(KEY_LLM_MODEL, "").orEmpty()
+    fun setLlmModel(context: Context, model: String) {
+        getPrefs(context).edit().putString(KEY_LLM_MODEL, model.trim()).apply()
+    }
+
     /**
      * 「记录密码等敏感内容」(#95)，默认关：密码管理器复制的、在密码框里复制的内容记进剪贴板历史，
      * 显示成圆点、1 小时后删除、不同步不导出。无痕开着时照样不记。

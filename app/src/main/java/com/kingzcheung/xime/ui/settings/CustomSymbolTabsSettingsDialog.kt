@@ -96,7 +96,7 @@ internal fun SymbolPanelTabEditor(
                 .heightIn(min = 140.dp, max = 240.dp)
                 .testTag("symbol-panel-code-input"),
             textStyle = MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
                 fontSize = 12.sp,
             ),
             isError = errorText != null,

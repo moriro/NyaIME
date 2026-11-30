@@ -83,6 +83,8 @@ data class BubbleDrawData(
     /** 多行长按网格列数（> 0 时按网格绘制，下标 0 在最底行最左）。 */
     val gridColumns: Int = 0,
     val rowHeightPx: Float = bodyHeightPx,
+    /** 开启「角标轮盘与气泡的全角字符显示包裹方块」时为全角字符绘制细方框。 */
+    val fullWidthCharBox: Boolean = false,
 )
 
 /** 按压气泡抬起后的滞留时长：随抬起瞬间消失看不清键位提示（主流输入法约 50~80ms），取中值。 */
@@ -216,8 +218,10 @@ fun rememberSwipeBubbleDrawData(
         }
     }
 
+    val fullWidthCharBox = LocalKeyboardInputPreferences.current.fullWidthCharBox
     return measureSwipeBubble(swipeState, keyBounds, keyBackgroundColor, keyTextColor, accentColor,
-        keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps)
+        keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps,
+        fullWidthCharBox = fullWidthCharBox)
 }
 
 @Composable
@@ -227,7 +231,8 @@ internal fun bubbleReferenceHeightDp() =
 internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBackgroundColor: Color,
     keyTextColor: Color, accentColor: Color, keyWidth: Float, keyboardWidth: Float, density: Density,
     referenceHeightDp: Float, longPressIconBitmaps: List<Bitmap> = emptyList(),
-    keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface): BubbleDrawData? {
+    keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface,
+    fullWidthCharBox: Boolean = false): BubbleDrawData? {
     val isLongPressMode = swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()
     val displayText = if (isLongPressMode) null
         else if (swipeState.isPressed) swipeState.pressedText
@@ -339,6 +344,7 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
         gapPx = gapPx,
         gridColumns = gridCols,
         rowHeightPx = rowHeightPx,
+        fullWidthCharBox = fullWidthCharBox,
     )
 }
 
@@ -422,6 +428,7 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                     maxHeightPx = rowH * 0.88f,
                     baseSizePx = baseSize,
                     paint = bubbleLabelPaint,
+                    boxFullWidth = data.fullWidthCharBox,
                 )
             }
             canvas.restore()
@@ -471,6 +478,7 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                         maxHeightPx = data.bodyHeightPx * 0.88f,
                         baseSizePx = baseSize,
                         paint = bubbleLabelPaint,
+                        boxFullWidth = data.fullWidthCharBox,
                     )
                 }
             }
@@ -491,10 +499,15 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                 maxHeightPx = data.bodyHeightPx * 0.88f,
                 baseSizePx = data.selectedFontSizePx,
                 paint = bubbleTextPaint,
+                boxFullWidth = data.fullWidthCharBox,
             )
             canvas.restore()
         }
     }
+}
+
+private val bubbleFullWidthBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
 }
 
 /**
@@ -509,6 +522,7 @@ private fun drawFittedBubbleLabel(
     maxHeightPx: Float,
     baseSizePx: Float,
     paint: Paint,
+    boxFullWidth: Boolean = false,
 ) {
     if (text.isEmpty()) return
     val safeMaxW = maxWidthPx.coerceAtLeast(8f)
@@ -521,6 +535,14 @@ private fun drawFittedBubbleLabel(
             paint.textSize = (singleSize * (safeMaxW / singleWidth)).coerceAtLeast(singleSize * 0.45f)
         }
         val fm = paint.fontMetrics
+        if (boxFullWidth && isFullWidthDisplayChar(text)) {
+            val side = minOf(safeMaxW * 0.88f, safeMaxH * 0.78f, maxOf(paint.textSize * 1.15f, singleWidth * 1.1f))
+            val half = side / 2f
+            bubbleFullWidthBoxPaint.color = withAlpha(paint.color, (((paint.color ushr 24) * 0.55f).toInt()).coerceIn(0, 255))
+            bubbleFullWidthBoxPaint.strokeWidth = (side * 0.055f).coerceIn(1.5f, 3.5f)
+            val r = side * 0.14f
+            canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, bubbleFullWidthBoxPaint)
+        }
         canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, paint)
         return
     }

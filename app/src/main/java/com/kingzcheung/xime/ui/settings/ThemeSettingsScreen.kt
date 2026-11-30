@@ -82,8 +82,8 @@ fun ThemeSettingsContent(
             keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "角标不透明度", "拼音气泡不透明度", "透明度") } -> "material_color"
             keys.any { it in setOf("视觉样式", "按键形状", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
             keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> "key_visual"
-            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "拼音大小", "字体与字号") } -> "font_style"
-            keys.any { it in setOf("右上角标显示", "左下角标显示", "上方角标提示", "下方角标提示", "双拼键位显示", "双拼键位提示", "十字拂动轮盘显示", "米字拂动轮盘显示", "点按气泡", "点按弹出气泡", "角标与气泡") } -> "corners_wheels_bubbles"
+            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "拼音大小", "字体与字号", "角标轮盘与气泡的全角字符显示包裹方块") } -> "font_style"
+            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "十字拂动轮盘显示", "米字拂动轮盘显示", "点按气泡", "点按弹出气泡", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
             keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "键盘尺寸编辑", "工具栏编辑") } -> "keyboard_shape"
             keys.any { it in setOf("应用图标", "图标设置") } -> "icons"
             else -> null
@@ -535,7 +535,7 @@ private fun ThemeSettingsPage(
  * - # 气泡：点按气泡
  */
 @Composable
-private fun CornersWheelsAndBubblesSection() {
+internal fun CornersWheelsAndBubblesSection() {
     val context = LocalContext.current
     val keyPrefs = rememberKeyboardInputPreferences()
     val hints = com.kingzcheung.xime.ui.keyboard.rememberSwipeHintsEnabled()
@@ -547,8 +547,7 @@ private fun CornersWheelsAndBubblesSection() {
         SettingsSection(title = "角标") {
             Row(
                 modifier = Modifier
-                    .settingsSearchAnchor("右上角标显示")
-                    .settingsSearchAnchor("上方角标提示")
+                    .settingsSearchAnchor("显示右上角标")
                     .fillMaxWidth()
                     .testTag("corner-hint-top-right")
                     .toggleable(value = upOn, role = Role.Switch) { on ->
@@ -559,16 +558,15 @@ private fun CornersWheelsAndBubblesSection() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("右上角标显示", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在按键右上角显示扩展符号（与双拼键位互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("显示右上角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("在按键右上角显示扩展符号（与双拼角标互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = upOn, onCheckedChange = null)
             }
             HorizontalDivider(Modifier.padding(start = 16.dp))
             Row(
                 modifier = Modifier
-                    .settingsSearchAnchor("左下角标显示")
-                    .settingsSearchAnchor("下方角标提示")
+                    .settingsSearchAnchor("显示左下角标")
                     .fillMaxWidth()
                     .testTag("corner-hint-bottom-left")
                     .toggleable(value = downOn, role = Role.Switch) { on ->
@@ -579,16 +577,79 @@ private fun CornersWheelsAndBubblesSection() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("左下角标显示", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在按键左下角显示扩展符号（与双拼键位互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("显示左下角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("在按键左下角显示扩展符号（与双拼角标互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = downOn, onCheckedChange = null)
             }
             HorizontalDivider(Modifier.padding(start = 16.dp))
+            val crossHintsOn = keyPrefs.crossCornerHints && !dpOn
             Row(
                 modifier = Modifier
-                    .settingsSearchAnchor("双拼键位显示")
-                    .settingsSearchAnchor("双拼键位提示")
+                    .settingsSearchAnchor("显示十字轮盘角标")
+                    .fillMaxWidth()
+                    .testTag("corner-hint-cross")
+                    .toggleable(value = crossHintsOn, role = Role.Switch) { on ->
+                        keyPrefs.copy(
+                            crossCornerHints = on,
+                            octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
+                            doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
+                        ).save(context)
+                    }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("显示十字轮盘角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("在键面四周显示左/上/右/下四向拂动角标", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = crossHintsOn, onCheckedChange = null)
+            }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            val octaHintsOn = keyPrefs.octaCornerHints && !dpOn
+            Row(
+                modifier = Modifier
+                    .settingsSearchAnchor("显示米字轮盘角标")
+                    .fillMaxWidth()
+                    .testTag("corner-hint-octa")
+                    .toggleable(value = octaHintsOn, role = Role.Switch) { on ->
+                        keyPrefs.copy(
+                            octaCornerHints = on,
+                            crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
+                            doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
+                        ).save(context)
+                    }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("显示米字轮盘角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("在键面八方位显示米字拂动角标", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = octaHintsOn, onCheckedChange = null)
+            }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            Row(
+                modifier = Modifier
+                    .settingsSearchAnchor("显示右下角圆点角标")
+                    .fillMaxWidth()
+                    .testTag("corner-hint-long-press-dot")
+                    .toggleable(value = keyPrefs.showLongPressDot, role = Role.Switch) { on ->
+                        keyPrefs.copy(showLongPressDot = on).save(context)
+                    }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("显示右下角圆点角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("配置了更多扩展或长按符号的按键在右下角显示小圆点", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = keyPrefs.showLongPressDot, onCheckedChange = null)
+            }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            Row(
+                modifier = Modifier
+                    .settingsSearchAnchor("显示 中文-双拼 角标")
                     .fillMaxWidth()
                     .testTag("double-pinyin-key-hints")
                     .toggleable(value = dpOn, role = Role.Switch) { on ->
@@ -596,17 +657,40 @@ private fun CornersWheelsAndBubblesSection() {
                             SettingsPreferences.setSwipeUpHintsEnabled(context, false)
                             SettingsPreferences.setSwipeDownHintsEnabled(context, false)
                         }
-                        keyPrefs.copy(doublePinyinKeyHints = on, doublePinyinKeyHintsWithCorners = false).save(context)
+                        keyPrefs.copy(
+                            doublePinyinKeyHints = on,
+                            doublePinyinKeyHintsWithCorners = false,
+                            crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
+                            octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
+                        ).save(context)
                     }
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("双拼键位显示", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("用双拼时按键显示声母与韵母（与角标互斥，主字母保持对齐）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("显示 中文-双拼 角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("使用双拼时按键显示声母与韵母（与上述角标互斥，主字母保持对齐）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
                 }
                 Switch(checked = dpOn, onCheckedChange = null)
+            }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            Row(
+                modifier = Modifier
+                    .settingsSearchAnchor("显示 日语-假名 角标")
+                    .fillMaxWidth()
+                    .testTag("kana-direction-hints")
+                    .toggleable(value = keyPrefs.kanaDirectionHints, role = Role.Switch) { on ->
+                        keyPrefs.copy(kanaDirectionHints = on).save(context)
+                    }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("显示 日语-假名 角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text("日语 12 键假名在按键四周显示各方向的假名", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = keyPrefs.kanaDirectionHints, onCheckedChange = null)
             }
         }
 
@@ -758,6 +842,7 @@ private fun CustomImageVeilSlider(dark: Boolean, onChanged: () -> Unit) {
         step = 0.05f,
         displayScale = 100f,
         unit = "%",
+        defaultValue = if (dark) 0.55f else 0.45f,
         onValueChange = { veil = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
         onValueChangeFinished = {
             changeAppearance(context, onChanged) {
@@ -1071,6 +1156,7 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                     step = 0.05f,
                     displayScale = 100f,
                     unit = "%",
+                    defaultValue = 1.0f,
                     sliderTag = "key-text-scale-slider",
                     onValueChange = { keyTextScale = it },
                     onValueChangeFinished = {
@@ -1082,7 +1168,6 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
 
             HorizontalDivider()
 
-            val shownSp = kotlin.math.round(candidateTextSize).toInt()
             NumericSliderRow(
                 title = "候选字大小",
                 subtitle = "超过 22 时候选栏会变高",
@@ -1091,20 +1176,11 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                     com.kingzcheung.xime.ui.keyboard.CANDIDATE_TEXT_SIZE_MAX_SP.toFloat(),
                 step = 1f,
                 unit = "sp",
+                defaultValue = candidateDefaultSp.toFloat(),
+                sliderTag = "candidate-text-size-slider",
                 onValueChange = { candidateTextSize = it },
                 onValueChangeFinished = {
                     SettingsPreferences.setCandidateTextSize(context, kotlin.math.round(candidateTextSize).toInt())
-                },
-                trailingAction = {
-                    if (shownSp != candidateDefaultSp) {
-                        TextButton(
-                            onClick = {
-                                candidateTextSize = candidateDefaultSp.toFloat()
-                                SettingsPreferences.setCandidateTextSize(context, candidateDefaultSp)
-                            },
-                            modifier = Modifier.testTag("candidate-text-size-reset"),
-                        ) { Text("恢复默认") }
-                    }
                 },
                 modifier = Modifier.settingsSearchAnchor("候选字大小", bleed = 16.dp, bleedVertical = 6.dp),
             )
@@ -1119,11 +1195,41 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                 step = 0.05f,
                 displayScale = 100f,
                 unit = "%",
+                defaultValue = 1.0f,
                 sliderTag = "preedit-text-scale-slider",
                 onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
                 onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
                 modifier = Modifier.settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp),
             )
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier
+                    .settingsSearchAnchor("角标轮盘与气泡的全角字符显示包裹方块", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth()
+                    .testTag("full-width-char-box-toggle")
+                    .toggleable(value = savedPrefs.fullWidthCharBox, role = Role.Switch) { on ->
+                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                            .copy(fullWidthCharBox = on).save(context)
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(
+                        "角标轮盘与气泡的全角字符显示包裹方块",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        "给全角标点与全角符号绘制细方框，便于与半角字符区分",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = savedPrefs.fullWidthCharBox, onCheckedChange = null)
+            }
         }
     }
 }
@@ -1149,6 +1255,7 @@ private fun OpacitySettingsSection(onChanged: () -> Unit) {
                 step = 0.05f,
                 displayScale = 100f,
                 unit = "%",
+                defaultValue = 1.0f,
                 sliderTag = "keyboard-opacity-slider",
                 onValueChange = { keyboardOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
                 onValueChangeFinished = {
@@ -1169,6 +1276,7 @@ private fun OpacitySettingsSection(onChanged: () -> Unit) {
                 step = 0.05f,
                 displayScale = 100f,
                 unit = "%",
+                defaultValue = 1f,
                 sliderTag = "corner-hint-opacity",
                 onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
                 onValueChangeFinished = {
@@ -1188,6 +1296,7 @@ private fun OpacitySettingsSection(onChanged: () -> Unit) {
                 step = 0.05f,
                 displayScale = 100f,
                 unit = "%",
+                defaultValue = 0.85f,
                 sliderTag = "preedit-bubble-opacity-slider",
                 onValueChange = { bubbleOpacity = SettingsPreferences.normalizePreeditBubbleOpacity(it) },
                 onValueChangeFinished = { SettingsPreferences.setPreeditBubbleOpacity(context, bubbleOpacity) },

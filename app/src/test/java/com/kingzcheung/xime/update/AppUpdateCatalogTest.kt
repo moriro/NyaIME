@@ -85,6 +85,7 @@ class AppUpdateCatalogTest {
     fun apkFileVersion() {
         assertEquals("1.14.156", AppUpdateCatalog.versionOfApk("CyIME-1.14.156-full-arm64-v8a.apk"))
         assertEquals("1.14.156", AppUpdateCatalog.versionOfApk("CyIME-1.14.156-arm64-v8a.apk.part"))
+        assertEquals("1.15.108", AppUpdateCatalog.versionOfApk("NyaIME-1.15.108-arm64-v8a.apk"))
         assertNull(AppUpdateCatalog.versionOfApk("other.apk"))
     }
 
@@ -112,7 +113,7 @@ class AppUpdateCatalogTest {
     @Test
     fun eachSourceFallsBackToTheOther() {
         val fromModelScope = AppUpdateCatalog.withMirror(AppUpdateCatalog.latest(modelscope, false, listOf("arm64-v8a"))!!, true)
-        assertEquals(listOf("https://github.com/Cyletix/CyIME/releases/download/1.15.47/CyIME-1.15.47-arm64-v8a.apk"),
+        assertEquals(listOf("https://github.com/moriro/NyaIME/releases/download/1.15.47/CyIME-1.15.47-arm64-v8a.apk"),
             fromModelScope.asset!!.mirrors)
         val fromGitHub = AppUpdateCatalog.withMirror(AppUpdateCatalog.latest(releases, false, listOf("arm64-v8a"))!!, false)
         assertEquals(listOf(AppUpdateCatalog.modelscopeAssetUrl("1.14.156", "CyIME-1.14.156-arm64-v8a.apk")),
@@ -122,8 +123,8 @@ class AppUpdateCatalogTest {
     }
 
     @Test
-    fun domesticUsersOpenModelScope() {
-        assertEquals(AppUpdateCatalog.MODELSCOPE_PAGE, AppUpdateCatalog.releasesPage(domestic = true))
+    fun releasesPagePointsToNyaImeRepo() {
+        assertEquals(AppUpdateCatalog.RELEASES_PAGE, AppUpdateCatalog.releasesPage(domestic = true))
         assertEquals(AppUpdateCatalog.RELEASES_PAGE, AppUpdateCatalog.releasesPage(domestic = false))
     }
 
