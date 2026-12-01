@@ -13,7 +13,7 @@ import java.io.File
  * 一个 Lua 滤镜（app/data/cyime_greek_letters.lua），九键、14 键方案直接带，26 键雾凇和小鹤双拼由 tasks-chinese.gradle.kts 插入。
  */
 class GreekLettersSchemaTest {
-    private val chinese = File("src/main/assets/rime_chinese")
+    private val chinese = File("src/main/assets/lang_scheme/zh")
     private val generated = File("build/generated/chinese-assets/rime_ice")
     private val filter = "    - lua_filter@*cyime_greek_letters\n"
 

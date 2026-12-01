@@ -18,17 +18,17 @@ class AuxCodeTablesTest {
     }
 
     private fun entries(id: String): List<Pair<String, String>> =
-        repoFile("src/main/assets/rime_chinese/$id.dict.yaml").readLines()
+        repoFile("src/main/assets/lang_scheme/zh/$id.dict.yaml").readLines()
             .dropWhile { it != "..." }.drop(1).filter { it.isNotBlank() }
             .map { line -> line.split('\t').let { it[0] to it[1] } }
 
     @Test fun `every aux table is a bundled schema with its own dictionary`() {
         for (code in SpellingPatches.AuxCode.entries) {
-            val schema = repoFile("src/main/assets/rime_chinese/${code.schemaId}.schema.yaml").readText()
+            val schema = repoFile("src/main/assets/lang_scheme/zh/${code.schemaId}.schema.yaml").readText()
             assertTrue(schema.contains("schema_id: ${code.schemaId}"))
             assertTrue(schema.contains("dictionary: ${code.schemaId}"))
             assertTrue(schema.contains("enable_user_dict: false"))
-            val dict = repoFile("src/main/assets/rime_chinese/${code.schemaId}.dict.yaml").readText()
+            val dict = repoFile("src/main/assets/lang_scheme/zh/${code.schemaId}.dict.yaml").readText()
             assertTrue(dict.contains("name: ${code.schemaId}"))
         }
     }

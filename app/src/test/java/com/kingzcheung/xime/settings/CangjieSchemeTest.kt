@@ -18,7 +18,7 @@ class CangjieSchemeTest {
         error("missing $rel")
     }
 
-    private val schema by lazy { repoFile("src/main/assets/rime_chinese/cyime_cangjie.schema.yaml").readText() }
+    private val schema by lazy { repoFile("src/main/assets/lang_scheme/zh/cyime_cangjie.schema.yaml").readText() }
     private val ximeYaml by lazy { repoFile("src/main/assets/xime.yaml").readText() }
 
     /** 方案 preedit_format 的 xlit：字母码 → 屏上显示的字根。 */
@@ -63,15 +63,15 @@ class CangjieSchemeTest {
         // CyIME 不带 luna_pinyin / essay；方案不能依赖装不上的词典。
         assertTrue(schema.lines().filterNot { it.trimStart().startsWith("#") }.none { "luna_pinyin" in it || "reverse_lookup" in it })
         assertTrue(schema.contains("  option_name: simplification\n  opencc_config: cyime_t2s.json\n"))
-        val config = repoFile("src/main/assets/rime_chinese/opencc/cyime_t2s.json").readText()
+        val config = repoFile("src/main/assets/lang_scheme/zh/opencc/cyime_t2s.json").readText()
         val tables = Regex(""""file":\s*"([^"]+)"""").findAll(config).map { it.groupValues[1] }.toList()
-        for (table in tables) assertTrue("$table 没有随包", repoFile("src/main/assets/rime_chinese/opencc/$table").isFile)
+        for (table in tables) assertTrue("$table 没有随包", repoFile("src/main/assets/lang_scheme/zh/opencc/$table").isFile)
         // 只看实际引用的表；配置名里写着「no TSCharactersExt」不算
         assertFalse("会转出方框字的表不要", tables.any { it.startsWith("TSCharactersExt") })
     }
 
     @Test fun `generated table weights characters by use and encodes words itself`() {
-        val dict = repoFile("build/generated/cangjie-assets/rime_chinese/cyime_cangjie.dict.yaml").readLines()
+        val dict = repoFile("build/generated/cangjie-assets/lang_scheme/zh/cyime_cangjie.dict.yaml").readLines()
         assertTrue(dict.contains("use_preset_vocabulary: false"))
         val rows = dict.dropWhile { it.trim() != "..." }.drop(1).filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
         fun weight(text: String, code: String) = rows.first { it[0] == text && it[1] == code }[2].toLong()
@@ -94,12 +94,12 @@ class CangjieSchemeTest {
         val profile = InputProfiles.describe("cyime_quick")
         assertEquals(InputLanguage.CHINESE, profile.language)
         assertEquals(InputScheme.CANGJIE, profile.scheme)
-        val quick = repoFile("src/main/assets/rime_chinese/cyime_quick.schema.yaml").readText()
+        val quick = repoFile("src/main/assets/lang_scheme/zh/cyime_quick.schema.yaml").readText()
         assertTrue(quick.contains("dictionary: cyime_quick"))
         // 键帽、编码栏字根与仓颉同一套
         for (format in listOf("preedit_format:", "comment_format:"))
             assertEquals(schema.substringAfter(format).lines()[1], quick.substringAfter(format).lines()[1])
-        val dict = repoFile("build/generated/cangjie-assets/rime_chinese/cyime_quick.dict.yaml").readLines()
+        val dict = repoFile("build/generated/cangjie-assets/lang_scheme/zh/cyime_quick.dict.yaml").readLines()
         val rows = dict.dropWhile { it.trim() != "..." }.drop(1).filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
         assertTrue(rows.size > 25000)
         assertTrue(rows.all { it[1].length in 1..2 && it[1][0] !in "xz" })
@@ -112,7 +112,7 @@ class CangjieSchemeTest {
     /** 单字提前放在去重后面会先取走一批候选，傳、传都转成「传」时去不掉，同一码出两个「传」。 */
     @Test fun `single characters are lifted before duplicates are removed`() {
         for (file in listOf("cyime_cangjie", "cyime_quick")) {
-            val filters = repoFile("src/main/assets/rime_chinese/$file.schema.yaml").readText()
+            val filters = repoFile("src/main/assets/lang_scheme/zh/$file.schema.yaml").readText()
                 .substringAfter("  filters:\n").substringBefore("\n\n").lines().filter { it.trim().startsWith("- ") }.map { it.trim().removePrefix("- ") }
             // 日文汉字、韩文汉字、粤语字的开关（11-20）在最前面，关着时那些字不出。
             assertEquals(file, listOf("lua_filter@*cyime_char_lists", "simplifier", "single_char_filter", "uniquifier"), filters)

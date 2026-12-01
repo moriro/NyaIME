@@ -32,7 +32,7 @@ class CyimeInputDefaultsTest {
         assertFalse(CyimeInputDefaults.recommended.any { it in CyimeInputDefaults.dependencies })
     }
     @Test fun freshInstallAlsoShowsFourteenKeysButUpgradesKeepTheirList() {
-        assertEquals(listOf("rime_ice", "double_pinyin_flypy", "t9_pinyin", "pinyin_14jian"),
+        assertEquals(listOf("rime_ice", "double_pinyin_flypy", "t9_pinyin", "pinyin_14jian", "japanese", "japanese_kana"),
             CyimeInputDefaults.firstDefaults(freshInstall = true))
         assertEquals(CyimeInputDefaults.recommended, CyimeInputDefaults.firstDefaults(freshInstall = false))
         // 关着的 14 键在「已安装的方案」里直接列出，不藏进高级。

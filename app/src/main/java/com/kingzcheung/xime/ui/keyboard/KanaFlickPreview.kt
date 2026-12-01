@@ -93,9 +93,9 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
     // 方向盘悬在上一排键上：只显示不接触摸，另一只手快速点上一排的键不被它吃掉。
     Popup(popupPositionProvider = position, properties = DisplayOnlyPopupProperties) {
         VerifyPopupWindowPlacement(placement)
-        Box(Modifier.size((112f * scale).dp).testTag("$tagPrefix-flick-preview")
+        Box(Modifier.size((122f * scale).dp).testTag("$tagPrefix-flick-preview")
             .semantics { stateDescription = labels[direction] ?: "无字符" }, contentAlignment = Alignment.Center) {
-            Box(Modifier.size((100f * scale).dp).testTag("$tagPrefix-preview-bubble")
+            Box(Modifier.size((114f * scale).dp).testTag("$tagPrefix-preview-bubble")
                 .shadow(4.dp, CircleShape).background(background, CircleShape).padding((5f * scale).dp)) {
                 val boxFullWidth = LocalKeyboardInputPreferences.current.fullWidthCharBox
                 val boxOpacity = LocalKeyboardInputPreferences.current.fullWidthCharBoxOpacity.coerceIn(0f, 1f)
@@ -109,23 +109,31 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                     val shownLabel = punctuationKeyLabel(label)
                     val showBox = boxFullWidth && item != KanaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
                     val fadeLong = !isAction && item != KanaFlickDirection.TAP && shownLabel.length > 3
+                    val slotWidthDp = if (item == KanaFlickDirection.TAP) 34f * scale else 44f * scale
+                    val slotHeightDp = if (item == KanaFlickDirection.TAP) 34f * scale else 28f * scale
                     val requestedSp = when {
-                        item == KanaFlickDirection.TAP -> 24f
-                        selected -> 21f
-                        else -> 17f
+                        item == KanaFlickDirection.TAP -> 22f
+                        selected -> 19f
+                        else -> 16f
                     } * scale / density.fontScale.coerceAtLeast(1f)
-                    val sizeSp = KeyboardKeyMetrics.labelSizeSp(if (fadeLong) shownLabel.take(3) else label, requestedSp,
-                        30f * scale, 30f * scale, density.fontScale, scaleOverride = 1f)
-                    Box(Modifier.align(kanaDirectionAlignment(item)).size((30f * scale).dp)
+                    val measureText = if (fadeLong) shownLabel.take(3) else shownLabel
+                    val sizeSp = KeyboardKeyMetrics.labelSizeSp(measureText, requestedSp,
+                        (slotWidthDp - 4f).coerceAtLeast(18f), (slotHeightDp - 2f).coerceAtLeast(16f),
+                        density.fontScale, scaleOverride = 1f)
+                    val slotShape = if (item == KanaFlickDirection.TAP) CircleShape else RoundedCornerShape((slotHeightDp / 2f).dp)
+                    Box(Modifier.align(kanaDirectionAlignment(item)).size(width = slotWidthDp.dp, height = slotHeightDp.dp)
                         .testTag("$tagPrefix-preview-choice:${item.name}").semantics { this.selected = selected }
-                        .background(foreground.copy(alpha = .2f * emphasis), CircleShape)
-                        .then(if (showBox) Modifier.padding(3.dp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier),
+                        .background(foreground.copy(alpha = .2f * emphasis), slotShape)
+                        .then(if (showBox) Modifier.padding(2.dp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier),
                         contentAlignment = if (fadeLong) Alignment.CenterStart else Alignment.Center) {
                         Text(shownLabel, color = foreground.copy(alpha = .75f + .25f * emphasis),
-                            fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.15f).sp,
+                            fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.08f).sp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            ),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = if (fadeLong) 1 else 2,
-                            softWrap = !fadeLong,
+                            maxLines = 1,
+                            softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                             modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
                             fontFamily = AppFonts.keyFontFamily)
@@ -214,15 +222,19 @@ internal fun DirectionDiscPreview8(
                         selected -> 17f
                         else -> 14f
                     } * scale / density.fontScale.coerceAtLeast(1f)
-                    val sizeSp = KeyboardKeyMetrics.labelSizeSp(if (fadeLong) shownLabel.take(3) else label, requestedSp,
-                        itemDp, itemDp, density.fontScale, scaleOverride = 1f)
+                    val slotW = if (item == OctaFlickDirection.TAP) itemDp else 36f * scale
+                    val slotH = if (item == OctaFlickDirection.TAP) itemDp else 24f * scale
+                    val measureText = if (fadeLong) shownLabel.take(3) else shownLabel
+                    val sizeSp = KeyboardKeyMetrics.labelSizeSp(measureText, requestedSp,
+                        (slotW - 4f).coerceAtLeast(16f), (slotH - 2f).coerceAtLeast(14f), density.fontScale, scaleOverride = 1f)
+                    val slotShape = if (item == OctaFlickDirection.TAP) CircleShape else RoundedCornerShape((slotH / 2f).dp)
                     Box(
                         Modifier
                             .offset(x = offsetX, y = offsetY)
-                            .size(itemDp.dp)
+                            .size(width = slotW.dp, height = slotH.dp)
                             .testTag("$tagPrefix-preview-choice:${item.name}")
                             .semantics { this.selected = selected }
-                            .background(foreground.copy(alpha = .22f * emphasis), CircleShape)
+                            .background(foreground.copy(alpha = .22f * emphasis), slotShape)
                             .then(if (showBox) Modifier.padding(2.dp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier),
                         contentAlignment = if (fadeLong) Alignment.CenterStart else Alignment.Center,
                     ) {
@@ -230,10 +242,13 @@ internal fun DirectionDiscPreview8(
                             shownLabel,
                             color = foreground.copy(alpha = .75f + .25f * emphasis),
                             fontSize = sizeSp.sp,
-                            lineHeight = (sizeSp * 1.1f).sp,
+                            lineHeight = (sizeSp * 1.08f).sp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            ),
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = if (fadeLong) 1 else 2,
-                            softWrap = !fadeLong,
+                            maxLines = 1,
+                            softWrap = false,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
                             modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
                             fontFamily = AppFonts.keyFontFamily,

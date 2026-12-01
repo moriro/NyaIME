@@ -370,6 +370,7 @@ object RimeConfigHelper {
         com.kingzcheung.xime.model.CandidateModelAssets.dropSupersededDownloads(context)
         com.kingzcheung.xime.settings.ChineseSchemas.installOptionalLayoutSchemas(context, rimeDir)
         com.kingzcheung.xime.settings.DoublePinyinSchemes.install(context, rimeDir)
+        com.kingzcheung.xime.settings.LangSchemeStructure.syncRuntimeMirror(context, rimeDir)
         check(installing.delete()) { "Cannot finish bundled asset installation" }
         // 内置排列和自建布局是中文26键方案的副本：26 键方案随版本更新后，按当前方案重新生成，不停在旧快照。
         com.kingzcheung.xime.settings.CustomKeyboardLayouts.followBaseSchema(context)
@@ -1057,7 +1058,7 @@ object RimeConfigHelper {
         val entries = registry?.optJSONObject("files")
         val manifest = runCatching { org.json.JSONObject(manifestFile.readText()) }.getOrNull()
         val manifestEntries = manifest?.optJSONObject("files")
-        fun suppliedByNewBundle(path: String): Boolean = listOf("rime_ice", "rime_chinese").any { root ->
+        fun suppliedByNewBundle(path: String): Boolean = listOf("rime_ice", "lang_scheme/zh", "lang_scheme/en").any { root ->
             runCatching { context.assets.open("$root/$path").use { } }.isSuccess
         }
         fun sync(assetSub: String, targetSub: File) {

@@ -25,7 +25,7 @@ class EnglishWordsSchemeTest {
         error("missing $rel")
     }
 
-    private val schemaFile by lazy { repoFile("src/main/assets/rime_chinese/cyime_english.schema.yaml") }
+    private val schemaFile by lazy { repoFile("src/main/assets/lang_scheme/en/cyime_english.schema.yaml") }
     private val schema by lazy { schemaFile.readText() }
     private val words = SchemaInfo(InputModes.ENGLISH_WORDS, "英文单词", "", "", "")
     private val chinese = SchemaInfo("rime_ice", "雾凇拼音", "", "", "")
@@ -160,7 +160,7 @@ class EnglishWordsSchemeTest {
         assertEquals(listOf("cyime_en_memory", "cyime_english_words"), modules)
         // cyime_en_memory 和雾凇共用（构建时拷进 rime_ice/lua）；单词方案自己的过滤器随中文资源装。
         repoFile("data/cyime_en_memory.lua")
-        val filter = repoFile("src/main/assets/rime_chinese/lua/cyime_english_words.lua").readText()
+        val filter = repoFile("src/main/assets/lang_scheme/en/lua/cyime_english_words.lua").readText()
         assertTrue(filter.contains("func = cyime_english_words"))
         assertTrue(filter.contains("Candidate(\"raw\""))
     }

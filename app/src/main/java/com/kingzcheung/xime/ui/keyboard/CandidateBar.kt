@@ -918,18 +918,14 @@ fun CandidateBar(
                         }
                     } else if (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu &&
                         callbacks.onEditQuickActions != null) {
-                        val editCtx = androidx.compose.ui.platform.LocalContext.current
                         Spacer(modifier = Modifier.width(4.dp))
                         KeyboardToolbarButton(
-                            onClick = {
-                                android.widget.Toast.makeText(editCtx, "长按铅笔图标进入编辑排列", android.widget.Toast.LENGTH_SHORT).show()
-                            },
+                            onClick = callbacks.onEditQuickActions,
                             background = iconButtonContainer,
                             modifier = Modifier.testTag("toolbar-edit"),
                             slotWidth = toolbarSlot,
-                            onLongClick = callbacks.onEditQuickActions,
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "长按编辑排列", tint = protectedVisuals.textColor,
+                            Icon(Icons.Default.Edit, contentDescription = "编辑排列", tint = protectedVisuals.textColor,
                                 modifier = Modifier.size(22.dp))
                         }
                     } else if (callbacks.onHideKeyboard != null) {

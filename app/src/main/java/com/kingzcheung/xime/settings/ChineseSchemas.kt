@@ -93,7 +93,8 @@ object ChineseSchemas {
             } finally { temporary.delete() }
         }
         install("rime_ice")
-        install("rime_chinese")
+        install("lang_scheme/zh")
+        install("lang_scheme/en")
     }
 
     /** Offer the experimental layouts without enabling them or rewriting user schemas. */

@@ -238,6 +238,7 @@ fun SettingsScreen(
                 onOpenCandidateStyle = { navController.navigate("${SettingsRoutes.LayoutDisplay}?page=candidates") },
                 onOpenResize = { navController.navigate(SettingsRoutes.KeyboardResize) },
                 onOpenToolbarArrange = { navController.navigate(SettingsRoutes.ToolbarArrange) },
+                onOpenBottomGap = { navController.navigate("${SettingsRoutes.LayoutDisplay}?page=bottom_gap") },
             )
         }
         composable(SettingsRoutes.Plugins) {

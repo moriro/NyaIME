@@ -10,7 +10,7 @@ import java.io.File
  * 26 键雾凇和双拼由 tasks-chinese.gradle.kts 插入；四种键盘共用 opencc/cyime_symbols.json 一张表。
  */
 class SymbolNameSchemaTest {
-    private val chinese = File("src/main/assets/rime_chinese")
+    private val chinese = File("src/main/assets/lang_scheme/zh")
     private val table = File(chinese, "opencc/cyime_symbols.txt")
 
     @Test fun nineAndFourteenKeySchemasCarryTheSymbolFilter() {

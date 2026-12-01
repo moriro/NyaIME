@@ -21,11 +21,13 @@ import androidx.compose.material.icons.twotone.BubbleChart
 import androidx.compose.material.icons.twotone.FormatSize
 import androidx.compose.material.icons.twotone.Image
 import androidx.compose.material.icons.twotone.Keyboard
+import androidx.compose.material.icons.twotone.Lock
 import androidx.compose.material.icons.twotone.Opacity
 import androidx.compose.material.icons.twotone.Palette
 import androidx.compose.material.icons.twotone.Straighten
 import androidx.compose.material.icons.twotone.Style
 import androidx.compose.material.icons.twotone.Tune
+import androidx.compose.material.icons.twotone.VerticalAlignBottom
 import androidx.compose.material.icons.twotone.ViewAgenda
 import androidx.compose.material.icons.twotone.ViewQuilt
 import androidx.compose.material3.AlertDialog
@@ -72,6 +74,7 @@ fun ThemeSettingsContent(
     onOpenCandidateStyle: () -> Unit = {},
     onOpenResize: () -> Unit = {},
     onOpenToolbarArrange: () -> Unit = {},
+    onOpenBottomGap: () -> Unit = {},
 ) {
     var subPage by rememberSaveable { mutableStateOf<String?>(null) }
     val searchRequest = SettingsSearchFocus.request
@@ -79,12 +82,12 @@ fun ThemeSettingsContent(
         if (searchRequest == null || subPage != null) return@LaunchedEffect
         val keys = searchRequest.keys
         val targetSub = when {
-            keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "角标不透明度", "拼音气泡不透明度", "透明度") } -> "material_color"
+            keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "透明度") } -> "material_color"
             keys.any { it in setOf("视觉样式", "按键形状", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
             keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> "key_visual"
-            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "拼音大小", "字体与字号", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度") } -> "font_style"
-            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "十字拂动轮盘显示", "米字拂动轮盘显示", "点按气泡", "点按弹出气泡", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
-            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "键盘尺寸编辑", "工具栏编辑") } -> "keyboard_shape"
+            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "字体与字号") } -> "font_style"
+            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
+            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> "keyboard_shape"
             keys.any { it in setOf("应用图标", "图标设置") } -> "icons"
             else -> null
         }
@@ -100,6 +103,7 @@ fun ThemeSettingsContent(
             onOpenCandidateStyle = onOpenCandidateStyle,
             onOpenResize = onOpenResize,
             onOpenToolbarArrange = onOpenToolbarArrange,
+            onOpenBottomGap = onOpenBottomGap,
         )
     }
 }
@@ -115,6 +119,7 @@ private fun ThemeSettingsPage(
     onOpenCandidateStyle: () -> Unit,
     onOpenResize: () -> Unit,
     onOpenToolbarArrange: () -> Unit,
+    onOpenBottomGap: () -> Unit,
 ) {
     val viewModel: ThemeSettingsViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -487,6 +492,22 @@ private fun ThemeSettingsPage(
                                 showArrow = true,
                             )
                             HorizontalDivider(Modifier.padding(start = 56.dp))
+                            SettingsToggleItem(
+                                icon = Icons.TwoTone.Lock,
+                                title = "锁定悬浮键盘位置和大小",
+                                subtitle = "锁定后不能移动或缩放，长按底部横条解锁",
+                                checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
+                                onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) },
+                            )
+                            HorizontalDivider(Modifier.padding(start = 56.dp))
+                            SettingsItem(
+                                icon = Icons.TwoTone.VerticalAlignBottom,
+                                title = "底部留白校准",
+                                subtitle = "调整键盘底排的高度与导航栏适配",
+                                onClick = onOpenBottomGap,
+                                showArrow = true,
+                            )
+                            HorizontalDivider(Modifier.padding(start = 56.dp))
                             SettingsItem(
                                 icon = Icons.TwoTone.Tune,
                                 title = "工具栏编辑",
@@ -692,6 +713,27 @@ internal fun CornersWheelsAndBubblesSection() {
                 }
                 Switch(checked = keyPrefs.kanaDirectionHints, onCheckedChange = null)
             }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
+            NumericSliderRow(
+                title = "角标不透明度",
+                subtitle = "调节所有键帽角标的透明度（0~100%，间隔 5%）",
+                value = cornerOpacity,
+                valueRange = 0f..1f,
+                step = 0.05f,
+                displayScale = 100f,
+                unit = "%",
+                defaultValue = 1f,
+                sliderTag = "corner-hint-opacity",
+                onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
+                onValueChangeFinished = {
+                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                        .copy(cornerHintOpacity = cornerOpacity).save(context)
+                },
+                modifier = Modifier
+                    .settingsSearchAnchor("角标不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                    .padding(16.dp),
+            )
         }
 
         SettingsSection(title = "轮盘") {
@@ -751,6 +793,59 @@ internal fun CornersWheelsAndBubblesSection() {
                     PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PRESS_BUBBLE)
                 }
                 Switch(checked = keyPrefs.showPressBubble, onCheckedChange = null)
+            }
+        }
+
+        SettingsSection(title = "全角字符区分") {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .settingsSearchAnchor("角标轮盘与气泡的全角字符显示包裹方块", bleed = 16.dp, bleedVertical = 6.dp)
+                        .fillMaxWidth()
+                        .testTag("full-width-char-box-toggle")
+                        .toggleable(value = keyPrefs.fullWidthCharBox, role = Role.Switch) { on ->
+                            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                .copy(fullWidthCharBox = on).save(context)
+                        }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            "角标轮盘与气泡的全角字符显示包裹方块",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            "给全角标点与全角符号绘制细方框，便于与半角字符区分",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = keyPrefs.fullWidthCharBox, onCheckedChange = null)
+                }
+                if (keyPrefs.fullWidthCharBox) {
+                    var boxOpacity by remember(keyPrefs.fullWidthCharBoxOpacity) {
+                        mutableStateOf(keyPrefs.fullWidthCharBoxOpacity)
+                    }
+                    NumericSliderRow(
+                        title = "全角包裹方块不透明度",
+                        subtitle = "0~100%，间隔 5%",
+                        value = boxOpacity,
+                        valueRange = 0f..1f,
+                        step = 0.05f,
+                        displayScale = 100f,
+                        unit = "%",
+                        defaultValue = 0.55f,
+                        sliderTag = "full-width-char-box-opacity-slider",
+                        onValueChange = { boxOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
+                        onValueChangeFinished = {
+                            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                .copy(fullWidthCharBoxOpacity = boxOpacity).save(context)
+                        },
+                        modifier = Modifier.settingsSearchAnchor("全角包裹方块不透明度", bleed = 16.dp, bleedVertical = 6.dp),
+                    )
+                }
             }
         }
     }
@@ -1067,7 +1162,6 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
     var keyTextScale by remember(savedPrefs.keyTextScale) { mutableStateOf(savedPrefs.keyTextScale) }
     val candidateDefaultSp = SettingsPreferences.DEFAULT_CANDIDATE_TEXT_SIZE
     var candidateTextSize by remember { mutableStateOf(SettingsPreferences.getCandidateTextSize(context).toFloat()) }
-    var preeditScale by remember { mutableStateOf(SettingsPreferences.preeditTextScale(context)) }
 
     val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -1184,88 +1278,17 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                 },
                 modifier = Modifier.settingsSearchAnchor("候选字大小", bleed = 16.dp, bleedVertical = 6.dp),
             )
-
-            HorizontalDivider()
-
-            NumericSliderRow(
-                title = "拼音大小",
-                subtitle = "调整小标签、方块、整行与气泡中的拼音字号",
-                value = preeditScale,
-                valueRange = 0.75f..1.4f,
-                step = 0.05f,
-                displayScale = 100f,
-                unit = "%",
-                defaultValue = 1.0f,
-                sliderTag = "preedit-text-scale-slider",
-                onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
-                onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
-                modifier = Modifier.settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp),
-            )
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("角标轮盘与气泡的全角字符显示包裹方块", bleed = 16.dp, bleedVertical = 6.dp)
-                    .fillMaxWidth()
-                    .testTag("full-width-char-box-toggle")
-                    .toggleable(value = savedPrefs.fullWidthCharBox, role = Role.Switch) { on ->
-                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                            .copy(fullWidthCharBox = on).save(context)
-                    }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text(
-                        "角标轮盘与气泡的全角字符显示包裹方块",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        "给全角标点与全角符号绘制细方框，便于与半角字符区分",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = savedPrefs.fullWidthCharBox, onCheckedChange = null)
-            }
-            if (savedPrefs.fullWidthCharBox) {
-                var boxOpacity by remember(savedPrefs.fullWidthCharBoxOpacity) {
-                    mutableStateOf(savedPrefs.fullWidthCharBoxOpacity)
-                }
-                NumericSliderRow(
-                    title = "全角包裹方块不透明度",
-                    subtitle = "0~100%，间隔 5%",
-                    value = boxOpacity,
-                    valueRange = 0f..1f,
-                    step = 0.05f,
-                    displayScale = 100f,
-                    unit = "%",
-                    defaultValue = 0.55f,
-                    sliderTag = "full-width-char-box-opacity-slider",
-                    onValueChange = { boxOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
-                    onValueChangeFinished = {
-                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                            .copy(fullWidthCharBoxOpacity = boxOpacity).save(context)
-                    },
-                    modifier = Modifier.settingsSearchAnchor("全角包裹方块不透明度", bleed = 16.dp, bleedVertical = 6.dp),
-                )
-            }
         }
     }
 }
 
 /**
- * 主题与外观 › 透明度：统一 0~100%，间隔 5%，均带数值输入框。
+ * 主题与外观 › 材质配色 › 透明度（键盘不透明度；角标不透明度与全角包裹方块已归入「角标轮盘与气泡」，拼音气泡不透明度与拼音大小已归入「候选框样式」）。
  */
 @Composable
 private fun OpacitySettingsSection(onChanged: () -> Unit) {
     val context = LocalContext.current
-    val keyPrefs = rememberKeyboardInputPreferences()
     var keyboardOpacity by remember { mutableStateOf(SettingsPreferences.getKeyboardOpacity(context)) }
-    var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
-    var bubbleOpacity by remember(keyPrefs.preeditBubbleOpacity) { mutableStateOf(keyPrefs.preeditBubbleOpacity) }
 
     SettingsSection(title = "透明度") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1286,43 +1309,6 @@ private fun OpacitySettingsSection(onChanged: () -> Unit) {
                     }
                 },
                 modifier = Modifier.settingsSearchAnchor("键盘不透明度", bleed = 16.dp, bleedVertical = 6.dp),
-            )
-
-            HorizontalDivider()
-
-            NumericSliderRow(
-                title = "角标不透明度",
-                subtitle = "0~100%，间隔 5%",
-                value = cornerOpacity,
-                valueRange = 0f..1f,
-                step = 0.05f,
-                displayScale = 100f,
-                unit = "%",
-                defaultValue = 1f,
-                sliderTag = "corner-hint-opacity",
-                onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
-                onValueChangeFinished = {
-                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                        .copy(cornerHintOpacity = cornerOpacity).save(context)
-                },
-                modifier = Modifier.settingsSearchAnchor("角标不透明度", bleed = 16.dp, bleedVertical = 6.dp),
-            )
-
-            HorizontalDivider()
-
-            NumericSliderRow(
-                title = "拼音气泡不透明度",
-                subtitle = "调低更透明（0~100%，间隔 5%）",
-                value = bubbleOpacity,
-                valueRange = 0f..1f,
-                step = 0.05f,
-                displayScale = 100f,
-                unit = "%",
-                defaultValue = 0.85f,
-                sliderTag = "preedit-bubble-opacity-slider",
-                onValueChange = { bubbleOpacity = SettingsPreferences.normalizePreeditBubbleOpacity(it) },
-                onValueChangeFinished = { SettingsPreferences.setPreeditBubbleOpacity(context, bubbleOpacity) },
-                modifier = Modifier.settingsSearchAnchor("拼音气泡不透明度", bleed = 16.dp, bleedVertical = 6.dp),
             )
         }
     }

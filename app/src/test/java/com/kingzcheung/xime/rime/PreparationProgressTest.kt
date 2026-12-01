@@ -10,9 +10,9 @@ import java.io.File
 /** 设置向导第 2 步显示准备到哪一步、超时提示（11-20 小米 HyperOS 4 用户卡在「正在准备词库」）。 */
 class PreparationProgressTest {
     @Test fun dictionariesComeFromTheShippedSchemas() {
-        val zhuyin = File("src/main/assets/rime_chinese/cyime_zhuyin.schema.yaml").readText()
+        val zhuyin = File("src/main/assets/lang_scheme/zh/cyime_zhuyin.schema.yaml").readText()
         assertTrue(PreparationProgress.dictionariesIn(zhuyin).contains("rime_ice"))
-        val cangjie = File("src/main/assets/rime_chinese/cyime_cangjie.schema.yaml").readText()
+        val cangjie = File("src/main/assets/lang_scheme/zh/cyime_cangjie.schema.yaml").readText()
         assertTrue(PreparationProgress.dictionariesIn(cangjie).contains("cyime_cangjie"))
         // 顶格的 dictionary（不是 translator 下面的）和注释不算。
         assertEquals(setOf("a", "b"), PreparationProgress.dictionariesIn(

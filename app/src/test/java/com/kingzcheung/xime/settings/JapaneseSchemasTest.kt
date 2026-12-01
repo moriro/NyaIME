@@ -62,7 +62,7 @@ class JapaneseSchemasTest {
 
     @Test fun bundledSchemasUseAzooKeyAndNoJaroomajiDictionary() {
         listOf("japanese", "japanese_kana", "jaroomaji").forEach { schema ->
-            val path = "src/main/assets/rime_japanese/$schema.schema.yaml"
+            val path = "src/main/assets/lang_scheme/ja/$schema.schema.yaml"
             val text = listOf(File(path), File("app/$path")).first { it.isFile }.readText()
             assertTrue(schema, "    - cyime_azookey_translator\n" in text.replace("\r\n", "\n"))
             assertFalse(schema, "script_translator" in text || "dictionary:" in text || "cyime_japanese_completion" in text)
@@ -71,7 +71,7 @@ class JapaneseSchemasTest {
 
     @Test fun currentSchemaIsNotTreatedAsAnOldBuiltin() {
         // Only old bundled versions are replaced on upgrade; once installed, the current one counts as the user's.
-        val path = "src/main/assets/rime_japanese/japanese.schema.yaml"
+        val path = "src/main/assets/lang_scheme/ja/japanese.schema.yaml"
         val current = listOf(File(path), File("app/$path")).first { it.isFile }.readText()
         assertFalse(JapaneseSchemas.isPreviousBuiltinSchema(current))
     }

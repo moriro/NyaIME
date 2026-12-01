@@ -5,13 +5,13 @@ import java.security.MessageDigest
 // 仓颉五代 table for the built-in cyime_cangjie schema: Jackchows/Cangjie5 (MIT, 五倉世紀 codes revised against
 // the official manuals) and McBopomofo's Taiwan corpus counts (MIT) for character and word weights, both pinned.
 // CyIME Windows builds the same table (one code table on both). The schema lives in
-// src/main/assets/rime_chinese/cyime_cangjie.schema.yaml; only the table is generated here.
+// src/main/assets/lang_scheme/zh/cyime_cangjie.schema.yaml; only the table is generated here.
 // 仓颉速成 (cyime_quick) gets its table from the same rows: each code cut to its first and last letter.
 val cangjieRevision = "c9b64e77951cba48bdfa5de8eaedd1a908666b9b"
 val cangjieTableSha = "9ef8b462ad0f7c70463307aa81c1110d28650b9cdbd76905d0f2362a362fcbcc"
 val mcBopomofoRevision = "18e2060dd5d0b511753ad79a8fe0d112e944f1af"
 val mcBopomofoCountsSha = "f3b52d572233ea2c0f2eac1872adfa2fbe2491d8ad051f875863217707561a0e"
-val cangjieAssetRoot = layout.buildDirectory.dir("generated/cangjie-assets/rime_chinese")
+val cangjieAssetRoot = layout.buildDirectory.dir("generated/cangjie-assets/lang_scheme/zh")
 fun cangjieSha(file: File): String {
     val md = MessageDigest.getInstance("SHA-256")
     file.inputStream().use { input ->

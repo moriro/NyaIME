@@ -226,17 +226,6 @@ private fun LayoutDisplayPage(
                 })
             }
             if (page == null) item {
-                SettingsSection(title = "尺寸与位置", content = {
-                    SettingsToggleItem(Icons.TwoTone.Lock, "锁定悬浮键盘位置和大小",
-                        "锁定后不能移动或缩放，长按底部横条解锁",
-                        checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
-                        onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) })
-                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    SettingsItem(Icons.TwoTone.VerticalAlignBottom, "底部留白校准", "调整键盘底排的高度",
-                        onClick = { openPage("bottom_gap") }, showArrow = true)
-                })
-            }
-            if (page == null) item {
                 SettingsSection(title = "数字面板", content = {
                     var autoNumberKeyboard by remember {
                         mutableStateOf(SettingsPreferences.isAutoNumberKeyboardEnabled(context))
@@ -423,7 +412,42 @@ private fun LayoutDisplayPage(
                                     }
                                 }
                             }
-                            // 拼音字号与拼音气泡不透明度已统一归入「主题与外观 › 字体与字号 / 透明度」
+                            // 拼音大小与拼音气泡不透明度紧跟拼音样式放一起，方便就地微调。
+                            var preeditScale by remember { mutableStateOf(SettingsPreferences.preeditTextScale(context)) }
+                            var bubbleOpacity by remember { mutableStateOf(SettingsPreferences.preeditBubbleOpacity(context)) }
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                NumericSliderRow(
+                                    title = "拼音大小",
+                                    subtitle = "调节拼音小标签/整行/气泡字号（75%~140%）",
+                                    value = preeditScale,
+                                    valueRange = 0.75f..1.40f,
+                                    step = 0.05f,
+                                    displayScale = 100f,
+                                    unit = "%",
+                                    defaultValue = 1.0f,
+                                    sliderTag = "preedit-text-scale-slider",
+                                    onValueChange = { preeditScale = SettingsPreferences.normalizePreeditTextScale(it) },
+                                    onValueChangeFinished = { SettingsPreferences.setPreeditTextScale(context, preeditScale) },
+                                    modifier = Modifier.settingsSearchAnchor("拼音大小", bleed = 16.dp, bleedVertical = 6.dp),
+                                )
+                                NumericSliderRow(
+                                    title = "拼音气泡不透明度",
+                                    subtitle = "调低更透明（0~100%，间隔 5%）",
+                                    value = bubbleOpacity,
+                                    valueRange = 0f..1f,
+                                    step = 0.05f,
+                                    displayScale = 100f,
+                                    unit = "%",
+                                    defaultValue = 0.85f,
+                                    sliderTag = "preedit-bubble-opacity-slider",
+                                    onValueChange = { bubbleOpacity = SettingsPreferences.normalizePreeditBubbleOpacity(it) },
+                                    onValueChangeFinished = { SettingsPreferences.setPreeditBubbleOpacity(context, bubbleOpacity) },
+                                    modifier = Modifier.settingsSearchAnchor("拼音气泡不透明度", bleed = 16.dp, bleedVertical = 6.dp),
+                                )
+                            }
                             // 贴边拼音显示纠正读音（#586，默认开 = 原来的样子）：只在小标签、方块、整行时显示，气泡本来就照打的字母。
                             if (preeditStyle != SettingsPreferences.PREEDIT_STYLE_BUBBLE) {
                                 var lineCorrected by remember { mutableStateOf(SettingsPreferences.preeditLineCorrected(context)) }

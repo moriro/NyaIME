@@ -39,7 +39,7 @@ class NineKeyFuzzySettingsTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dir = File(app.cacheDir, "fuzzy-rime").apply { mkdirs() }
         val nine = File(dir, "t9_pinyin.schema.yaml")
-        File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").copyTo(nine)
+        File("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").copyTo(nine)
         val doubleNine = DoublePinyinScheme.t9Id(DoublePinyinScheme.FLYPY.id)
         File(dir, "$doubleNine.schema.yaml").writeText(DoublePinyinScheme.FLYPY.t9Schema())
         for (id in listOf("pinyin_14jian", "stroke", "japanese_kana")) nine.copyTo(File(dir, "$id.schema.yaml"))
@@ -87,10 +87,10 @@ class NineKeyFuzzySettingsTest {
     @Test fun digitsSwitchDerivesTheSelectedGroupsBeforeTheDigitMappingAndIsOffByDefault() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val dir = File(app.cacheDir, "fuzzy-digits").apply { mkdirs() }
-        File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").copyTo(File(dir, "t9_pinyin.schema.yaml"))
+        File("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").copyTo(File(dir, "t9_pinyin.schema.yaml"))
         val doubleNine = DoublePinyinScheme.t9Id(DoublePinyinScheme.FLYPY.id)
         File(dir, "$doubleNine.schema.yaml").writeText(DoublePinyinScheme.FLYPY.t9Schema())
-        File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").copyTo(File(dir, "rime_ice.schema.yaml"))
+        File("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").copyTo(File(dir, "rime_ice.schema.yaml"))
         val full = File(dir, "t9_pinyin.custom.yaml")
         val double = File(dir, "$doubleNine.custom.yaml")
         assertFalse(SpellingPatches.fuzzyT9Digits(app))

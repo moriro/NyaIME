@@ -1116,8 +1116,7 @@ fun SwipeableKeyButton(
                         add(downHint.orEmpty())
                         addAll(customLongPressSymbols)
                     }
-                    val miniSp = (effectiveSwipeFontSize.value * (if (showOctaHints) 0.76f else 0.84f)).coerceAtLeast(6.0f).sp
-                    val maxSlotWidth = (keyWidthDp * (if (showOctaHints) 0.34f else 0.45f)).dp.coerceAtLeast(12.dp)
+                    val baseMiniSp = (effectiveSwipeFontSize.value * (if (showOctaHints) 0.76f else 0.84f)).coerceAtLeast(6.0f)
                     val slots: List<Pair<Alignment, String>> = if (showOctaHints && customLongPressSymbols.isNotEmpty()) {
                         listOf(
                             Alignment.CenterStart to wheelOrdered.getOrNull(0).orEmpty(),
@@ -1142,20 +1141,38 @@ fun SwipeableKeyButton(
                         val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawToken)
                         val shown = punctuationKeyLabel(com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawToken))
                         if (shown.isEmpty()) return@forEach
-                        val fadeLong = !isAction && shown.length > 2
+                        val isVerticalCenter = align == Alignment.TopCenter || align == Alignment.BottomCenter
+                        val slotMaxWidthDp = when {
+                            showOctaHints -> (keyWidthDp * 0.34f).coerceAtLeast(12f)
+                            isVerticalCenter -> (keyWidthDp * 0.86f).coerceAtLeast(22f)
+                            else -> (keyWidthDp * 0.42f).coerceAtLeast(14f)
+                        }
+                        val fadeLong = !isAction && shown.length > 3
+                        val measureText = if (fadeLong) shown.take(3) else shown
+                        val fittedSp = KeyboardKeyMetrics.labelSizeSp(
+                            measureText,
+                            baseMiniSp,
+                            slotMaxWidthDp,
+                            (keyHeight.value * 0.34f).coerceAtLeast(10f),
+                            density.fontScale,
+                            scaleOverride = 1f,
+                        ).coerceAtLeast(5.2f).sp
                         val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
                         Text(
                             text = shown,
                             color = hintColorDown,
-                            fontSize = miniSp,
-                            lineHeight = miniSp,
+                            fontSize = fittedSp,
+                            lineHeight = fittedSp,
+                            style = androidx.compose.ui.text.TextStyle(
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                            ),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Clip,
                             modifier = Modifier
                                 .align(align)
                                 .padding(horizontal = 2.dp, vertical = 1.dp)
-                                .then(if (fadeLong) Modifier.widthIn(max = maxSlotWidth).trailingFadeOut() else Modifier)
+                                .then(if (fadeLong) Modifier.widthIn(max = slotMaxWidthDp.dp).trailingFadeOut() else Modifier)
                                 .then(if (wrapBox) Modifier.border(0.6.dp, hintColorDown.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)) else Modifier),
                             fontFamily = keyLabelFontFamily,
                         )

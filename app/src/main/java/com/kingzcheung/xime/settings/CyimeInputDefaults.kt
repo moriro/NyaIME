@@ -4,9 +4,11 @@ package com.kingzcheung.xime.settings
 object CyimeInputDefaults {
     val recommended = listOf("rime_ice", "t9_pinyin")
 
-    /** 首装就提供小鹤及 14 键，组合由实际安装的方案文件派生。升级保留原先的启停选择。 */
-    fun firstDefaults(freshInstall: Boolean): List<String> = if (freshInstall)
-        listOf("rime_ice", "double_pinyin_flypy", "t9_pinyin", "pinyin_14jian") else recommended
+    /** 首装默认编译部署中、英、日方案（其余语言方案已安装于 lang_scheme/{code}，开启后按需编译部署）。升级保留原先的启停选择。 */
+    fun firstDefaults(freshInstall: Boolean): List<String> = if (freshInstall) {
+        val base = listOf("rime_ice", "double_pinyin_flypy", "t9_pinyin", "pinyin_14jian")
+        if (com.kingzcheung.xime.BuildConfig.ELDER) base else base + JapaneseSchemas.ids
+    } else recommended
 
     /**
      * 「已安装的方案」里关着也直接列出、不收进「其他已安装方案（高级）」的。

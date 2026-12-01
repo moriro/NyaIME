@@ -11,7 +11,7 @@ import java.io.File
  * 引擎实测见 tools/ime_lab/host_replay/TraditionalOutputProbe.java。
  */
 class OpenCcAssetsTest {
-    private val opencc = File("src/main/assets/rime_chinese/opencc")
+    private val opencc = File("src/main/assets/lang_scheme/zh/opencc")
     // 雾凇自带的 opencc（表情 emoji.json + emoji.txt/others.txt）由 tasks-chinese.gradle.kts 生成到这里，
     // 和 rime_chinese/opencc 一起由 BundledRimeSync 装进同一个 rime/opencc，九键、14 键方案也能引用。
     private val iceOpencc = File("build/generated/chinese-assets/rime_ice/opencc")
@@ -21,7 +21,7 @@ class OpenCcAssetsTest {
     private fun configsOf(text: String) = configPattern.findAll(text).map { it.groupValues[1] }.toList()
 
     @Test fun everyTraditionalizeConfigShipsWithItsTables() {
-        val schemas = File("src/main/assets/rime_chinese").listFiles { f -> f.name.endsWith(".schema.yaml") }!!.toList()
+        val schemas = File("src/main/assets/lang_scheme/zh").listFiles { f -> f.name.endsWith(".schema.yaml") }!!.toList()
         val referenced = schemas.flatMap { configsOf(it.readText()) }.toSet()
         assertTrue("九键、14 键应引用台湾正体配置", "cyime_s2tw.json" in referenced)
         // 26 键和双拼由 tasks-chinese.gradle.kts 从 rime-ice 生成，同样改成这张表。
@@ -54,7 +54,7 @@ class OpenCcAssetsTest {
         assertTrue(File(opencc, "cyime_s2tw.json").readText().contains("CyimeSurnames.txt"))
         val schemas = listOf("t9_pinyin", "pinyin_14jian", "double_pinyin_flypy_14jian")
         for (name in schemas) {
-            val text = File("src/main/assets/rime_chinese/$name.schema.yaml").readText()
+            val text = File("src/main/assets/lang_scheme/zh/$name.schema.yaml").readText()
             assertTrue("$name 缺 traditionalize_user", text.contains("- simplifier@traditionalize_user"))
             assertTrue("$name 应引用 cyime_s2tw_user.json", "cyime_s2tw_user.json" in configsOf(text))
             assertTrue("$name 的 traditionalize 应排除 user_table", text.contains("excluded_types: [user_table]"))

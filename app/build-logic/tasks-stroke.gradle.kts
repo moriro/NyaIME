@@ -3,10 +3,10 @@ import java.net.URI
 import java.security.MessageDigest
 
 // Stroke (五笔画) table for the built-in stroke keypad: rime/rime-stroke (LGPL-3.0), pinned.
-// The adapted schema lives in src/main/assets/rime_chinese/stroke.schema.yaml; only the table is generated here.
+// The adapted schema lives in src/main/assets/lang_scheme/zh/stroke.schema.yaml; only the table is generated here.
 val strokeRevision = "1e8fff9b9494ddec23b0cbc526bcfd8171a6fd48"
 val strokeDictSha = "b3e93dce89c185f45c3d6e189b86b3a8626913352cc85e1094c786579a665791"
-val strokeAssetRoot = layout.buildDirectory.dir("generated/stroke-assets/rime_chinese")
+val strokeAssetRoot = layout.buildDirectory.dir("generated/stroke-assets/lang_scheme/zh")
 /** 笔画词表收词的最低词频：雾凇 base 里两到四字、词频不低于它的约十四万个词（明目张胆 21510、巅峰对决 1105 都在）。 */
 val STROKE_PHRASE_MIN_WEIGHT = 1000L
 fun strokeSha(file: File): String {

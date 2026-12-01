@@ -252,7 +252,8 @@ android {
     }
     // The elder package carries no Japanese dictionaries and no letter-language (Spanish, German…) schemas (elder-pack-spec.md).
     if (providers.gradleProperty("elderEdition").orNull == "true") {
-        listOf("<dir>rime_japanese", "<dir>azookey", "<dir>rime_letters").forEach { androidResources.ignoreAssetsPatterns.add(it) }
+        listOf("<dir>azookey", "<dir>ja", "<dir>es", "<dir>de", "<dir>fr", "<dir>it", "<dir>ru", "<dir>ko", "<dir>vi", "<dir>ms")
+            .forEach { androidResources.ignoreAssetsPatterns.add(it) }
         packaging.jniLibs.excludes.add("**/libCyAzooKey.so")
     }
     ndkVersion = "29.0.14206865"

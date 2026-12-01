@@ -223,7 +223,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                 val textMenu = actions.longPressTextMenu?.takeIf { items.size > 1 && actions.longPressDrawableIds.isEmpty() }
                     ?.invoke(items, actions.longPressCenterItems, actions.longPressFixedOrder)
                 if (textMenu != null) {
-                    // 默认项正对按键；拖动时按触控位置离弹出框各格中心的欧氏距离选最近项。
+                    // 默认选中离手指最近的一格（单行贴边或多行网格时自动对准手指正上方/最近项），拖动时继续按欧氏距离切换。
                     items = textMenu.items
                     menuAnchor = textMenu.anchor
                     menuCellWidth = textMenu.cellWidth
@@ -232,7 +232,12 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     menuLeftInKey = textMenu.leftInKey
                     menuTopInKey = textMenu.topInKey
                     menuUseNearest = textMenu.useNearest
-                    selectedIndex = menuAnchor
+                    selectedIndex = if (menuUseNearest && menuCellWidth > 0f) {
+                        KeyboardKeyMetrics.longPressNearestIndex(
+                            lastX, lastY,
+                            menuLeftInKey, menuTopInKey, menuCellWidth, menuRowHeight,
+                            menuGridColumns, items.size)
+                    } else menuAnchor
                 } else {
                 menuCells = cellsFor?.invoke(items.size, actions.longPressDrawableIds.isNotEmpty())
                 menuCells?.let { selectedIndex = KeyboardKeyMetrics.longPressMenuIndex(lastX, it, items.size) }

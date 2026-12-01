@@ -11,8 +11,10 @@ object LanguagePreferences {
     fun enabled(context: Context): Set<InputLanguage> {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val stored = prefs.getStringSet(KEY, null)
-        // Imported profiles without language metadata remain usable, without pretending to be Chinese.
-        return (if (stored == null) setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)
+        // 默认启用中、英、日（长辈版仅中英）；其余语言方案随包安装但不默认编译部署。
+        val defaultLangs = if (com.kingzcheung.xime.BuildConfig.ELDER) setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)
+            else setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH, InputLanguage.JAPANESE)
+        return (if (stored == null) defaultLangs
         else InputLanguage.entries.filterTo(mutableSetOf()) { it.id in stored } + InputLanguage.ENGLISH) + InputLanguage.UNSPECIFIED
     }
     /**
