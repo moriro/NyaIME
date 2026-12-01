@@ -43,7 +43,7 @@ class DeploymentFallbackTest {
     /** 导入的方案常带自己的 symbols.yaml（没有 punctuator 段时引用它的方案整份编译失败）；内置方案只引用自带的标点表。 */
     @Test
     fun `内置方案不引用可被替换的 symbols_yaml`() {
-        val dir = File("src/main/assets/lang_scheme/zh")
+        val dir = File("src/main/assets/rime_chinese")
         val schemas = dir.listFiles().orEmpty().filter { it.name.endsWith(".schema.yaml") }
         assertTrue(schemas.any { it.name == "pinyin_14jian.schema.yaml" })
         for (file in schemas) assertFalse(file.name, file.readText().contains("symbols:/"))

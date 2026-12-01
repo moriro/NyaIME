@@ -482,8 +482,7 @@ object SchemaManifestManager {
         val base = name.substringAfterLast('/')
         return base == "default.yaml" ||
                base == "xime.yaml" ||
-               name.startsWith("build/") ||
-               name.startsWith("${LangSchemeStructure.ROOT_DIR}/")
+               name.startsWith("build/")
     }
 
     // ── Migration ──
@@ -680,7 +679,7 @@ object SchemaManifestManager {
     internal fun isImportableUserConfig(relPath: String): Boolean =
         (relPath.endsWith(".custom.yaml") && relPath != "default.custom.yaml") || relPath.startsWith("themes/")
 
-    internal val bundledAssetRoots = listOf("rime", "rime_ice") + LangSchemeStructure.ASSET_ROOTS
+    internal val bundledAssetRoots = listOf("rime", "rime_chinese", "rime_japanese", "rime_letters", "rime_ice")
 
     internal fun matchesBundledAsset(context: Context, path: String, file: File): Boolean {
         val currentHash = fileSha256(file) ?: return false

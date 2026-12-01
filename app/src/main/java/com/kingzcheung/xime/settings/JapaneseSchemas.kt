@@ -9,7 +9,7 @@ import java.util.zip.ZipInputStream
 /** 日语方案（azooKey 转换）与上游默认方案子模块独立分发，兼容用户从市场更新同名 jaroomaji 文件。 */
 object JapaneseSchemas {
     val ids = listOf("japanese", "japanese_kana")
-    private const val ASSET_DIRECTORY = "lang_scheme/ja"
+    private const val ASSET_DIRECTORY = "rime_japanese"
     private const val ADDED = "japanese_schemas_added_v1"
 
     // Only byte-equivalent old bundled schemas are upgraded. User/market edits remain intact.

@@ -633,7 +633,7 @@ val prepareChineseDictionaries by tasks.registering {
             "# Generated from bundled rime-ice en_dicts; licenses retained alongside sources.\n" +
             "---\nname: cyime_k14_english\nversion: \"1\"\nsort: by_weight\n...\n" +
             english14.values.joinToString("\n", postfix = "\n"))
-        // English words scheme (assets/lang_scheme/en/cyime_english.schema.yaml): letters compose first and the
+        // English words scheme (assets/rime_chinese/cyime_english.schema.yaml): letters compose first and the
         // word is chosen from candidates, like pinyin. The bundled frequency-ordered english.txt gives the common
         // words their order (rank 1 weighs 10000), spelled the way rime-ice spells them where it only has a
         // capitalised form (i -> I, january -> January); every other literal rime-ice word (letters and
@@ -654,7 +654,7 @@ val prepareChineseDictionaries by tasks.registering {
         val particles = (finalParticles.readLines() + measureWords.readLines()).map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") }
         check(particles.isNotEmpty()) { "No sentence-final particles in ${finalParticles.name}" }
-        // 简/繁 converts to Taiwan everyday forms (台灣, 計畫, 了解): assets/lang_scheme/zh/opencc/cyime_s2tw.json,
+        // 简/繁 converts to Taiwan everyday forms (台灣, 計畫, 了解): assets/rime_chinese/opencc/cyime_s2tw.json,
         // built by tools/opencc/build_cyime_opencc.py. Upstream's s2t.json gives 臺灣 and was never bundled.
         // 时间, 日期 and 星期 are followed by the current time or date (librime-t9 datetime_filter.h), the same
         // filter as the nine-key and 14-key schemas; before traditionalize so 周六 converts with the rest.
@@ -662,7 +662,7 @@ val prepareChineseDictionaries by tasks.registering {
             "\n    - cyime_datetime\n    - simplifier@traditionalize")
             .also { check(it.split("\n    - cyime_datetime\n").size == 2) { "Upstream traditionalize filter changed" } }
         // 打符号名出符号 (default off, Rime option cyime_symbol_names): 加号 is followed by +, 问号 by ？ and ?.
-        // Table assets/lang_scheme/zh/opencc/cyime_symbols.json, shared with the nine-key and 14-key schemas; after
+        // Table assets/rime_chinese/opencc/cyime_symbols.json, shared with the nine-key and 14-key schemas; after
         // the emoji filter so the symbols come right after the word, before traditionalize like datetime.
         fun withSymbolNames(schema: String) = schema.replace("\n    - simplifier@traditionalize",
             "\n    - simplifier@cyime_symbols\n    - simplifier@traditionalize")
@@ -675,7 +675,7 @@ val prepareChineseDictionaries by tasks.registering {
             .also { check(it.split("\n    - lua_filter@*cyime_greek_letters\n").size == 2) { "Upstream traditionalize filter changed" } }
         // 我的短语（user_table）里写的「余」照写的出（余宛如，用户 11-12）：traditionalize 跳过短语，
         // traditionalize_user 用 cyime_s2tw_user.json 转它们（没有词组管着的「余」不改）；别的候选照旧只转一次。
-        // Same block in the nine-key and 14-key schemas (assets/lang_scheme/zh); after the other filters wrap traditionalize.
+        // Same block in the nine-key and 14-key schemas (assets/rime_chinese); after the other filters wrap traditionalize.
         fun withUserPhraseForms(schema: String): String {
             val block = Regex("(?m)^traditionalize:\\n((?:  .*\\n)+)").find(schema)
                 ?: error("Upstream traditionalize block changed")
@@ -903,14 +903,14 @@ val prepareChineseDictionaries by tasks.registering {
         check(baseSchema.contains("    - lua_translator@*cyime_mixed_input\n    - lua_translator@*cyime_rare_chars\n")) {
             "Upstream rime_ice translator list changed"
         }
-        // The 14-key and 注音 schemas (assets/lang_scheme/zh) repeat these sentence rules; keep them the same list.
-        for (schema in listOf("pinyin_14jian", "double_pinyin_flypy_14jian", "cyime_zhuyin")) check(file("src/main/assets/lang_scheme/zh/$schema.schema.yaml").readText()
+        // The 14-key and 注音 schemas (assets/rime_chinese) repeat these sentence rules; keep them the same list.
+        for (schema in listOf("pinyin_14jian", "double_pinyin_flypy_14jian", "cyime_zhuyin")) check(file("src/main/assets/rime_chinese/$schema.schema.yaml").readText()
             .contains("  sentence_position_final_only: [${particles.joinToString(", ")}]\n")) {
             "$schema.schema.yaml sentence_position_final_only differs from app/data particle lists"
         }
         // The nine-key decoder's sentence-final particles (t9/final_particles) are the same list without measure words.
         val finalOnly = finalParticles.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-        check(file("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").readText()
+        check(file("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText()
             .contains("  final_particles: [${finalOnly.joinToString(", ")}]\n")) {
             "t9_pinyin.schema.yaml final_particles differs from ${finalParticles.name}"
         }
@@ -1068,7 +1068,7 @@ val prepareChineseDictionaries by tasks.registering {
         // adds it with one key left out, one key pressed twice and two keys typed in the wrong order, inside one
         // syllable, as fuzzy spellings like the double pinyin pause prism (the reading as typed keeps the lead). Marked
         // with ~ until all rules have run so that one edit cannot feed another (as cyime_digit_edit). It is read only
-        // after a pause and gated by the word model (cyime_pause_correction in assets/lang_scheme/zh/pinyin_14jian.schema.yaml);
+        // after a pause and gated by the word model (cyime_pause_correction in assets/rime_chinese/pinyin_14jian.schema.yaml);
         // letters: one key a letter, so the slip kind (and its switch) comes from the reading's letters against the keys.
         val k14PauseId = "cyime_pause_14jian"
         val k14Key = "[A-Zlm]"

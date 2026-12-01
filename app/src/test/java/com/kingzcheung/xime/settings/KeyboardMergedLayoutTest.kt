@@ -230,7 +230,7 @@ class KeyboardMergedLayoutTest {
         repoFile("src/main/assets/xime.yaml").readText()
 
     private fun schemaExampleText(schemaId: String): String =
-        repoFile(if (schemaId == "pinyin_14jian") "src/main/assets/lang_scheme/zh/$schemaId.schema.yaml"
+        repoFile(if (schemaId == "pinyin_14jian") "src/main/assets/rime_chinese/$schemaId.schema.yaml"
             else "docs/schemas_examples/$schemaId.schema.yaml").readText()
 
     /** 从合并键方案 schema 提取 xlit 映射：字母 → 代表字母。 */
@@ -269,7 +269,7 @@ class KeyboardMergedLayoutTest {
     @Test
     fun `14 key Xiaohe keeps the pinned two stroke algebra before merging and has its own prism`() {
         val id = "double_pinyin_flypy_14jian"
-        val text = repoFile("src/main/assets/lang_scheme/zh/$id.schema.yaml").readText()
+        val text = repoFile("src/main/assets/rime_chinese/$id.schema.yaml").readText()
         val original = repoFile("build/generated/chinese-assets/rime_ice/double_pinyin_flypy.schema.yaml").readText()
         fun algebra(source: String): List<String> = source.substringAfter("\nspeller:")
             .substringAfter("  algebra:").lineSequence()

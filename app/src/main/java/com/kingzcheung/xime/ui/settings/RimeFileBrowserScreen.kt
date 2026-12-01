@@ -116,9 +116,6 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         val dir = currentDir
         scope.launch {
             entries = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                if (dir == rootDir) {
-                    com.kingzcheung.xime.settings.LangSchemeStructure.syncRuntimeMirror(context, rootDir)
-                }
                 dir.listFiles()
                     ?.map { FileEntry(it, it.isDirectory, it.name, it.length(), it.lastModified()) }
                     ?.sortedWith(compareByDescending<FileEntry> { it.isDirectory }.thenBy { it.name })
@@ -131,7 +128,6 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         if (file.isDirectory) {
             file.deleteRecursively()
         } else {
-            com.kingzcheung.xime.settings.LangSchemeStructure.deleteRootCounterpartIfLangScheme(rootDir, file)
             file.delete()
         }
         showDeleteDialog = null
@@ -141,12 +137,12 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
     LaunchedEffect(currentDir) { refresh() }
 
-    SettingsSubPages(viewingFile, onBack = { viewingFile = null; refresh() }) { file ->
+    SettingsSubPages(viewingFile, onBack = { viewingFile = null }) { file ->
         if (file != null) {
             YamlEditor(
                 file = file,
-                onDeleted = { viewingFile = null; refresh() },
-                onBack = { viewingFile = null; refresh() }
+                onDeleted = { viewingFile = null },
+                onBack = { viewingFile = null }
             )
         } else {
         Scaffold(
@@ -374,7 +370,6 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
         val content = editor?.text?.toString() ?: return
         try {
             file.writeText(content, Charsets.UTF_8)
-            com.kingzcheung.xime.settings.LangSchemeStructure.syncBackIfLangScheme(SchemaManager.getRimeDir(context), file)
             isModified = false
             reloadKeyboardConfig()
             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, if (keyboardConfig) "已保存，键盘已更新" else "已保存", Toast.LENGTH_SHORT).show()
@@ -391,7 +386,6 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
-                    com.kingzcheung.xime.settings.LangSchemeStructure.deleteRootCounterpartIfLangScheme(SchemaManager.getRimeDir(context), file)
                     file.delete()
                     reloadKeyboardConfig()
                     com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已删除: ${file.name}", Toast.LENGTH_SHORT).show()

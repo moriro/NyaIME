@@ -75,7 +75,7 @@ class MarketPackageCompatibilityTest {
         write("lua/t9_preedit.lua", oldLua)
         write("cn_dicts/others.dict.yaml", marketFiles.getValue("cn_dicts/others.dict.yaml"))
         val japaneseIds = listOf("japanese", "japanese_kana")
-        val japaneseBytes = japaneseIds.associateWith { asset("lang_scheme/ja/$it.schema.yaml") }
+        val japaneseBytes = japaneseIds.associateWith { asset("rime_japanese/$it.schema.yaml") }
         japaneseBytes.forEach { (id, bytes) -> write("$id.schema.yaml", bytes) }
         assertTrue(SchemaManifestManager.createManifest(context, "builtin", "系统内置方案", fromMarket = false,
             extractedFiles = listOf("rime_ice.schema.yaml", "lua/t9_preedit.lua", "cn_dicts/others.dict.yaml") +
@@ -148,8 +148,8 @@ class MarketPackageCompatibilityTest {
         assertTrue("下载包保留，便于重装", archive.exists())
     }
     @Test fun explicitEmptyModesRepairOneNativeFallbackAndPreservePersonalPatches() {
-        write("japanese.schema.yaml", asset("lang_scheme/ja/japanese.schema.yaml"))
-        write("japanese_kana.schema.yaml", asset("lang_scheme/ja/japanese_kana.schema.yaml"))
+        write("japanese.schema.yaml", asset("rime_japanese/japanese.schema.yaml"))
+        write("japanese_kana.schema.yaml", asset("rime_japanese/japanese_kana.schema.yaml"))
         val custom = write("default.custom.yaml", "patch:\n  schema_list: []\n  menu/page_size: 11\n".toByteArray())
         val expected = listOf("japanese")
         assertEquals(expected, SchemaManager.getEnabledSchemas(context))
@@ -160,7 +160,7 @@ class MarketPackageCompatibilityTest {
     }
 
     @Test fun successfulUninstallRemovesOnlyTrulyDeletedModesAndKeepsDownload() = runBlocking {
-        write("japanese.schema.yaml", asset("lang_scheme/ja/japanese.schema.yaml"))
+        write("japanese.schema.yaml", asset("rime_japanese/japanese.schema.yaml"))
         write("market_only.schema.yaml", "schema:\n  schema_id: market_only\n  name: Market only\n".toByteArray())
         assertTrue(SchemaManifestManager.createManifest(context, "market-only", "Market only",
             extractedFiles = listOf("market_only.schema.yaml")))

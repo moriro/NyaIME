@@ -63,15 +63,15 @@ class LetterLanguagesTest {
 
     @Test fun `schemas are bundled and only mark the language`() {
         for (letters in LetterLanguage.entries) {
-            val schema = repoFile("src/main/assets/lang_scheme/${letters.language.id}/${letters.schemaId}.schema.yaml").readText()
+            val schema = repoFile("src/main/assets/rime_letters/${letters.schemaId}.schema.yaml").readText()
             assertTrue(schema.contains("schema_id: ${letters.schemaId}"))
             // 没有词典就不需要编译产物；字母不进 Rime。
             assertFalse(schema.contains("translator:"))
             assertFalse(schema.contains("speller"))
         }
         assertTrue(repoFile("build-logic/tasks-rime-manifest.gradle.kts").readText()
-            .contains("lang_scheme/"))
-        assertTrue("lang_scheme/es" in SchemaManifestManager.bundledAssetRoots)
+            .contains("\"rime_letters\" to file(\"src/main/assets/rime_letters\")"))
+        assertTrue("rime_letters" in SchemaManifestManager.bundledAssetRoots)
         // 词表不进安装包：assets 里没有，商店目录里有。
         assertFalse(File(repoFile("src/main/assets/xime.yaml").parentFile, "spanish").exists())
     }

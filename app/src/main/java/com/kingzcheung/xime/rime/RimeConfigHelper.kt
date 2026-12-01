@@ -370,7 +370,6 @@ object RimeConfigHelper {
         com.kingzcheung.xime.model.CandidateModelAssets.dropSupersededDownloads(context)
         com.kingzcheung.xime.settings.ChineseSchemas.installOptionalLayoutSchemas(context, rimeDir)
         com.kingzcheung.xime.settings.DoublePinyinSchemes.install(context, rimeDir)
-        com.kingzcheung.xime.settings.LangSchemeStructure.syncRuntimeMirror(context, rimeDir)
         check(installing.delete()) { "Cannot finish bundled asset installation" }
         // 内置排列和自建布局是中文26键方案的副本：26 键方案随版本更新后，按当前方案重新生成，不停在旧快照。
         com.kingzcheung.xime.settings.CustomKeyboardLayouts.followBaseSchema(context)
@@ -587,7 +586,7 @@ object RimeConfigHelper {
         val since = SettingsPreferences.getPrefsPublic(context).getLong(DEPLOYMENT_HASH_AT, 0L)
         if (since <= 0L) return "unknown"
         val rimeDir = File(context.filesDir, "rime")
-        val changed = rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
+        val changed = rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
             .filter { it.isFile && it.lastModified() > since && it.name.endsWith(".yaml") }
             .map { it.relativeTo(rimeDir).invariantSeparatorsPath }.sorted().toList()
         return if (changed.isEmpty()) "none" else changed.take(12).joinToString(",") + if (changed.size > 12) ",+${changed.size - 12}" else ""
@@ -728,7 +727,7 @@ object RimeConfigHelper {
             shared.update(it.name.toByteArray())
             fileUpdateDigest(shared, it)
         }
-        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
+        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
             .sortedBy { it.relativeTo(rimeDir).path }.forEach {
                 shared.update("${it.relativeTo(rimeDir).invariantSeparatorsPath}:${it.length()}:${it.lastModified()}".toByteArray())
@@ -861,7 +860,7 @@ object RimeConfigHelper {
                 fileUpdateDigest(digest, dictFile)
             }
 
-        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
+        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
             .sortedBy { it.relativeTo(rimeDir).path }.forEach {
                 digest.update("${it.relativeTo(rimeDir).invariantSeparatorsPath}:${it.length()}:${it.lastModified()}".toByteArray())
@@ -1058,7 +1057,7 @@ object RimeConfigHelper {
         val entries = registry?.optJSONObject("files")
         val manifest = runCatching { org.json.JSONObject(manifestFile.readText()) }.getOrNull()
         val manifestEntries = manifest?.optJSONObject("files")
-        fun suppliedByNewBundle(path: String): Boolean = listOf("rime_ice", "lang_scheme/zh", "lang_scheme/en").any { root ->
+        fun suppliedByNewBundle(path: String): Boolean = listOf("rime_ice", "rime_chinese").any { root ->
             runCatching { context.assets.open("$root/$path").use { } }.isSuccess
         }
         fun sync(assetSub: String, targetSub: File) {

@@ -20,7 +20,7 @@ class RareCharacterDictionaryTest {
         assertTrue(File(root, "rime_ice.schema.yaml").readText().contains("    - lua_translator@*cyime_rare_chars\n"))
         assertTrue(File(root, "lua/cyime_rare_chars.lua").isFile)
         // Nine-key full pinyin reads it too (digits of one syllable); 14 keys do not.
-        assertTrue(File("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").readText().contains("    - lua_translator@*cyime_rare_chars\n"))
+        assertTrue(File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText().contains("    - lua_translator@*cyime_rare_chars\n"))
         // Double pinyin (GitHub #72): the base scheme carries the translator and the flag the generated schemes copy.
         val flypy = File(root, "double_pinyin_flypy.schema.yaml").readText()
         assertTrue(flypy.contains("    - script_translator\n    - lua_translator@*cyime_rare_chars\n"))
@@ -28,12 +28,12 @@ class RareCharacterDictionaryTest {
         // 14 keys, full pinyin and double pinyin (2026-11-02): merged keys are read through the scheme's own algebra;
         // schemes generated from a key table copy both lines from the built-in 14-key flypy.
         for (name in listOf("pinyin_14jian", "double_pinyin_flypy_14jian")) {
-            val k14 = File("src/main/assets/lang_scheme/zh/$name.schema.yaml").readText()
+            val k14 = File("src/main/assets/rime_chinese/$name.schema.yaml").readText()
             assertTrue(name, k14.contains("    - script_translator\n    # 生僻字（设置「生僻字」，默认关；关着时只看一下开关就返回），见 lua/cyime_rare_chars.lua。\n    - lua_translator@*cyime_rare_chars\n"))
             assertTrue(name, k14.contains("\ncyime_rare_merged_keys: true\n"))
         }
         val generated = DoublePinyinScheme.FLYPY.copy(id = DoublePinyinScheme.ZIRANMA_ID)
-            .k14Schema(File("src/main/assets/lang_scheme/zh/double_pinyin_flypy_14jian.schema.yaml").readText())
+            .k14Schema(File("src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml").readText())
         assertTrue(generated.contains("    - lua_translator@*cyime_rare_chars\n"))
         assertTrue(generated.contains("\ncyime_rare_merged_keys: true\n"))
     }
@@ -106,15 +106,15 @@ class RareCharacterDictionaryTest {
             assertFalse(row.toString(), common.any { it[0] == row[0] && it[1] == row[1] })
         }
         // 注音：按注音自己的拼写规则查四张表。
-        val zhuyin = File("src/main/assets/lang_scheme/zh/cyime_zhuyin.schema.yaml").readText()
+        val zhuyin = File("src/main/assets/rime_chinese/cyime_zhuyin.schema.yaml").readText()
         assertTrue(zhuyin.contains("    - script_translator\n"))
         assertTrue(zhuyin.contains("    - lua_translator@*cyime_rare_chars\n"))
         assertTrue(zhuyin.contains("\ncyime_rare_merged_keys: true\n"))
         // 仓颉、速成、笔画：码表按字形什么字都有，日文、韩文、粤语三类按开关滤掉。
         for (name in listOf("cyime_cangjie", "cyime_quick", "stroke")) {
-            assertTrue(name, File("src/main/assets/lang_scheme/zh/$name.schema.yaml").readText().contains("    - lua_filter@*cyime_char_lists\n"))
+            assertTrue(name, File("src/main/assets/rime_chinese/$name.schema.yaml").readText().contains("    - lua_filter@*cyime_char_lists\n"))
         }
-        assertTrue(File("src/main/assets/lang_scheme/zh/lua/cyime_char_lists.lua").isFile)
+        assertTrue(File("src/main/assets/rime_chinese/lua/cyime_char_lists.lua").isFile)
         // 手写中文用同一份表（CharacterSwitchLists 读 assets 里的 rime_ice/）。
         val japanese = com.kingzcheung.xime.settings.CharacterSwitchLists.parse(File(root, "cyime_japanese.txt").readText())
         assertTrue("沢" in japanese && "槻" in japanese)

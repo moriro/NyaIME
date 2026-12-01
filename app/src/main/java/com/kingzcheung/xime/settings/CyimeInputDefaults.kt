@@ -4,7 +4,7 @@ package com.kingzcheung.xime.settings
 object CyimeInputDefaults {
     val recommended = listOf("rime_ice", "t9_pinyin")
 
-    /** 首装默认编译部署中、英、日方案（其余语言方案已安装于 lang_scheme/{code}，开启后按需编译部署）。升级保留原先的启停选择。 */
+    /** 首装默认编译部署中、英、日方案（其余语言方案随包安装，开启后按需编译部署）。升级保留原先的启停选择。 */
     fun firstDefaults(freshInstall: Boolean): List<String> = if (freshInstall) {
         val base = listOf("rime_ice", "double_pinyin_flypy", "t9_pinyin", "pinyin_14jian")
         if (com.kingzcheung.xime.BuildConfig.ELDER) base else base + JapaneseSchemas.ids

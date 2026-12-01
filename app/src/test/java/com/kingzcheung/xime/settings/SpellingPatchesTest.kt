@@ -149,7 +149,7 @@ class SpellingPatchesTest {
     /** 14 键全拼也写模糊音（11-01 反馈：设置在「九键与 14 键」页，14 键开了却不模糊）：规则排在合并键派生前面。 */
     @Test fun builtinFourteenKeyPinyinGetsFuzzyRulesBeforeItsMergedKeyRules() {
         assertTrue("pinyin_14jian" in SpellingPatches.builtinFullPinyinSchemas)
-        val algebra = SpellingPatches.algebraOf(java.io.File("src/main/assets/lang_scheme/zh/pinyin_14jian.schema.yaml").readText())!!
+        val algebra = SpellingPatches.algebraOf(java.io.File("src/main/assets/rime_chinese/pinyin_14jian.schema.yaml").readText())!!
         assertTrue(algebra.any { it.contains("[as]") })
         val items = linkedSetOf(SpellingPatches.Fuzzy.S, SpellingPatches.Fuzzy.AN, SpellingPatches.Fuzzy.EN)
         val custom = SpellingPatches.patch("", SpellingPatches.fuzzyLines(algebra, items))!!
@@ -211,7 +211,7 @@ class SpellingPatchesTest {
      * 所以 zi 也能打出 zhi 的 14 键编码，zhong 能打 Z。
      */
     @Test fun fourteenKeyDoublePinyinGetsFuzzyAndAbbreviationBeforeItsMergedKeys() {
-        val base = java.io.File("src/main/assets/lang_scheme/zh/double_pinyin_flypy_14jian.schema.yaml").readText()
+        val base = java.io.File("src/main/assets/rime_chinese/double_pinyin_flypy_14jian.schema.yaml").readText()
         for (scheme in listOf(DoublePinyinScheme.FLYPY, DoublePinyinScheme.BUILTINS.first { it.id == DoublePinyinScheme.ZIRANMA_ID })) {
             val algebra = if (scheme == DoublePinyinScheme.FLYPY) SpellingPatches.algebraOf(base)!!
                 else SpellingPatches.algebraOf(scheme.k14Schema(base).lineSequence().drop(1).joinToString("\n"))!!
@@ -343,7 +343,7 @@ class SpellingPatchesTest {
     @Test fun defaultStrengthMatchesTheShippedSchemes() {
         val gradle = java.io.File("build-logic/tasks-chinese.gradle.kts").readText()
         assertTrue(gradle.contains("\"  correction_lead_bias: ${TypoStrength.LEAD_DEFAULT.bias}\\n\""))
-        val nine = java.io.File("src/main/assets/lang_scheme/zh/t9_pinyin.schema.yaml").readText()
+        val nine = java.io.File("src/main/assets/rime_chinese/t9_pinyin.schema.yaml").readText()
         assertTrue(nine.contains("\n  digit_edit_margin: ${TypoStrength.DIGIT_DEFAULT.margin}\n"))
         assertTrue(nine.contains("\ncyime_edit_schema: cyime_digit_edit\n"))
         assertTrue(nine.contains("    - cyime_digit_edit\n    - cyime_digit_tap\n"))
