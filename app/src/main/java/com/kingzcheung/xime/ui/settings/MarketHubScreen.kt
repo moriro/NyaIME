@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
@@ -54,7 +55,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -93,12 +96,15 @@ import com.kingzcheung.xime.model.ModelCategory
 import com.kingzcheung.xime.model.ModelDownloadState
 import com.kingzcheung.xime.model.ModelInfo
 import com.kingzcheung.xime.model.ModelVersion
+import com.kingzcheung.xime.model.RemoteModelVersions
 import com.kingzcheung.xime.plugin.ExtensionManager
 import com.kingzcheung.xime.plugin.core.runtime.PluginManager
 import com.kingzcheung.xime.settings.MarketScheme
 import com.kingzcheung.xime.settings.MarketSchemeItem
 import com.kingzcheung.xime.settings.SchemeVersion
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.StoreMirrors
+import com.kingzcheung.xime.settings.StoreSource
 import com.kingzcheung.xime.viewmodel.ModelManagementUiState
 import com.kingzcheung.xime.viewmodel.ModelManagementViewModel
 import com.kingzcheung.xime.viewmodel.ModelItemState
@@ -124,9 +130,14 @@ fun MarketHubContent(
     initialTab: Int = 0,
 ) {
     // 三页可左右滑动切换，标签跟随；分页状态随返回栈保存，进详情再返回仍回到刚才那页。
+    val context = LocalContext.current
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialTab) { 3 }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val tabIndex = pagerState.currentPage
+    var storeSource by remember { mutableStateOf(StoreMirrors.selectedSource(context)) }
+    var customStoreUrl by remember { mutableStateOf(StoreMirrors.customStoreUrl(context)) }
+    var storeVersion by remember { mutableIntStateOf(0) }
+    var showStoreDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -138,6 +149,12 @@ fun MarketHubContent(
                     }
                 },
                 actions = {
+                    TextButton(
+                        modifier = Modifier.testTag("market-store-source"),
+                        onClick = { showStoreDialog = true },
+                    ) {
+                        Text("来源商店", style = MaterialTheme.typography.labelMedium)
+                    }
                     TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
                         0 -> onNavigateToLocal
                         1 -> onNavigateToModelLocal
@@ -158,6 +175,40 @@ fun MarketHubContent(
                 .fillMaxSize()
                 .padding(padding),
         ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showStoreDialog = true },
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.CloudDownload,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "来源商店：${storeSource.label}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "切换",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
             PrimaryTabRow(selectedTabIndex = tabIndex) {
                 Tab(
                     selected = tabIndex == 0,
@@ -184,15 +235,111 @@ fun MarketHubContent(
                     0 -> SchemesMarketTab(
                         onNavigateToDetail = onNavigateToDetail,
                         onNavigateToLanguages = onNavigateToLanguages,
+                        storeVersion = storeVersion,
                     )
                     1 -> ModelsMarketTab(
                         onNavigateToDetail = onNavigateToModelDetail,
+                        storeVersion = storeVersion,
                     )
-                    else -> PluginsMarketTab(onNavigateToPluginDetail)
+                    else -> PluginsMarketTab(
+                        onInstalledDetail = onNavigateToPluginDetail,
+                        storeVersion = storeVersion,
+                    )
                 }
             }
         }
     }
+
+    if (showStoreDialog) {
+        StoreSourceDialog(
+            current = storeSource,
+            currentCustomUrl = customStoreUrl,
+            onDismiss = { showStoreDialog = false },
+            onConfirm = { picked, custom ->
+                StoreMirrors.setStoreSource(context, picked, custom)
+                RemoteModelVersions.resetFetchThrottle()
+                storeSource = picked
+                customStoreUrl = custom.trim()
+                storeVersion++
+                showStoreDialog = false
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                    context,
+                    "已切换来源商店：${picked.label}",
+                    Toast.LENGTH_SHORT,
+                ).show()
+            },
+        )
+    }
+}
+
+@Composable
+private fun StoreSourceDialog(
+    current: StoreSource,
+    currentCustomUrl: String,
+    onDismiss: () -> Unit,
+    onConfirm: (StoreSource, String) -> Unit,
+) {
+    var selected by remember { mutableStateOf(current) }
+    var customInput by remember { mutableStateOf(currentCustomUrl) }
+    val customInvalid = selected == StoreSource.CUSTOM && StoreMirrors.normalizeCustomBase(customInput) == null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("选择来源商店") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                StoreSource.entries.forEach { source ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selected = source }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = selected == source, onClick = { selected = source })
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(source.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                source.subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (selected == StoreSource.CUSTOM) {
+                    OutlinedTextField(
+                        value = customInput,
+                        onValueChange = { customInput = it },
+                        singleLine = true,
+                        label = { Text("商店根地址（以 / 结尾）") },
+                        placeholder = {
+                            Text(
+                                "https://raw.githubusercontent.com/moriro/NyaIME-Res/main/store/",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        },
+                        isError = customInvalid,
+                        supportingText = {
+                            if (customInvalid) Text("请输入有效的 https:// 地址")
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !customInvalid,
+                onClick = { onConfirm(selected, customInput) },
+            ) { Text("确定") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
 }
 
 /* ------------------------------- 方案 Tab ------------------------------- */
@@ -202,10 +349,15 @@ fun MarketHubContent(
 private fun SchemesMarketTab(
     onNavigateToDetail: (String) -> Unit,
     onNavigateToLanguages: () -> Unit,
+    storeVersion: Int = 0,
 ) {
     val context = LocalContext.current
     val viewModel: SchemaMarketViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(storeVersion) {
+        if (storeVersion > 0) viewModel.loadSchemes()
+    }
 
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()
@@ -446,10 +598,15 @@ private fun SchemeTrailingButton(
 @Composable
 private fun ModelsMarketTab(
     onNavigateToDetail: (String) -> Unit,
+    storeVersion: Int = 0,
 ) {
     val context = LocalContext.current
     val viewModel: ModelManagementViewModel = viewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LaunchedEffect(storeVersion) {
+        if (storeVersion > 0) viewModel.refresh()
+    }
 
     var isRefreshing by remember { mutableStateOf(false) }
     val pullRefreshState = rememberPullToRefreshState()

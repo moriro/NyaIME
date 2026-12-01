@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -243,7 +244,7 @@ internal fun SetupGuideContent(
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             TopAppBar(
-                title = { Text("按设备推荐配置", style = GuideText.heading()) },
+                title = { Text("设置助手", style = GuideText.heading()) },
                 navigationIcon = {
                     if (!firstRun) IconButton(onClick = onDone) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -262,7 +263,7 @@ internal fun SetupGuideContent(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Spacer(Modifier.height(4.dp))
-            Text("回答几个问题，按你的习惯设好键盘，并清掉用不到的模型。",
+            Text("横向选择输入方案、候选栏样式与角标轮盘效果，下方实时预览；也可按本机情况整理模型。",
                 style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (facts == null || plan == null) {
                 Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
@@ -431,49 +432,162 @@ private fun <T> GuideQuestion(title: String, options: List<Triple<T, String, Str
 
 @Composable
 private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (SetupAnswers) -> Unit) {
-    GuideQuestion("打中文用哪种方式？", listOfNotNull(
-        Triple(TypingWay.FULL_PINYIN, "全拼", "拼音全部打出来，如“中国”打 zhongguo；不用记键位"),
-        Triple(TypingWay.DOUBLE_PINYIN, "双拼", "每个字只按两个键，如小鹤双拼“中国”打 vsgo；打得快，要先记键位"),
-        Triple(TypingWay.WUBI, "五笔", "按字形拆成字根打，不看读音；" + when {
-            facts.typing == TypingWay.WUBI -> "现在就在用五笔"
-            facts.wubiInstalled && facts.wubi98Installed -> "五笔86、98 都已在${facts.device}上"
-            facts.wubiInstalled -> "五笔86 已在${facts.device}上"
-            facts.wubi98Installed -> "五笔98 已在${facts.device}上"
-            else -> "要下载五笔方案，1～2 MB"
-        }),
-        Triple(TypingWay.KEEP, "保持现在的${facts.typingName}", "不改打字方式").takeIf { facts.typing == TypingWay.KEEP },
-    ), answers.typing, "setup-typing") { onAnswers(answers.copy(typing = it)) }
-    // 从别的打法改五笔才问哪一种（默认 86，用户 11-12）；已经在用五笔的不动。五笔只有 26 键，不问键盘，写一句为什么。
-    if (answers.typing == TypingWay.WUBI && facts.typing != TypingWay.WUBI) {
-        fun where(installed: Boolean, mb: Int) = if (installed) "已在${facts.device}上" else "要下载，约 $mb MB"
-        GuideQuestion("用哪一种五笔？", listOf(
-            Triple(SetupGuidePlanner.WUBI, "五笔86", "用的人最多的一版；" + where(facts.wubiInstalled, 2)),
-            Triple(SetupGuidePlanner.WUBI98, "五笔98", "另一版字根，方案带繁体字；" + where(facts.wubi98Installed, 1)),
-        ), answers.wubi, "setup-wubi",
-            note = "五笔只用 26 键打：14 键、九键一个键上有几组字根，打不了五笔。") { onAnswers(answers.copy(wubi = it)) }
+    val context = LocalContext.current
+    var preeditStyle by remember {
+        mutableStateOf(
+            runCatching { com.kingzcheung.xime.settings.SettingsPreferences.preeditStyle(context) }
+                .getOrDefault(com.kingzcheung.xime.settings.SettingsPreferences.PREEDIT_STYLE_BUBBLE)
+        )
+    }
+    var cornerPreset by remember {
+        mutableStateOf(
+            runCatching { CornerWheelPreset.of(com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)) }
+                .getOrDefault(CornerWheelPreset.UP_DOWN)
+        )
+    }
+
+    // 1. 输入方案：横向选择大类（全拼/双拼/五笔）及其子方案、布局，并在下方实时预览
+    GuideHeading("输入方案")
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        listOfNotNull(
+            Triple(TypingWay.FULL_PINYIN, "全拼", "zhongguo"),
+            Triple(TypingWay.DOUBLE_PINYIN, "双拼", "两键一字"),
+            Triple(TypingWay.WUBI, "五笔", "按字形拆码"),
+            Triple(TypingWay.KEEP, "保持${facts.typingName}", "不改方案").takeIf { facts.typing == TypingWay.KEEP },
+        ).forEach { (way, title, sub) ->
+            HorizontalChoiceChip(
+                selected = answers.typing == way,
+                title = title,
+                subtitle = sub,
+                tag = "setup-typing:$way",
+                onClick = { onAnswers(answers.copy(typing = way)) },
+            )
+        }
     }
     if (answers.typing == TypingWay.DOUBLE_PINYIN && facts.doublePinyinChoices.isNotEmpty()) {
-        GuideQuestion("用哪一种双拼？", facts.doublePinyinChoices.map { choice ->
-            Triple(choice.id, choice.name, "“双拼”两个字打 ${choice.example}" + if (choice.builtin) "" else "(你自己建的)")
-        }, answers.doublePinyin, "setup-double-pinyin") { onAnswers(answers.copy(doublePinyin = it)) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            facts.doublePinyinChoices.forEach { choice ->
+                HorizontalChoiceChip(
+                    selected = answers.doublePinyin == choice.id,
+                    title = choice.name,
+                    subtitle = choice.example,
+                    tag = "setup-double-pinyin:${choice.id}",
+                    onClick = { onAnswers(answers.copy(doublePinyin = choice.id)) },
+                )
+            }
+        }
+    }
+    if (answers.typing == TypingWay.WUBI && facts.typing != TypingWay.WUBI) {
+        fun where(installed: Boolean, mb: Int) = if (installed) "已安装" else "需下载约 ${mb}MB"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                Triple(SetupGuidePlanner.WUBI, "五笔86", where(facts.wubiInstalled, 2)),
+                Triple(SetupGuidePlanner.WUBI98, "五笔98", where(facts.wubi98Installed, 1)),
+            ).forEach { (id, title, sub) ->
+                HorizontalChoiceChip(
+                    selected = answers.wubi == id,
+                    title = title,
+                    subtitle = sub,
+                    tag = "setup-wubi:$id",
+                    onClick = { onAnswers(answers.copy(wubi = id)) },
+                )
+            }
+        }
     }
     val keyboards = SetupGuidePlanner.keyboards(facts, answers)
     val keyboard = SetupGuidePlanner.keyboardOf(facts, answers)
     if (keyboards.isNotEmpty()) {
-        val double = answers.typing == TypingWay.DOUBLE_PINYIN
-        GuideQuestion("用哪种键盘打？", keyboards.map { way ->
-            Triple(way, if (way == KeyboardWay.KEEP) "保持现在的${facts.keyboardName.ifEmpty { "键盘" }}" else way.title, when (way) {
-                KeyboardWay.QWERTY -> "一个字母一个键，和电脑键盘一样" + if (double) "；每个字按两个键" else ""
-                KeyboardWay.K14 -> "两个字母合用一个键，键更大、更好按；点按自动组词，左右滑选单个字母"
-                KeyboardWay.T9 -> if (double) "按双拼键所在的数字键，每个字按两下；适合单手" else "按字母所在的数字键，像老手机；适合单手"
-                KeyboardWay.KEEP -> "不换键盘"
-            })
-        }, keyboard, "setup-keyboard",
-            note = "以后随时可以在键盘上的「输入方式」里换。".takeIf { keyboards.size > 1 }
-                ?: "${facts.doublePinyinChoices.firstOrNull { it.id == answers.doublePinyin }?.name ?: "这种双拼"}只有 26 键(ing 在分号键上，14 键、九键没有分号键)。") {
-            onAnswers(answers.copy(keyboard = it))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            keyboards.forEach { way ->
+                val title = if (way == KeyboardWay.KEEP) "保持${facts.keyboardName.ifEmpty { "当前" }}" else way.title
+                val sub = when (way) {
+                    KeyboardWay.QWERTY -> "标准全键盘"
+                    KeyboardWay.K14 -> "双字母大键"
+                    KeyboardWay.T9 -> "单手数字键"
+                    KeyboardWay.KEEP -> "不换布局"
+                }
+                HorizontalChoiceChip(
+                    selected = keyboard == way,
+                    title = title,
+                    subtitle = sub,
+                    tag = "setup-keyboard:$way",
+                    onClick = { onAnswers(answers.copy(keyboard = way)) },
+                )
+            }
         }
     }
+    SchemePreviewCard(
+        typing = answers.typing,
+        typingName = facts.typingName,
+        doublePinyinId = answers.doublePinyin,
+        doublePinyinChoices = facts.doublePinyinChoices,
+        wubiId = answers.wubi,
+        keyboard = keyboard,
+    )
+
+    // 2. 候选栏样式：横向选择候选栏按钮方案与拼音位置，下方实时预览
+    GuideHeading("候选栏样式")
+    Text(
+        when (facts.gestureNav) {
+            true -> "当前为全面屏手势，「经典」或「右侧收起」收键盘更顺手。"
+            false -> "当前为三键导航，推荐使用「默认」。"
+            null -> "选择候选栏两端按钮与拼音位置，下方实时预览。"
+        },
+        style = GuideText.body(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    CandidateStylePreviewSection(
+        selectedMode = answers.candidateRightKey,
+        onSelectMode = { onAnswers(answers.copy(candidateRightKey = it)) },
+        preeditStyle = preeditStyle,
+        onSelectPreeditStyle = { style ->
+            preeditStyle = style
+            runCatching { com.kingzcheung.xime.settings.SettingsPreferences.setPreeditStyle(context, style) }
+        },
+    )
+
+    // 3. 角标、轮盘与气泡：横向选择交互样式，下方实时预览键帽角标与弹层效果
+    GuideHeading("角标、轮盘与气泡")
+    Text(
+        "点选即刻生效，可在「布局与手势」「按键扩展」中进一步自定义。",
+        style = GuideText.body(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    CornerWheelBubblePreviewSection(
+        selected = cornerPreset,
+        onSelect = { preset ->
+            cornerPreset = preset
+            runCatching {
+                val cur = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                applyCornerWheelPreset(cur, preset).save(context)
+            }
+        },
+    )
+
     if (answers.typing == TypingWay.FULL_PINYIN) {
         // 多选：可以同时分不清几组；“都分得清”和其他互斥，让“一个都不选”也是看得见的选择。
         GuideHeading("有分不清的读音吗？")
@@ -488,20 +602,6 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
                     onAnswers(answers.copy(fuzzy = if (habit in answers.fuzzy) answers.fuzzy - habit else answers.fuzzy + habit))
                 }
             }
-        }
-    }
-    // 11-25 他：候选栏右边的键很重要，新手引导里一定要问。和设置页同三张卡、同一个顺序，默认照现在的。
-    GuideHeading("候选栏右边的键怎么用？")
-    Text(when (facts.gestureNav) {
-        true -> "你的${facts.device}用全面屏手势，返回不好按，「经典」或「右侧收起」收键盘更顺手。"
-        false -> "你的${facts.device}用三键导航，有返回键收键盘，用「默认」就好。"
-        null -> "有返回键的用「默认」；全面屏手势返回不好按，选「经典」或「右侧收起」。"
-    } + "以后在 设置 → 候选词 里随时能换。", style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf(com.kingzcheung.xime.settings.CandidateRightKey.EXPAND, com.kingzcheung.xime.settings.CandidateRightKey.CLOSE,
-            com.kingzcheung.xime.settings.CandidateRightKey.HIDE).forEach { mode ->
-            CandidateModeCard(mode, candidateRightKeyName(mode), answers.candidateRightKey == mode,
-                onClick = { onAnswers(answers.copy(candidateRightKey = mode)) }, standalone = true)
         }
     }
     // 选了九键就不再问一遍。全拼、双拼不管用不用九键都要词组模型（26 键整句也用它，11-15），这题只定新下哪一档。

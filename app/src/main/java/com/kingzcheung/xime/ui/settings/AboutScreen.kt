@@ -170,7 +170,6 @@ fun AboutContent(
     onNavigateToPrivacy: () -> Unit,
     onNavigateToLicenses: () -> Unit,
     onNavigateToCredits: () -> Unit = {},
-    onNavigateToReleaseNotes: () -> Unit = {},
     onNavigateToLogViewer: () -> Unit = {},
     onNavigateToHandwritingCapture: () -> Unit = {},
     onNavigateToStorageSpace: () -> Unit = {},

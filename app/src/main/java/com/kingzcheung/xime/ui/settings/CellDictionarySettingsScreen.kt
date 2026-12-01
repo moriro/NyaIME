@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kingzcheung.xime.settings.BuiltinCellDictionary
 import com.kingzcheung.xime.settings.CellDictionaryCatalog
 import com.kingzcheung.xime.settings.CellDictionaryCost
 import com.kingzcheung.xime.settings.CellDictionaryOffer
@@ -57,6 +58,7 @@ fun CellDictionarySettingsContent(onBack: () -> Unit, embedded: Boolean = false)
             runCatching { uriHandler.openUri(url) }.onFailure { linkError = "无法打开浏览器" }
         },
         onRemove = model::remove, embedded = embedded, onSelectEnglish = model::selectEnglish,
+        onDownloadBuiltin = model::downloadBuiltin,
         // 本机或同型号实测过词库曲线就用实测（dict_cost_bench），否则用电脑上的最坏估计。
         curve = rememberPerformanceCostSource()?.takeIf { it.sameModel }
             ?.let { CellDictionaryCost.Curve.fromDevice(it.device) } ?: CellDictionaryCost.Curve.DESKTOP,
@@ -90,6 +92,7 @@ fun CellDictionarySettingsPanel(
     curve: CellDictionaryCost.Curve = CellDictionaryCost.Curve.DESKTOP,
     /** 导出：source 为 null 是学到的词，否则是导入的词库 id；name 用来起文件名。 */
     onExport: (source: String?, name: String, format: DictionaryExport.Format) -> Unit = { _, _, _ -> },
+    onDownloadBuiltin: (BuiltinCellDictionary) -> Unit = {},
 ) {
     var confirmLarge by remember { mutableStateOf(false) }
     var showExport by rememberSaveable { mutableStateOf(false) }
@@ -101,16 +104,16 @@ fun CellDictionarySettingsPanel(
     val catalogIds = CellDictionaryCatalog.offers.map { it.id }.toSet() + builtinIds
     fun matches(name: String, group: String) =
         query.isBlank() || name.contains(query.trim(), ignoreCase = true) || group.contains(query.trim())
-    // One list grouped by category: built-in first, then Sogou, then the user's own imports.
+    // One list grouped by category: store/built-in first, then Sogou, then the user's own imports.
     val rows = buildList {
         CellDictionaryCatalog.builtins.forEach { builtin ->
-            installed[builtin.id]?.let { add(DictionaryItem(builtin.id, builtin.name, builtin.category, it, null, builtin.sourceUrl)) }
+            add(DictionaryItem(builtin.id, builtin.name, builtin.category, installed[builtin.id], null, builtin, builtin.sourceUrl))
         }
         CellDictionaryCatalog.offers.forEach { offer ->
-            add(DictionaryItem(offer.id, offer.name, offer.category, installed[offer.id], offer, offer.sourceUrl))
+            add(DictionaryItem(offer.id, offer.name, offer.category, installed[offer.id], offer, null, offer.sourceUrl))
         }
         dictionaries.installed.filter { it.id !in catalogIds }.forEach {
-            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, ""))
+            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, null, ""))
         }
     }.filter { matches(it.name, it.category) }.groupBy { it.category }
     // 每个词库各自让打字慢多少，底部写开着的合计（CellDictionaryCost，全是生僻词时的最坏估计）。
@@ -177,9 +180,12 @@ fun CellDictionarySettingsPanel(
                     SettingsGroupRow(row, items.size) {
                         DictionaryRow(item, item.id in dictionaries.selected, item.id in dictionaries.applied, state.busy,
                             cost = share(item.id, item.installed?.count ?: item.offer?.entryCount ?: 0),
-                            onSelect = { onSelect(item.id, it) }, onDownload = { item.offer?.let(onDownload) },
+                            onSelect = { onSelect(item.id, it) },
+                            onDownload = {
+                                item.offer?.let(onDownload) ?: item.builtin?.let(onDownloadBuiltin)
+                            },
                             onSource = item.sourceUrl.takeIf { it.isNotBlank() }?.let { url -> { onSource(url) } },
-                            onRemove = if (item.id in builtinIds) null else ({ onRemove(item.id) }))
+                            onRemove = { onRemove(item.id) })
                     }
                 }
             }
@@ -236,7 +242,8 @@ private const val MY_IMPORTS = "我导入的"
 
 private data class DictionaryItem(
     val id: String, val name: String, val category: String,
-    val installed: InstalledCellDictionary?, val offer: CellDictionaryOffer?, val sourceUrl: String,
+    val installed: InstalledCellDictionary?, val offer: CellDictionaryOffer?,
+    val builtin: BuiltinCellDictionary?, val sourceUrl: String,
 )
 
 /** 正常灰字；超出正常用橙色，很慢用红色。橙色按底色深浅取明度，浅色、深色和玻璃底上都看得清。 */
@@ -262,6 +269,7 @@ private fun DictionaryRow(
     var menu by remember { mutableStateOf(false) }
     val installed = item.installed
     val detail = when {
+        installed == null && item.builtin != null -> "NyaIME-Res 分类词库 · 按需下载"
         installed == null -> "${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载"
         selected != applied -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
         else -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}"

@@ -22,10 +22,13 @@ import com.kingzcheung.xime.viewmodel.PluginMarketViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PluginsMarketTab(onInstalledDetail: (String) -> Unit) {
+internal fun PluginsMarketTab(onInstalledDetail: (String) -> Unit, storeVersion: Int = 0) {
     val model: PluginMarketViewModel = viewModel()
     val state by model.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    LaunchedEffect(storeVersion) {
+        if (storeVersion > 0) model.refresh()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refreshInstalled() }
     LaunchedEffect(state.message) {
         state.message?.let {

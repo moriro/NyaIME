@@ -24,13 +24,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.twotone.QueryStats
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.kingzcheung.xime.ui.i18n.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,7 +36,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,7 +46,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,7 +57,6 @@ import com.kingzcheung.xime.stats.TypingStatsData
 import com.kingzcheung.xime.stats.TypingStatsData.Day
 import com.kingzcheung.xime.stats.TypingStatsText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -279,13 +274,7 @@ private fun EfficiencyCard(stats: TypingStatsData) {
  */
 @Composable
 private fun ComboSpeedCard(stats: TypingStatsData) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val rows = remember(stats) { stats.comboList() }
-    val version = com.kingzcheung.xime.BuildConfig.VERSION_NAME
-    val scheme = MaterialTheme.colorScheme
-    val cardColors = TypingStatsShare.CardColors(background = scheme.surface.toArgb(), onBackground = scheme.onSurface.toArgb(),
-        muted = scheme.onSurfaceVariant.toArgb(), accent = scheme.primary.toArgb())
     SettingsSection(title = "各输入方式速度", content = {
         Column(Modifier.padding(16.dp)) {
             if (rows.isEmpty()) {
@@ -311,18 +300,6 @@ private fun ComboSpeedCard(stats: TypingStatsData) {
                 }
                 Text("速度按连续输入时间计算，语音不计速度。", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                    TextButton(onClick = { TypingStatsShare.shareText(context, stats, version) }) { Text("分享文字") }
-                    FilledTonalButton(onClick = {
-                        scope.launch {
-                            val uri = runCatching {
-                                withContext(Dispatchers.IO) { TypingStatsShare.writeCard(context, stats, version, cardColors) }
-                            }.getOrNull()
-                            if (uri != null) TypingStatsShare.shareCard(context, uri, stats, version)
-                            else TypingStatsShare.shareText(context, stats, version)
-                        }
-                    }) { Text("分享图片") }
-                }
             }
         }
     })

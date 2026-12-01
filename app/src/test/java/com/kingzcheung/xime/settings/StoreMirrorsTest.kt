@@ -47,4 +47,18 @@ class StoreMirrorsTest {
         assertEquals(null, StoreMirrors.mirrorPath("https://example.com/a.zip"))
         assertEquals(null, StoreMirrors.mirrorPath("https://github.com/../etc"))
     }
+
+    @Test fun storeSourceSelectionOrdersExpectedBases() {
+        val nya = StoreMirrors.baseUrlsFor(StoreSource.NYAIME_RES, "", preferDomestic = true)
+        assertTrue(nya.first().contains("moriro/NyaIME-Res"))
+        assertTrue(ms in nya)
+
+        val msOnly = StoreMirrors.baseUrlsFor(StoreSource.MODELSCOPE, "", preferDomestic = false)
+        assertEquals(ms, msOnly.first())
+
+        val custom = StoreMirrors.baseUrlsFor(StoreSource.CUSTOM, "https://mirror.example.com/store", preferDomestic = true)
+        assertEquals("https://mirror.example.com/store/", custom.first())
+
+        assertEquals(null, StoreMirrors.normalizeCustomBase("http://insecure.example.com/store/"))
+    }
 }

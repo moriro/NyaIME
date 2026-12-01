@@ -58,6 +58,11 @@ internal object RemoteModelVersions {
         File(context.filesDir, CACHE).takeIf { it.isFile }?.readText()?.let(ModelIndexLoader::parseModelsIndex)
     }.getOrNull().orEmpty()
 
+    /** 切换来源商店后清除冷却，让下次刷新立即拉取新源索引。 */
+    fun resetFetchThrottle() {
+        lastFetch = 0L
+    }
+
     /** 联网读一次目录并存下来；刚读过、读不到时返回 null（照旧用手上的）。 */
     fun refresh(context: Context): List<ModelInfo>? {
         val now = SystemClock.elapsedRealtime()

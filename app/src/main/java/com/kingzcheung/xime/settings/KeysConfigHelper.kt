@@ -598,14 +598,13 @@ data class XimeConfig(
 }
 
 /**
- * CyIME 自己的商店目录（仓库 store/），与 assets/xime.yaml 的 xime_index.base_urls 保持一致。
- * 顺序只是登记顺序，实际按地区排（[StoreMirrors.orderedBases]）：国内先魔搭，海外先 jsDelivr/GitHub。
+ * NyaIME 默认商店目录（moriro/NyaIME-Res 仓库 store/），支持在「设置 → 扩展」切换来源商店。
  */
 internal val CYIME_STORE_BASE_URLS = listOf(
+    "https://cdn.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
+    "https://fastly.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
+    "https://raw.githubusercontent.com/moriro/NyaIME-Res/main/store/",
     "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/store/",
-    "https://cdn.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
-    "https://fastly.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
-    "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/",
 )
 
 @Serializable
@@ -1880,8 +1879,7 @@ object KeysConfigHelper {
             ?: readAssetText(context, XIME_CUSTOM_CONFIG_FILE)
 
     fun loadXimeIndexConfig(context: Context): XimeIndexConfig {
-        val merged = loadMergedConfig(context)
-        return merged.storeIndex ?: XimeIndexConfig()
+        return XimeIndexConfig(baseUrls = StoreMirrors.activeBaseUrls(context))
     }
 
     /** 从 xime.yaml 加载 color_schemes 配置。 */

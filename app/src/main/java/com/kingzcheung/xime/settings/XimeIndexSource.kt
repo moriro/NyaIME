@@ -217,9 +217,12 @@ object XimeIndexSource {
                     if (!hash.matches(Regex("[a-fA-F0-9]{64}"))) return@any false
                     try {
                         val local = bundled.find { it.sha256.equals(hash, ignoreCase = true) }
-                        if (local != null) {
+                        val localOpened = if (local != null) {
                             val file = local.url.substringAfterLast('/')
-                            context.assets.open("plugin-market/packages/$file").use { copyPlugin(it, tmp, hash) }
+                            runCatching { context.assets.open("plugin-market/packages/$file") }.getOrNull()
+                        } else null
+                        if (localOpened != null) {
+                            localOpened.use { copyPlugin(it, tmp, hash) }
                         } else {
                             // 同一个包的几条线路（国内魔搭、jsDelivr、GitHub）按地区排好，逐条试到校验通过为止。
                             var lastError: Exception? = null

@@ -3,24 +3,105 @@ package com.kingzcheung.xime.settings
 import android.content.Context
 import com.kingzcheung.xime.model.DownloadMirrors
 
+/** 扩展商店来源：可在「设置 → 扩展」切换，默认指向 NyaIME-Res 资源仓库。 */
+enum class StoreSource(val id: String, val label: String, val subtitle: String) {
+    NYAIME_RES(
+        "nyaime_res",
+        "NyaIME-Res（默认）",
+        "moriro/NyaIME-Res 资源仓库（含 jsDelivr 加速与魔搭回退）",
+    ),
+    CYIME_UPSTREAM(
+        "cyime",
+        "CyIME 官方源",
+        "Cyletix/CyIME 官方仓库与魔搭镜像",
+    ),
+    MODELSCOPE(
+        "modelscope",
+        "魔搭国内镜像",
+        "国内优先走 ModelScope 镜像直连",
+    ),
+    CUSTOM(
+        "custom",
+        "自定义商店",
+        "使用自定义的 store/ 根地址（需以 https:// 开头）",
+    );
+
+    companion object {
+        fun fromId(id: String?): StoreSource = entries.firstOrNull { it.id == id } ?: NYAIME_RES
+    }
+}
+
 /**
- * 扩展商店（方案、插件）的下载线路，规则和模型下载一样：国内先走魔搭，海外先走 GitHub，失败换下一条。
+ * 扩展商店（方案、词库、插件、模型索引）的下载线路。
  *
- * - 商店目录：仓库 `store/` 原样同步到魔搭仓库 Cyletix/cyime-model 的 `store/`（scripts/store/sync_modelscope.py）。
- * - 第三方文件（GitHub 上的方案包）：同步脚本校验 sha256 后转存到魔搭 `store/mirror/<主机>/<路径>`。
- *   只有带 sha256 的文件才换线路，下载后照常校验，不一致就换下一条，不会装进别人改过的文件。
+ * - 支持在「设置 → 扩展」切换来源商店（NyaIME-Res / CyIME 官方源 / 魔搭国内镜像 / 自定义）。
+ * - 第三方文件（GitHub 上的方案包）：校验 sha256 后支持转走镜像线路，下载后照常校验。
  */
 internal object StoreMirrors {
     const val MODELSCOPE_STORE = DownloadMirrors.CYIME_MODELSCOPE + "store/"
     private const val MODELSCOPE_MIRROR = MODELSCOPE_STORE + "mirror/"
 
-    /** 本仓库 store/ 在各条线路上的前缀（与 CYIME_STORE_BASE_URLS 对应）。 */
+    private const val KEY_STORE_SOURCE = "store_source"
+    private const val KEY_CUSTOM_STORE_URL = "store_custom_url"
+
+    val NYAIME_RES_BASE_URLS = listOf(
+        "https://cdn.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
+        "https://fastly.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
+        "https://raw.githubusercontent.com/moriro/NyaIME-Res/main/store/",
+    )
+
+    val CYIME_UPSTREAM_BASE_URLS = listOf(
+        MODELSCOPE_STORE,
+        "https://cdn.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
+        "https://fastly.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
+        "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/",
+    )
+
+    /** 商店 store/ 在各条线路上的前缀。 */
     private val ownStorePrefixes = listOf(
+        "https://raw.githubusercontent.com/moriro/NyaIME-Res/main/store/",
+        "https://cdn.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
+        "https://fastly.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
         "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/",
         "https://cdn.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
         "https://fastly.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
         MODELSCOPE_STORE,
     )
+
+    fun selectedSource(context: Context): StoreSource =
+        StoreSource.fromId(SettingsPreferences.getPrefsPublic(context).getString(KEY_STORE_SOURCE, StoreSource.NYAIME_RES.id))
+
+    fun customStoreUrl(context: Context): String =
+        SettingsPreferences.getPrefsPublic(context).getString(KEY_CUSTOM_STORE_URL, "").orEmpty().trim()
+
+    fun setStoreSource(context: Context, source: StoreSource, customUrl: String? = null) {
+        val editor = SettingsPreferences.getPrefsPublic(context).edit()
+            .putString(KEY_STORE_SOURCE, source.id)
+        if (customUrl != null) {
+            editor.putString(KEY_CUSTOM_STORE_URL, customUrl.trim())
+        }
+        editor.apply()
+    }
+
+    fun normalizeCustomBase(raw: String): String? {
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("https://")) return null
+        return trimmed.trimEnd('/') + "/"
+    }
+
+    fun baseUrlsFor(source: StoreSource, customUrl: String, preferDomestic: Boolean): List<String> = when (source) {
+        StoreSource.NYAIME_RES -> (NYAIME_RES_BASE_URLS + MODELSCOPE_STORE).distinct()
+        StoreSource.CYIME_UPSTREAM -> orderedBases(CYIME_UPSTREAM_BASE_URLS, preferDomestic)
+        StoreSource.MODELSCOPE -> (listOf(MODELSCOPE_STORE) + NYAIME_RES_BASE_URLS).distinct()
+        StoreSource.CUSTOM -> {
+            val custom = normalizeCustomBase(customUrl)
+            if (custom != null) (listOf(custom) + NYAIME_RES_BASE_URLS).distinct()
+            else (NYAIME_RES_BASE_URLS + MODELSCOPE_STORE).distinct()
+        }
+    }
+
+    fun activeBaseUrls(context: Context): List<String> =
+        baseUrlsFor(selectedSource(context), customStoreUrl(context), DownloadMirrors.prefersDomestic(context))
 
     /** 商店目录的基址按地区排序：国内魔搭在前，海外魔搭在最后。 */
     fun orderedBases(bases: List<String>, preferDomestic: Boolean): List<String> {
@@ -29,8 +110,14 @@ internal object StoreMirrors {
         return if (preferDomestic) domestic + global else global + domestic
     }
 
-    fun orderedBases(context: Context, bases: List<String>): List<String> =
-        orderedBases(bases, DownloadMirrors.prefersDomestic(context))
+    fun orderedBases(context: Context, bases: List<String>): List<String> {
+        val normalized = bases.filter { it.isNotBlank() }.map { it.trimEnd('/') + "/" }.distinct()
+        return when (selectedSource(context)) {
+            StoreSource.NYAIME_RES, StoreSource.CUSTOM -> normalized
+            StoreSource.CYIME_UPSTREAM, StoreSource.MODELSCOPE ->
+                orderedBases(normalized, DownloadMirrors.prefersDomestic(context))
+        }
+    }
 
     /**
      * 一个商店文件的全部下载地址（已按地区排序）。没有 sha256 时只用原地址：换线路必须能校验内容。

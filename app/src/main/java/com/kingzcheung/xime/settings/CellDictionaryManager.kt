@@ -57,8 +57,13 @@ object CellDictionaryManager {
     suspend fun checkWordUpdates(context: Context): Boolean {
         val bundled = bundledUpdates(context)
         var lastError: IOException? = null
-        for (base in CYIME_STORE_BASE_URLS) {
-            val url = base.removeSuffix("store/") + "app/src/main/assets/" + CellWordUpdates.ASSET
+        val urls = buildList {
+            for (base in StoreMirrors.activeBaseUrls(context)) {
+                add(base.trimEnd('/') + "/dictionaries/word_updates.json")
+                add(base.removeSuffix("store/") + "app/src/main/assets/" + CellWordUpdates.ASSET)
+            }
+        }.distinct()
+        for (url in urls) {
             try {
                 val bytes = downloadBytes(Request.Builder().url(url).build(), CellWordUpdates.MAX_BYTES, "词库更新源暂不可用")
                 return store(context).stageWordUpdates(bytes, bundled)
@@ -66,6 +71,35 @@ object CellDictionaryManager {
             catch (e: IOException) { lastError = e }
         }
         throw lastError ?: IOException("词库更新源暂不可用")
+    }
+
+    /** 按需从当前「来源商店」（默认 NyaIME-Res）下载未内置的分类词库。 */
+    suspend fun downloadBuiltin(context: Context, builtin: BuiltinCellDictionary): Pair<String, List<String>> {
+        val bases = (StoreMirrors.activeBaseUrls(context) + StoreMirrors.NYAIME_RES_BASE_URLS).distinct()
+        var lastError: IOException? = null
+        for (base in bases) {
+            val dir = base.trimEnd('/') + "/dictionaries/"
+            val dictUrl = dir + "cell_${builtin.id}.dict.yaml"
+            try {
+                val bytes = downloadBytes(
+                    Request.Builder().url(dictUrl).build(),
+                    ScelDictionary.MAX_BYTES,
+                    "无法从商店下载「${builtin.name}」",
+                )
+                val text = bytes.toString(Charsets.UTF_8)
+                val english = runCatching {
+                    val enBytes = downloadBytes(
+                        Request.Builder().url(dir + "cell_${builtin.id}.en.txt").build(),
+                        ScelDictionary.MAX_BYTES,
+                        "无英文附表",
+                    )
+                    enBytes.toString(Charsets.UTF_8).lineSequence().filter { it.isNotBlank() }.toList()
+                }.getOrDefault(emptyList())
+                return text to english
+            } catch (e: CancellationException) { throw e }
+            catch (e: IOException) { lastError = e }
+        }
+        throw lastError ?: IOException("无法从商店下载「${builtin.name}」")
     }
 
     /** Copy bundled dictionaries into the store before the applied set is prepared for Rime. */

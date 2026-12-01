@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kingzcheung.xime.rime.RimeConfigHelper
+import com.kingzcheung.xime.settings.BuiltinCellDictionary
 import com.kingzcheung.xime.settings.CellDictionaryManager
 import com.kingzcheung.xime.settings.CellDictionaryOffer
 import com.kingzcheung.xime.settings.CellDictionaryState
@@ -66,6 +67,13 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
     fun download(offer: CellDictionaryOffer) = work("正在下载 ${offer.name}…") {
         val installed = store.install(CellDictionaryManager.download(offer), offer)
         store.select(installed.id, true)
+        "已下载，点「应用更改」后生效"
+    }
+
+    fun downloadBuiltin(builtin: BuiltinCellDictionary) = work("正在从商店下载 ${builtin.name}…") {
+        val (text, english) = CellDictionaryManager.downloadBuiltin(context, builtin)
+        store.installBuiltin(builtin, text, english)
+        store.select(builtin.id, true)
         "已下载，点「应用更改」后生效"
     }
 

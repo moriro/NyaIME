@@ -212,8 +212,8 @@ fun SettingsMainContent(
                     )
                     SettingsItem(
                         icon = Icons.TwoTone.Tune,
-                        title = "按设备推荐配置", searchKey = "按设备推荐配置",
-                        subtitle = stringResource(R.string.item_setup_guide_summary),
+                        title = "设置助手", searchKey = "设置助手",
+                        subtitle = "输入方案、候选栏、角标轮盘预览与设备推荐配置",
                         onClick = { onNavigateToRoute(SettingsRoutes.SetupGuide) },
                         showArrow = true
                     )

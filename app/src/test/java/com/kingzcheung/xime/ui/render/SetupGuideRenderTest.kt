@@ -131,12 +131,15 @@ class SetupGuideRenderTest {
         rule.waitForIdle()
         rule.onNodeWithTag("setup-voice:SOMETIMES").assertIsSelected()
         rule.onNodeWithTag("setup-voice:OFTEN").assertIsNotSelected()
-        // 打字方式：新装是全拼 26 键；键盘三张卡和别的题一样大，问题在设备情况上面。
+        // 打字方式：新装是全拼 26 键；横向选项卡 + 下方实时预览。
         rule.onNodeWithTag("setup-typing:FULL_PINYIN").assertIsSelected()
         rule.onNodeWithTag("setup-keyboard:QWERTY").assertIsSelected()
+        rule.onNodeWithTag("assistant-scheme-preview").assertExists()
+        rule.onNodeWithTag("assistant-candidate-preview").assertExists()
+        rule.onNodeWithTag("assistant-corner-preview").assertExists()
         for (tag in listOf("setup-keyboard:QWERTY", "setup-keyboard:K14", "setup-keyboard:T9")) {
             val bounds = rule.onNodeWithTag(tag).getBoundsInRoot()
-            assertTrue("$tag 只有 ${bounds.bottom - bounds.top} 高", bounds.bottom - bounds.top >= 76.dp)
+            assertTrue("$tag 只有 ${bounds.bottom - bounds.top} 高", bounds.bottom - bounds.top >= 48.dp)
         }
         rule.onNodeWithTag("setup-keyboard:K14").performScrollTo().performClick()
         rule.waitForIdle()
@@ -173,7 +176,8 @@ class SetupGuideRenderTest {
         rule.onNodeWithTag("setup-memory-saver:false").performScrollTo().performClick()
         rule.waitForIdle()
         if (!out.isNullOrEmpty()) shot(out, "full-pinyin-fuzzy")
-        // 选双拼：出“用哪一种”，模糊音那题收起。
+        // 选双拼：先滚回顶部输入方案区，再点横向芯片；模糊音那题收起。
+        rule.onNodeWithText("输入方案").performScrollTo()
         rule.onNodeWithTag("setup-typing:DOUBLE_PINYIN").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("setup-double-pinyin:double_pinyin_flypy").assertIsSelected()
@@ -219,9 +223,9 @@ class SetupGuideRenderTest {
         }
         rule.waitForIdle()
         rule.onNodeWithTag("candidate-right-key:expand").performScrollTo().assertIsSelected()
-        rule.onNodeWithText("返回不好按", substring = true).assertExists()
-        val top = listOf("expand", "close", "hide").map { rule.onNodeWithTag("candidate-right-key:$it").getBoundsInRoot().top }
-        assertTrue("顺序应是默认、经典、右侧收起：$top", top == top.sortedBy { it.value })
+        rule.onNodeWithText("全面屏手势", substring = true).assertExists()
+        val lefts = listOf("expand", "close", "hide").map { rule.onNodeWithTag("candidate-right-key:$it").getBoundsInRoot().left }
+        assertTrue("横向顺序应是默认、经典、右侧收起：$lefts", lefts == lefts.sortedBy { it.value })
         rule.onNodeWithTag("candidate-right-key:close").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("candidate-right-key:close").assertIsSelected()

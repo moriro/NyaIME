@@ -264,7 +264,7 @@ class CellDictionaryTest {
 
     @Test fun `every bundled dictionary is a valid pinyin table with one syllable per character`() {
         for (builtin in CellDictionaryCatalog.builtins) {
-            val text = File("src/main/assets/${builtin.asset}").readText()
+            val text = File("src/main/assets/${builtin.asset}").readText().replace("\r\n", "\n")
             assertTrue(builtin.id, text.contains("\nname: cell_${builtin.id}\n"))
             val rows = text.substringAfter("\n...\n").lines().filter { it.isNotBlank() }.map { it.split('\t') }
             assertTrue(builtin.id, rows.size >= 200)
@@ -275,7 +275,7 @@ class CellDictionaryTest {
     }
 
     @Test fun `bundled arknights dictionary is a valid pinyin table with the core community terms`() {
-        val text = File("src/main/assets/cell_dictionaries/cell_builtin_arknights.dict.yaml").readText()
+        val text = File("src/main/assets/cell_dictionaries/cell_builtin_arknights.dict.yaml").readText().replace("\r\n", "\n")
         assertTrue(text.contains("\nname: cell_builtin_arknights\n"))
         val rows = text.substringAfter("\n...\n").lines().filter { it.isNotBlank() }.map { it.split('\t') }
         assertTrue(rows.size > 1000)

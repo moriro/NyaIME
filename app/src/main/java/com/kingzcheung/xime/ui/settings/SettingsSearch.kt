@@ -148,7 +148,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry(title, path, target, keywords, anchor = null)
     listOf(
         // 首页入口（整页）
-        page("按设备推荐配置", start, SettingsRoutes.SetupGuide, "推荐 自动 检测 手机 平板 配置 引导 向导 不会设置 不懂 省空间 删模型 体积 太大 占空间 语音模型 九键模型 怎么选 打字习惯 全拼 双拼 小鹤 自然码 微软双拼 五笔 模糊音 平翘舌 前后鼻音 字幕 桌面图标"),
+        page("设置助手", start, SettingsRoutes.SetupGuide, "设置助手 按设备推荐配置 推荐 自动 检测 手机 平板 配置 引导 向导 不会设置 不懂 省空间 删模型 体积 太大 占空间 语音模型 九键模型 怎么选 打字习惯 全拼 双拼 小鹤 自然码 微软双拼 五笔 模糊音 平翘舌 前后鼻音 字幕 桌面图标 候选栏样式 角标 轮盘 气泡 预览"),
         page("语言与方案", basic, "languages", "语言方案 语言 输入方案 键盘布局 添加键盘 双拼 五笔 形码 笔画 仓颉 速成 注音 大千 日语 英语 九键 26键 14键 语言管理 中文 日文 英文 拼音 导入方案的语言 未标注语言 方案语言 重新部署"),
         page("布局与手势", basic, layoutIndex, "布局手势 键盘布局 布局 手势 26键 九键 14键 布局与显示 自定义布局 分体 符号键盘"),
         page("键盘手势", layouts, gesturePage, "按键与手势 手势 角标 光标 空格 长按 上滑 下滑 滑动 拂动"),

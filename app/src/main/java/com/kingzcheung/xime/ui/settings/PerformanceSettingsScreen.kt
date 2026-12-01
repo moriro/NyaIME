@@ -339,7 +339,7 @@ fun PerformanceSettingsContent(onBack: () -> Unit, onOpenSetupGuide: (() -> Unit
             onOpenSetupGuide?.let { open ->
                 item {
                     SettingsSection(title = "模型") {
-                        SettingsItem(icon = Icons.TwoTone.Tune, title = "按设备推荐配置",
+                        SettingsItem(icon = Icons.TwoTone.Tune, title = "设置助手",
                             subtitle = "语音、九键、联想用哪些模型，删掉用不到的",
                             onClick = open, showArrow = true)
                     }

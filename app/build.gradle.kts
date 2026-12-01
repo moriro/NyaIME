@@ -26,22 +26,16 @@ apply(from = "build-logic/tasks-t9-grammar.gradle.kts")
 apply(from = "build-logic/tasks-rime-manifest.gradle.kts")
 
 val preparePluginMarket by tasks.registering(Sync::class) {
-    from(rootProject.file("store/plugins")) { into("plugin-market") }
+    from(rootProject.file("store/plugins")) {
+        into("plugin-market")
+        // 轻量版仅保留插件目录索引，.xipk 插件包按需从「来源商店」（默认 NyaIME-Res）下载。
+        if (providers.gradleProperty("bundleModels").orNull != "true") {
+            exclude("packages/**")
+        }
+    }
     into(layout.buildDirectory.dir("generated/plugin-market-assets"))
 }
 tasks.named("preBuild").configure { dependsOn(preparePluginMarket) }
-
-// 关于 › 更新内容：发 Release 用的 docs/<x.y.z>.md 一起打进安装包，看说明不联网。
-val prepareReleaseNotes by tasks.registering(Sync::class) {
-    from(rootProject.file("docs")) {
-        include("*.md")
-        eachFile { if (!name.matches(Regex("""\d+\.\d+\.\d+\.md"""))) exclude() }
-        into("release-notes")
-    }
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("generated/release-notes-assets"))
-}
-tasks.named("preBuild").configure { dependsOn(prepareReleaseNotes) }
 
 // 获取 Git 提交哈希
 fun getGitHash(): String {
@@ -68,7 +62,6 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.kingzcheung.xime"
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/plugin-market-assets").get().asFile)
-    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/release-notes-assets").get().asFile)
     if (providers.gradleProperty("bundleModels").orNull == "true") {
         sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/bundled-model-assets").get().asFile)
     }
@@ -225,6 +218,10 @@ android {
     // 九键长句重排已停用（t9_pinyin.schema.yaml），两种包都不再带这个模型；源文件只留给电脑回放对照。
     // Keep vocabulary and licenses; both editions offer the large grammar separately.
     androidResources.ignoreAssetsPatterns.add("t9_sentence.onnx")
+    // 分类词库（19 套内置主题词库）轻量版不打进包里，按需从 NyaIME-Res 商店下载；保留 word_updates.json。
+    if (providers.gradleProperty("bundleModels").orNull != "true") {
+        androidResources.ignoreAssetsPatterns.add("cell_builtin_*")
+    }
     // 拍照识别模型（约 21 MB）：轻量版用到时再下载（模型目录 ocr-ppocr-v5，国内魔搭、海外 GitHub）；
     // 带模型的完整版、老人包、朋友包照旧内置，不联网也能识别。
     if (providers.gradleProperty("bundleModels").orNull != "true")
