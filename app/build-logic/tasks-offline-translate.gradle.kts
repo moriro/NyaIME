@@ -78,10 +78,11 @@ val prepareOfflineTranslateLibraries by tasks.registering {
                         offlineTranslateSha256(pending) == hash
                 }
                 if (!fetched) {
-                    // Building from source without the prebuilt library: the APK is still usable, only offline
-                    // translation reports itself unsupported on this ABI (GitHub #377). Release builds still need it.
-                    val release = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
-                    check(!release) { "offline translation library $abi unavailable or SHA-256 mismatch: $name" }
+                    // Building from source / slim release without the prebuilt library: the APK is still usable, only offline
+                    // translation reports itself unsupported on this ABI. Only bundled-model release builds require it.
+                    val requireBundled = providers.gradleProperty("bundleModels").orNull == "true" &&
+                        gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+                    check(!requireBundled) { "offline translation library $abi unavailable or SHA-256 mismatch: $name" }
                     logger.warn("offline translation library $abi unavailable ($name); building without offline translation for $abi")
                     return@forEach
                 }
