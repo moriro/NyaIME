@@ -57,10 +57,10 @@ class CaptionPluginTest {
         assertFalse(CaptionPlugin.BUTTON_ID in SettingsPreferences.getToolbarButtons(app))
         assertFalse(CaptionPlugin.BUTTON_ID in SettingsPreferences.getMenuButtons(app))
         assertFalse(CaptionPlugin.isActive(app))
-        // 「已放过」的记录也清掉：再装上时放回菜单「排列」前。
+        // 「已放过」的记录也清掉：再装上时放回菜单末尾。
         assertTrue(SettingsPreferences.placeNewPluginButtons(app, listOf(CaptionPlugin.BUTTON_ID)))
         val menu = SettingsPreferences.getMenuButtons(app)
-        assertEquals(menu.indexOf("arrange") - 1, menu.indexOf(CaptionPlugin.BUTTON_ID))
+        assertEquals(menu.lastIndex, menu.indexOf(CaptionPlugin.BUTTON_ID))
     }
 
     @Test fun `别的插件卸载不动字幕按钮`() {

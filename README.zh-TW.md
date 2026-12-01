@@ -114,7 +114,15 @@ git submodule update --init --recursive
 
 ## 鳴謝
 
-NyaIME 基於上游 CyIME、Xime 並使用了下列開源項目、數據與模型，感謝各位作者的貢獻。安裝包裡的許可證全文和版權聲明見 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目錄下的 NOTICE 文件；應用裡在「設置 › 關於 › 鳴謝」和「開源許可證」。
+首先衷心感謝 **[CyIME](https://github.com/Cyletix/CyIME)** 與 **[Rime (librime)](https://github.com/rime/librime)**，以及 Xime 和下列開源項目、數據與模型的作者。安裝包裡的許可證全文和版權聲明見 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目錄下的 NOTICE 文件；應用裡在「設置 › 關於 › 鳴謝」和「開源許可證」。
+
+### 首要感謝
+
+| 項目 | 作者 | 用途 | 許可證 |
+| --- | --- | --- | --- |
+| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | NyaIME 基於 CyIME 開發 | GPL-3.0 |
+| [Rime (librime)](https://github.com/rime/librime) | 佛振（lotem）及 Rime 社區 | 核心輸入法引擎 | BSD-3-Clause |
+| [Xime](https://github.com/ximeiorg/Xime) | Kingz Cheung | CyIME 基於 Xime 2.8.5 版本開發 | GPL-3.0 |
 
 ### 輸入引擎
 

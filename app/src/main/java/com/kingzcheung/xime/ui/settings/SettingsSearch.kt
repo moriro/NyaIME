@@ -324,6 +324,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("候选字大小", themeFont, SettingsRoutes.Theme, "候选 字号 字体大小 文字大小", section = "字体与字号"),
         SettingsSearchEntry("拼音大小", themeFont, SettingsRoutes.Theme, "拼音 字号 大小 字体大小 小标签 方块 整行 气泡 缩放", section = "字体与字号"),
         SettingsSearchEntry("角标轮盘与气泡的全角字符显示包裹方块", themeFont, SettingsRoutes.Theme, "全角 半角 方块 边框 包裹 角标 轮盘 气泡 区分", section = "字体与字号"),
+        SettingsSearchEntry("全角包裹方块不透明度", themeFont, SettingsRoutes.Theme, "全角 方块 边框 不透明度 透明度 角标 轮盘 气泡", section = "字体与字号"),
         SettingsSearchEntry("显示右上角标", themeCorners, SettingsRoutes.Theme, "右上角标 角标 提示 符号 显示 上方 干净 简洁 隐藏", section = "角标"),
         SettingsSearchEntry("显示左下角标", themeCorners, SettingsRoutes.Theme, "左下角标 角标 提示 符号 显示 下方 干净 简洁 隐藏", section = "角标"),
         SettingsSearchEntry("显示十字轮盘角标", themeCorners, SettingsRoutes.Theme, "十字 轮盘 角标 四向 拂动 提示 符号", section = "角标"),
@@ -484,11 +485,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("使用文档", about, SettingsRoutes.About, "说明 帮助 文档 教程 用法"),
         SettingsSearchEntry("检查更新", about, SettingsRoutes.About, "更新 升级 新版本 最新版本 下载 安装 版本号"),
         SettingsSearchEntry("自动检查更新", about, SettingsRoutes.About, "自动 更新 升级 新版本 提醒"),
-        SettingsSearchEntry("更新后提示更新内容", about, SettingsRoutes.About, "更新内容 更新日志 新功能 改了什么 公告 提示 首页"),
-        SettingsSearchEntry("启用开屏广告", about, SettingsRoutes.About, "广告 开屏 启动 全屏"),
-        page("更新内容", about, SettingsRoutes.ReleaseNotes, "更新内容 更新日志 更新说明 发布说明 新功能 改了什么 公告 changelog"),
         page("隐私策略", about, SettingsRoutes.Privacy, "隐私 数据 联网 收集"),
-        page("鸣谢", about, SettingsRoutes.Credits, "致谢 感谢 鸣谢 上游 CyIME Xime 雾凇 参考 来源 作者 credits"),
+        page("鸣谢", about, SettingsRoutes.Credits, "致谢 感谢 鸣谢 上游 CyIME Rime Xime 雾凇 参考 来源 作者 credits"),
         page("开源许可证", about, SettingsRoutes.Licenses, "许可 开源 license 第三方"),
     ).filter {
         // Developer-only tools (handwriting training, speech tuning recordings)
@@ -500,7 +498,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
             !(com.kingzcheung.xime.BuildConfig.DEV_TOOLS || com.kingzcheung.xime.BuildConfig.DEBUG)
     }.filter {
         // The elder package and F-Droid installs have no update entry (AppUpdater.supported).
-        com.kingzcheung.xime.update.AppUpdater.supported || it.title !in setOf("检查更新", "自动检查更新", "更新后提示更新内容")
+        com.kingzcheung.xime.update.AppUpdater.supported || it.title !in setOf("检查更新", "自动检查更新")
     }
 }
 

@@ -128,11 +128,12 @@ git submodule update --init --recursive
 
 ## 鸣谢
 
-NyaIME 用到了下面这些开源项目、数据和模型，衷心感谢各位上游与社区作者的贡献。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用内可在「设置 › 关于 › 鸣谢」与「开源许可证」查看。
+首先衷心感谢 **[CyIME](https://github.com/Cyletix/CyIME)** 与 **[Rime (librime)](https://github.com/rime/librime)**，以及下面所有开源项目、数据和模型的作者。许可证全文和版权声明见 `app/src/main/assets/NOTICE.txt`、`app/src/main/assets/licenses/` 和各方案目录下的 NOTICE 文件；应用内可在「设置 › 关于 › 鸣谢」与「开源许可证」查看。
 
 | 项目 | 作者 | 用途 | 许可证 |
 | --- | --- | --- | --- |
-| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | NyaIME 基于 CyIME 开发 | GPL-3.0 |
+| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | NyaIME 基于 CyIME 开发（首要感谢） | GPL-3.0 |
+| [Rime (librime)](https://github.com/rime/librime) | 佛振（lotem）及 Rime 社区 | 核心输入法引擎（首要感谢） | BSD-3-Clause |
 | [Xime](https://github.com/ximeiorg/Xime) | Kingz Cheung | CyIME 基于 Xime 2.8.5 版本开发 | GPL-3.0 |
 
 核心依赖：[librime](https://github.com/rime/librime)、[雾凇拼音](https://github.com/iDvel/rime-ice)、[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)、[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)、[Paraformer](https://github.com/modelscope/FunASR)、[ochwpro](https://www.modelscope.cn/models/bikeand/ochwpro)、[PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)、[ONNX Runtime](https://github.com/microsoft/onnxruntime)、[LCCC](https://github.com/thu-coai/CDial-GPT)。

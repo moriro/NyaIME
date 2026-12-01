@@ -57,6 +57,8 @@ private fun Modifier.swallowDeadHorizontalDrag(rightDead: () -> Boolean, leftDea
 internal fun <T> KeyboardPanelGrid(
     items: List<T>, isLandscape: Boolean, textColor: Color, pagerTag: String,
     modifier: Modifier = Modifier, compactCards: Boolean = false, preferSinglePage: Boolean = false,
+    overrideRows: Int? = null,
+    overrideColumns: Int? = null,
     content: @Composable (T, Modifier) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -65,18 +67,19 @@ internal fun <T> KeyboardPanelGrid(
         // Include actual CJK font metrics, not just the requested 14sp line height.
         val minimumRowHeight = (36 + (if (preferSinglePage && LocalDensity.current.fontScale <= 1.3f) 18 else 32) * LocalDensity.current.fontScale).dp
         val lowWidePanel = maxWidth >= 560.dp && maxHeight < minimumRowHeight * 2 + 24.dp
-        val menuColumns = ((maxWidth.value + 8f) / (64f * LocalDensity.current.fontScale + 8f))
+        val menuColumns = overrideColumns?.coerceIn(2, 6) ?: ((maxWidth.value + 8f) / (64f * LocalDensity.current.fontScale + 8f))
             .toInt().coerceIn(1, if (lowWidePanel) 8 else 4)
         val inlineEditor = LocalInlineQuickActionEditor.current
         // 菜单面板（有内联编辑宿主时无论是否点进编辑，都按满页的列数、行数和页码点留位排）：
         // 避免平时只有一页（<=8 或 <=4 项）时卡片被撑大拉长，点编辑才缩回正常尺寸；
         // 未挂内联编辑宿主的独立面板测试（如短面板单行回归）保持原自适应规则。
-        val fixedEditGrid = inlineEditor != null && !compactCards
+        val fixedEditGrid = (inlineEditor != null || overrideColumns != null || overrideRows != null) && !compactCards
         val columns = (if (twoRowModes) 2 else if (compactCards) 4 else menuColumns)
             .let { if (fixedEditGrid) it else minOf(items.size, it) }
         val spacing = 8.dp
         val indicatorHeight = 16.dp
-        val rows = if (twoRowModes) 2 else if ((fixedEditGrid || items.size > columns) &&
+        val rows = if (overrideRows != null && !compactCards) overrideRows.coerceIn(1, 4)
+            else if (twoRowModes) 2 else if ((fixedEditGrid || items.size > columns) &&
             maxHeight - (if (preferSinglePage && !fixedEditGrid && items.size <= columns * 2) 0.dp else indicatorHeight) >=
                 minimumRowHeight * 2 + spacing) 2 else 1
         val pages = items.chunked(rows * columns)

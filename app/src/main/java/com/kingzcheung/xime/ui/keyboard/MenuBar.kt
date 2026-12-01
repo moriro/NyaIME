@@ -115,10 +115,14 @@ fun MenuBar(
     hiddenActions: List<ToolbarAction> = emptyList(),
 ) {
     if (!state.isVisible) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val textColor = state.keyTextColor
     val configuration = LocalConfiguration.current
     val isLandscape = !state.isFloatingMode && configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val inlineEditor = LocalInlineQuickActionEditor.current
+    var menuRows by remember { mutableIntStateOf(com.kingzcheung.xime.settings.SettingsPreferences.getMenuGridRows(context)) }
+    var menuCols by remember { mutableIntStateOf(com.kingzcheung.xime.settings.SettingsPreferences.getMenuGridCols(context)) }
+    var showTitles by remember { mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.isMenuShowTitles(context)) }
     val menuItems = (actions.map { it to false } + hiddenActions.map { it to true }).map { (action, hidden) ->
         val toggle = (action.item as? ToolbarButtonItem.Builtin)?.button in ToolbarButton.TOGGLES
         MenuItem(label = action.item.stateLabel(action.active), action = action.onClick, id = action.item.id,
@@ -131,13 +135,133 @@ fun MenuBar(
         Box(modifier.fillMaxSize().keyboardPanelBackground(state.backgroundColor))
         return
     }
-    KeyboardPanelGrid(menuItems, isLandscape, textColor, "menu-pages",
-        modifier.fillMaxWidth().onGloballyPositioned {
-            inlineEditor?.menuArea = it.boundsInRoot()
-        }.keyboardPanelBackground(state.backgroundColor),
-        preferSinglePage = true) { item, cellModifier ->
-        MenuItemButton(item, state.keyBgColor, textColor,
-            cellModifier.testTag("menu-item:${item.id}"), isLandscape)
+    Column(modifier.fillMaxSize().keyboardPanelBackground(state.backgroundColor)) {
+        if (inlineEditor?.active == true) {
+            MenuEditControlStrip(
+                rows = menuRows,
+                cols = menuCols,
+                showTitles = showTitles,
+                textColor = textColor,
+                chipBg = state.keyBgColor,
+                onRowsChange = { r ->
+                    menuRows = r
+                    com.kingzcheung.xime.settings.SettingsPreferences.setMenuGridRows(context, r)
+                },
+                onColsChange = { c ->
+                    menuCols = c
+                    com.kingzcheung.xime.settings.SettingsPreferences.setMenuGridCols(context, c)
+                },
+                onShowTitlesChange = { show ->
+                    showTitles = show
+                    com.kingzcheung.xime.settings.SettingsPreferences.setMenuShowTitles(context, show)
+                },
+            )
+        }
+        KeyboardPanelGrid(
+            items = menuItems,
+            isLandscape = isLandscape,
+            textColor = textColor,
+            pagerTag = "menu-pages",
+            modifier = Modifier.fillMaxWidth().weight(1f).onGloballyPositioned {
+                inlineEditor?.menuArea = it.boundsInRoot()
+            },
+            preferSinglePage = true,
+            overrideRows = menuRows,
+            overrideColumns = menuCols,
+        ) { item, cellModifier ->
+            MenuItemButton(
+                item = item,
+                bgColor = state.keyBgColor,
+                textColor = textColor,
+                modifier = cellModifier.testTag("menu-item:${item.id}"),
+                isLandscape = isLandscape,
+                showTitle = showTitles,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuEditControlStrip(
+    rows: Int,
+    cols: Int,
+    showTitles: Boolean,
+    textColor: Color,
+    chipBg: Color,
+    onRowsChange: (Int) -> Unit,
+    onColsChange: (Int) -> Unit,
+    onShowTitlesChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .testTag("menu-edit-controls"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        MenuStepperPill("行", rows, 1..4, textColor, chipBg, onRowsChange)
+        MenuStepperPill("列", cols, 2..6, textColor, chipBg, onColsChange)
+        Spacer(Modifier.weight(1f))
+        val pillBg = if (showTitles) textColor else chipBg.copy(alpha = 0.72f)
+        val pillFg = if (showTitles) (if (textColor.luminance() > 0.5f) Color.Black else Color.White) else textColor
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(pillBg)
+                .clickable { onShowTitlesChange(!showTitles) }
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .testTag("menu-show-titles-toggle"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (showTitles) "显示标题" else "隐藏标题",
+                color = pillFg,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuStepperPill(
+    label: String,
+    value: Int,
+    range: IntRange,
+    textColor: Color,
+    chipBg: Color,
+    onChange: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(chipBg.copy(alpha = 0.72f))
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(label, color = textColor.copy(alpha = 0.78f), fontSize = 11.sp, maxLines = 1)
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .clickable(enabled = value > range.first) { onChange((value - 1).coerceIn(range)) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Remove, contentDescription = "减少$label", tint = textColor.copy(alpha = if (value > range.first) 0.9f else 0.3f), modifier = Modifier.size(14.dp))
+        }
+        Text("$value", color = textColor, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .clickable(enabled = value < range.last) { onChange((value + 1).coerceIn(range)) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.Add, contentDescription = "增加$label", tint = textColor.copy(alpha = if (value < range.last) 0.9f else 0.3f), modifier = Modifier.size(14.dp))
+        }
     }
 }
 
@@ -148,7 +272,8 @@ fun MenuItemButton(
     bgColor: Color,
     textColor: Color,
     modifier: Modifier = Modifier,
-    isLandscape: Boolean = false
+    isLandscape: Boolean = false,
+    showTitle: Boolean = true,
 ) {
     val inlineEditor = LocalInlineQuickActionEditor.current
     val on = item.selected == true
@@ -201,17 +326,19 @@ fun MenuItemButton(
                 modifier = Modifier.size(26.dp)
             )
         }
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = item.label,
-            color = content,
-            fontSize = 12.sp,
-            lineHeight = if (isLandscape) 13.sp else 14.sp,
-            fontWeight = FontWeight.Medium,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (showTitle) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = item.label,
+                color = content,
+                fontSize = 12.sp,
+                lineHeight = if (isLandscape) 13.sp else 14.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
     if (inlineEditor?.active == true && item.toolbarItem != null && (item.hidden || item.id != QuickActionLayout.PINNED)) {
         val label = if (item.hidden) "添加${item.label}" else "隐藏${item.label}"

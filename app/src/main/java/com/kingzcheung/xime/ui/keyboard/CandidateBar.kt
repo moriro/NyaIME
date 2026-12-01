@@ -189,6 +189,7 @@ data class CandidateBarCallbacks(
     val onVisibleCandidatesChanged: ((List<String>) -> Unit)? = null,
     val onVisibleAssociationsChanged: ((List<String>) -> Unit)? = null,
     val onLogoClick: (() -> Unit)? = null,
+    val onLogoLongClick: (() -> Unit)? = null,
     val onBack: (() -> Unit)? = null,
     val onHideKeyboard: (() -> Unit)? = null,
     val onShowMoreCandidates: (() -> Unit)? = null,
@@ -674,10 +675,15 @@ fun CandidateBar(
                             KeyboardBackButton(callbacks.onBack, iconButtonContainer, protectedVisuals.textColor,
                                 modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot)
                         } else {
-                            KeyboardToolbarButton({ callbacks.onLogoClick?.invoke() }, iconButtonContainer,
-                                modifier = Modifier.testTag("toolbar-leading"), slotWidth = toolbarSlot) {
-                                // 图标照旧用 CyIME 标志，只把读屏说明改成它的作用「展开菜单」。
-                                Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = "展开菜单",
+                            KeyboardToolbarButton(
+                                onClick = { callbacks.onLogoClick?.invoke() },
+                                background = iconButtonContainer,
+                                modifier = Modifier.testTag("toolbar-leading"),
+                                slotWidth = toolbarSlot,
+                                onLongClick = callbacks.onLogoLongClick,
+                            ) {
+                                // 图标点按展开菜单，长按直接进入设置。
+                                Icon(painterResource(R.drawable.cyime_toolbar_mark), contentDescription = "展开菜单（长按进设置）",
                                     tint = iconButtonTint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                             }
                         }
@@ -912,10 +918,18 @@ fun CandidateBar(
                         }
                     } else if (page is KeyboardPage.Overlay && page.route is OverlayRoute.Menu &&
                         callbacks.onEditQuickActions != null) {
+                        val editCtx = androidx.compose.ui.platform.LocalContext.current
                         Spacer(modifier = Modifier.width(4.dp))
-                        KeyboardToolbarButton(callbacks.onEditQuickActions, iconButtonContainer,
-                            modifier = Modifier.testTag("toolbar-edit"), slotWidth = toolbarSlot) {
-                            Icon(Icons.Default.Edit, contentDescription = "编辑排列", tint = protectedVisuals.textColor,
+                        KeyboardToolbarButton(
+                            onClick = {
+                                android.widget.Toast.makeText(editCtx, "长按铅笔图标进入编辑排列", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            background = iconButtonContainer,
+                            modifier = Modifier.testTag("toolbar-edit"),
+                            slotWidth = toolbarSlot,
+                            onLongClick = callbacks.onEditQuickActions,
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "长按编辑排列", tint = protectedVisuals.textColor,
                                 modifier = Modifier.size(22.dp))
                         }
                     } else if (callbacks.onHideKeyboard != null) {

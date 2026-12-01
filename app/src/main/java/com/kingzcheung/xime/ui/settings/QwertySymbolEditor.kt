@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.settings.*
 import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.keyboard.trailingFadeOut
 import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
@@ -615,8 +616,8 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
                 } else {
                     val parsed = KeySymbolConfigCodec.parseSchemeCode(preset.code)
                     val emptyBase = QwertySwipeSymbols.slotIds.associateWith { "" }
-                    val applied = CustomKeySymbols.applySchemeEntries(parsed.entries, emptyBase, fourWay = false)
-                    persist(applied.qwertyValues, swipes, "已应用「${preset.name}」", followOverrides, applied.letterExtras, applied.charKeys, emptyMap())
+                    val applied = CustomKeySymbols.applySchemeEntries(parsed.entries, emptyBase, fourWay = preset.fourWay)
+                    persist(applied.qwertyValues, swipes, "已应用「${preset.name}」", followOverrides, applied.letterExtras, applied.charKeys, applied.horizValues)
                 }
             },
             onSelectUserPreset = { preset ->
@@ -847,38 +848,84 @@ private fun KeySymbolDialog(
                     modifier = Modifier.fillMaxWidth().testTag("symbol-editor-long-press"),
                 )
 
-                Text("点击插入操作 / 特殊字符", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val quickInserts = remember {
-                    buildList {
-                        KeySymbolConfigCodec.actionEscapes.forEach { add(it.label to it.token) }
-                        add("半角空格" to "\\s")
-                        add("全宽空格" to "\\w")
-                        add("缩进" to "\\t")
-                    }
+                // 两个下拉菜单按钮：插入操作 / 插入特殊字符
+                val actionInserts = remember { KeySymbolConfigCodec.actionEscapes.filterNot { it.token == KeySymbolConfigCodec.NONE_TOKEN } }
+                val specialCharInserts = remember {
+                    listOf(
+                        "空占位" to KeySymbolConfigCodec.NONE_TOKEN,
+                        "半角空格 (␣)" to "\\s",
+                        "全宽空格 (□)" to "\\w",
+                        "制表缩进 (⇥)" to "\\t",
+                        "换行 (↵)" to "\\n",
+                        "分号 (;)" to "\\;",
+                        "反斜杠 (\\)" to "\\\\",
+                    )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    quickInserts.chunked(4).forEach { chunk ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            chunk.forEach { (label, token) ->
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.weight(1f).clickable { insertToken(token) },
-                                ) {
-                                    Text(
-                                        text = label,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                    )
-                                }
+                var actionMenuOpen by remember { mutableStateOf(false) }
+                var specialMenuOpen by remember { mutableStateOf(false) }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { actionMenuOpen = true },
+                            modifier = Modifier.fillMaxWidth().testTag("symbol-insert-action-btn"),
+                        ) {
+                            Text("插入操作 ▾", maxLines = 1)
+                        }
+                        DropdownMenu(
+                            expanded = actionMenuOpen,
+                            onDismissRequest = { actionMenuOpen = false },
+                            modifier = Modifier.heightIn(max = 320.dp),
+                        ) {
+                            actionInserts.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(entry.label)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(entry.token, fontFamily = codeFont, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    },
+                                    onClick = {
+                                        insertToken(entry.token)
+                                        actionMenuOpen = false
+                                    },
+                                )
                             }
-                            repeat(4 - chunk.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) {
+                        OutlinedButton(
+                            onClick = { specialMenuOpen = true },
+                            modifier = Modifier.fillMaxWidth().testTag("symbol-insert-special-btn"),
+                        ) {
+                            Text("插入特殊字符 ▾", maxLines = 1)
+                        }
+                        DropdownMenu(
+                            expanded = specialMenuOpen,
+                            onDismissRequest = { specialMenuOpen = false },
+                        ) {
+                            specialCharInserts.forEach { (label, token) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(label)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(token, fontFamily = codeFont, style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    },
+                                    onClick = {
+                                        insertToken(token)
+                                        specialMenuOpen = false
+                                    },
+                                )
+                            }
                         }
                     }
                 }
 
-                // 最下方完整预览：←a ↖︎b ↑c ↗︎d →e ↘︎f ↓g ↙︎h i j...（非 emoji 箭头 + 等宽字体）
+                // 最下方完整预览：←︎a ↖︎b ↑︎c ↗︎d →︎e ↘︎f ↓︎g ↙︎h i j...（非 emoji 箭头 + 等宽字体；长字符串尾部淡化）
                 if (parsed.isNotEmpty()) {
                     HorizontalDivider()
                     Text("预览", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -892,8 +939,10 @@ private fun KeySymbolDialog(
                         val previewCount = maxOf(parsed.size, if (octaMode && parsed.size > 4) 8 else if (parsed.size > 2) 4 else parsed.size)
                         for (idx in 0 until previewCount) {
                             val rawSym = parsed.getOrNull(idx).orEmpty()
+                            val isAction = KeySymbolConfigCodec.isActionToken(rawSym)
                             val shown = if (rawSym.isEmpty()) KeySymbolConfigCodec.NONE_TOKEN
                                 else KeySymbolConfigCodec.displayLabel(rawSym)
+                            val fadeLong = rawSym.isNotEmpty() && !isAction && shown.length > 4
                             val label = if (idx < arrowPrefixes.size) "${arrowPrefixes[idx]}$shown" else shown
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -902,7 +951,14 @@ private fun KeySymbolDialog(
                             ) {
                                 Text(
                                     text = label,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                                        .then(
+                                            if (fadeLong) Modifier.widthIn(max = 76.dp).trailingFadeOut() else Modifier
+                                        ),
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = codeFont),
                                     color = if (rawSym.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant
                                     else MaterialTheme.colorScheme.onSecondaryContainer,

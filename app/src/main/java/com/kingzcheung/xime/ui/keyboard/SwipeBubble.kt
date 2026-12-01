@@ -85,6 +85,7 @@ data class BubbleDrawData(
     val rowHeightPx: Float = bodyHeightPx,
     /** 开启「角标轮盘与气泡的全角字符显示包裹方块」时为全角字符绘制细方框。 */
     val fullWidthCharBox: Boolean = false,
+    val fullWidthCharBoxOpacity: Float = 0.55f,
 )
 
 /** 按压气泡抬起后的滞留时长：随抬起瞬间消失看不清键位提示（主流输入法约 50~80ms），取中值。 */
@@ -218,10 +219,11 @@ fun rememberSwipeBubbleDrawData(
         }
     }
 
-    val fullWidthCharBox = LocalKeyboardInputPreferences.current.fullWidthCharBox
+    val inputPrefs = LocalKeyboardInputPreferences.current
     return measureSwipeBubble(swipeState, keyBounds, keyBackgroundColor, keyTextColor, accentColor,
         keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps,
-        fullWidthCharBox = fullWidthCharBox)
+        fullWidthCharBox = inputPrefs.fullWidthCharBox,
+        fullWidthCharBoxOpacity = inputPrefs.fullWidthCharBoxOpacity)
 }
 
 @Composable
@@ -232,7 +234,8 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
     keyTextColor: Color, accentColor: Color, keyWidth: Float, keyboardWidth: Float, density: Density,
     referenceHeightDp: Float, longPressIconBitmaps: List<Bitmap> = emptyList(),
     keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface,
-    fullWidthCharBox: Boolean = false): BubbleDrawData? {
+    fullWidthCharBox: Boolean = false,
+    fullWidthCharBoxOpacity: Float = 0.55f): BubbleDrawData? {
     val isLongPressMode = swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()
     val displayText = if (isLongPressMode) null
         else if (swipeState.isPressed) swipeState.pressedText
@@ -345,6 +348,7 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
         gridColumns = gridCols,
         rowHeightPx = rowHeightPx,
         fullWidthCharBox = fullWidthCharBox,
+        fullWidthCharBoxOpacity = fullWidthCharBoxOpacity,
     )
 }
 
@@ -429,6 +433,8 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                     baseSizePx = baseSize,
                     paint = bubbleLabelPaint,
                     boxFullWidth = data.fullWidthCharBox,
+                    boxOpacity = data.fullWidthCharBoxOpacity,
+                    isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawItem),
                 )
             }
             canvas.restore()
@@ -479,6 +485,8 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                         baseSizePx = baseSize,
                         paint = bubbleLabelPaint,
                         boxFullWidth = data.fullWidthCharBox,
+                        boxOpacity = data.fullWidthCharBoxOpacity,
+                        isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawItem),
                     )
                 }
             }
@@ -500,6 +508,8 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
                 baseSizePx = data.selectedFontSizePx,
                 paint = bubbleTextPaint,
                 boxFullWidth = data.fullWidthCharBox,
+                boxOpacity = data.fullWidthCharBoxOpacity,
+                isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(data.displayText),
             )
             canvas.restore()
         }
@@ -511,7 +521,9 @@ private val bubbleFullWidthBoxPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 }
 
 /**
- * 气泡单格文字自适应绘制（图2）：单行放得下直接居中画，放不下自动均衡折成两行并按格宽高缩放字号，避免长动作名互相重叠。
+ * 气泡单格文字自适应绘制：
+ * - 短符号 / 动作名（<=3 全宽字）：居中绘制并自适应缩放，全角字符按设置绘制包裹方框；
+ * - 超宽字符串：单行左起显示前面部分，尾部平滑淡化消失。
  */
 private fun drawFittedBubbleLabel(
     canvas: android.graphics.Canvas,
@@ -523,6 +535,8 @@ private fun drawFittedBubbleLabel(
     baseSizePx: Float,
     paint: Paint,
     boxFullWidth: Boolean = false,
+    boxOpacity: Float = 0.55f,
+    isAction: Boolean = false,
 ) {
     if (text.isEmpty()) return
     val safeMaxW = maxWidthPx.coerceAtLeast(8f)
@@ -530,7 +544,7 @@ private fun drawFittedBubbleLabel(
     val singleSize = if (text.length >= 2) baseSizePx * 0.80f else baseSizePx
     paint.textSize = singleSize
     val singleWidth = paint.measureText(text)
-    if (singleWidth <= safeMaxW || text.length < 3) {
+    if (singleWidth <= safeMaxW || text.length < 3 || isAction) {
         if (singleWidth > safeMaxW && singleWidth > 0f) {
             paint.textSize = (singleSize * (safeMaxW / singleWidth)).coerceAtLeast(singleSize * 0.45f)
         }
@@ -538,29 +552,38 @@ private fun drawFittedBubbleLabel(
         if (boxFullWidth && isFullWidthDisplayChar(text)) {
             val side = minOf(safeMaxW * 0.88f, safeMaxH * 0.78f, maxOf(paint.textSize * 1.15f, singleWidth * 1.1f))
             val half = side / 2f
-            bubbleFullWidthBoxPaint.color = withAlpha(paint.color, (((paint.color ushr 24) * 0.55f).toInt()).coerceIn(0, 255))
+            val effectiveAlpha = (((paint.color ushr 24) * boxOpacity.coerceIn(0f, 1f)).toInt()).coerceIn(0, 255)
+            bubbleFullWidthBoxPaint.color = withAlpha(paint.color, effectiveAlpha)
             bubbleFullWidthBoxPaint.strokeWidth = (side * 0.055f).coerceIn(1.5f, 3.5f)
             val r = side * 0.14f
             canvas.drawRoundRect(cx - half, cy - half, cx + half, cy + half, r, r, bubbleFullWidthBoxPaint)
         }
+        paint.shader = null
+        paint.textAlign = Paint.Align.CENTER
         canvas.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2f, paint)
         return
     }
-    // 均衡拆成两行（如「撤回清空」->「撤回 / 清空」，「清空输入框」->「清空 / 输入框」）。
-    val splitAt = text.length / 2
-    val line1 = text.substring(0, splitAt)
-    val line2 = text.substring(splitAt)
-    val twoLineBase = minOf(baseSizePx * 0.62f, safeMaxH * 0.42f)
-    paint.textSize = twoLineBase
-    val widest = maxOf(paint.measureText(line1), paint.measureText(line2))
-    if (widest > safeMaxW && widest > 0f) {
-        paint.textSize = (twoLineBase * (safeMaxW / widest)).coerceAtLeast(baseSizePx * 0.35f)
-    }
+    // 非动作长字符串：单行左起显示前部，右侧 28% 渐变透明淡化消失。
+    val left = cx - safeMaxW / 2f
+    val right = cx + safeMaxW / 2f
+    val fadeStart = left + safeMaxW * 0.70f
+    val prevShader = paint.shader
+    val prevAlign = paint.textAlign
+    val transparentColor = paint.color and 0x00FFFFFF
+    paint.textSize = (baseSizePx * 0.72f).coerceAtLeast(10f)
+    paint.textAlign = Paint.Align.LEFT
+    paint.shader = android.graphics.LinearGradient(
+        fadeStart, cy, right, cy,
+        paint.color, transparentColor,
+        android.graphics.Shader.TileMode.CLAMP,
+    )
     val fm = paint.fontMetrics
-    val lineHeight = (fm.descent - fm.ascent) * 1.05f
-    val midBaseline = cy - (fm.ascent + fm.descent) / 2f
-    canvas.drawText(line1, cx, midBaseline - lineHeight / 2f, paint)
-    canvas.drawText(line2, cx, midBaseline + lineHeight / 2f, paint)
+    canvas.save()
+    canvas.clipRect(left, cy - safeMaxH / 2f, right, cy + safeMaxH / 2f)
+    canvas.drawText(text, left, cy - (fm.ascent + fm.descent) / 2f, paint)
+    canvas.restore()
+    paint.shader = prevShader
+    paint.textAlign = prevAlign
 }
 
 /**

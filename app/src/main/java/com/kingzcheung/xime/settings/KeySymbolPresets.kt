@@ -8,13 +8,14 @@ internal object KeySymbolPresets {
         val id: String,
         val name: String,
         val description: String,
-        val code: String?, // null 表示恢复 CyIME 原先默认
+        val code: String?, // null 表示恢复 NyaIME 默认
+        val fourWay: Boolean = false,
     )
 
     val all: List<Preset> = listOf(
         Preset(
             id = "cyime_default",
-            name = "CyIME 默认",
+            name = "NyaIME 默认",
             description = "恢复默认上下角标，清空额外长按符号",
             code = null,
         ),
@@ -22,6 +23,7 @@ internal object KeySymbolPresets {
             id = "vertical_flick",
             name = "上下拂动预设",
             description = "适配「上下拂动输入」：上拂常用标点/数字，下拂配对符号与快捷动作",
+            fourWay = true,
             code = """
 # 上下拂动预设（槽位：左;上;右;下，上下拂动优先使用上/下槽位）
 q = \cyNone;1;\cyNone;~
@@ -57,7 +59,8 @@ m = \cyNone;？;\cyNone;?
         Preset(
             id = "cross_flick",
             name = "十字拂动预设",
-            description = "适配「十字拂动输入」：9 点顺时针（左、上、右、下）排布符号与常用编辑",
+            description = "适配「十字拂动输入」：9 点顺时针（左、上、右、下）填满符号与常用操作",
+            fourWay = true,
             code = """
 # 十字拂动预设（9 点顺时针：左;上;右;下）
 q = ~;1;`;！
@@ -71,29 +74,43 @@ i = >;8;》;〉
 o = {;9;｛;『
 p = };0;｝;』
 
-a = \cySelectAll;@;·;α
-s = §;#;$;￥
-d = ${'$'};￥;¥;€
-f = _;—;——;\cyHome
-g = &;%;‰;\cyEnd
-h = -;—;–;~
+a = \cySelectAll;@;·;\cyHome
+s = §;#;${'$'};￥
+d = ${'$'};￥;¥;\cyDelete
+f = _;—;——;\cyEnd
+g = &;%;‰;\cyCursorLeft
+h = -;—;–;\cyCursorRight
 j = +;±;×;÷
-k = (;(;（;【
-l = ););）;】
+k = (;（;[;【
+l = );）;];】
 
 z = \cyUndo;*;×;\cyRedo
-x = \cyCut;“;”;\"
-c = \cyCopy;‘;’;’
-v = \cyPaste;:;：;\cyPastePlain
+x = \cyCut;“;”;"
+c = \cyCopy;‘;’;\cyPastePlain
+v = \cyPaste;:;：;\cyClipboard
 b = \cyClipboard;\;;；;、
-n = !;！;?;？
-m = ?;？;…;。
+n = !;！;\cyNewline;\cySend
+m = ?;？;…;\cyClearAll
+
+1 = ¹;①;½;\cyHome
+2 = ²;②;⅓;\cyEnd
+3 = ³;③;¼;\cyUndo
+4 = ⁴;④;¾;\cyRedo
+5 = ⁵;⑤;‰;\cySelectAll
+6 = ⁶;⑥;°;\cyCopy
+7 = ⁷;⑦;℃;\cyCut
+8 = ⁸;⑧;±;\cyPaste
+9 = ⁹;⑨;×;\cyClipboard
+0 = ⁰;⓪;÷;\cyClear
+, = 、;，;·;…
+. = 。;.;…;：
             """.trimIndent(),
         ),
         Preset(
             id = "octa_flick",
             name = "米字拂动预设",
-            description = "适配「米字拂动输入」：9 点顺时针 8 方位完整符号、数学与编辑动作",
+            description = "适配「米字拂动输入」：9 点顺时针 8 方位填满符号、数学与编辑操作",
+            fourWay = true,
             code = """
 # 米字拂动预设（9 点顺时针：左;左上;上;右上;右;右下;下;左下）
 q = ~;～;1;¹;`;·;!;！
@@ -107,23 +124,36 @@ i = >;》;8;⁸;≥;→;↔;⇒
 o = {;｛;9;⁹;°;℃;‰;%
 p = };｝;0;⁰;∞;∅;√;π
 
-a = \cySelectAll;@;α;β;γ;δ;·;\cyHome
-s = §;#;σ;Σ;$;￥;¥;€
-d = ${'$'};￥;¥;€;£;¢;°;℃
-f = _;—;——;–;-;~;·;\cyEnd
+a = \cySelectAll;@;α;β;γ;δ;\cyHome;\cyCursorLeft
+s = §;#;σ;Σ;${'$'};￥;¥;\cySwitchIme
+d = ${'$'};￥;¥;€;£;¢;\cyDelete;\cyClear
+f = _;—;——;–;-;~;\cyEnd;\cyCursorRight
 g = &;%;‰;§;¶;†;‡;•
 h = -;—;–;~;±;×;÷;=
 j = +;±;×;÷;=;≠;≈;∞
 k = (;（;[;【;{;｛;<;《
 l = );）;];】;};｝;>;》
 
-z = \cyUndo;\cyRedo;*;×;÷;±;·;\cyClear
-x = \cyCut;“;”;";‘;’;';`
+z = \cyUndo;\cyRedo;*;×;÷;±;\cyClear;\cyUndoClear
+x = \cyCut;“;”;";‘;’;';\cyClearAll
 c = \cyCopy;\cyPastePlain;‘;’;';“;”;"
 v = \cyPaste;\cyClipboard;:;：;\;;；;、;·
 b = \cyClipboard;\;;；;:;：;、;，;。
-n = !;！;?;？;…;——;·;~
-m = ?;？;!;！;。;，;、;…
+n = !;！;?;？;…;——;\cyNewline;\cySend
+m = ?;？;!;！;。;，;、;\cySymbol
+
+1 = ¹;₁;①;Ⅰ;½;⅓;¼;\cyHome
+2 = ²;₂;②;Ⅱ;⅔;⅖;‰;\cyEnd
+3 = ³;₃;③;Ⅲ;¾;⅗;°;\cyUndo
+4 = ⁴;₄;④;Ⅳ;⅘;℃;§;\cyRedo
+5 = ⁵;₅;⑤;Ⅴ;⅙;±;¶;\cySelectAll
+6 = ⁶;₆;⑥;Ⅵ;⅚;×;†;\cyCopy
+7 = ⁷;₇;⑦;Ⅶ;⅛;÷;‡;\cyCut
+8 = ⁸;₈;⑧;Ⅷ;⅜;≠;≈;\cyPaste
+9 = ⁹;₉;⑨;Ⅸ;⅝;≤;≥;\cyClipboard
+0 = ⁰;₀;⓪;Ⅹ;⅞;∞;∅;\cyClear
+, = 、;，;,;·;…;\;;；;\s
+. = 。;.;…;：;:;!;！;\w
             """.trimIndent(),
         ),
         Preset(

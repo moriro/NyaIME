@@ -177,10 +177,6 @@ fun AboutContent(
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
-    var verboseLoggingEnabled by remember {
-        mutableStateOf(SettingsPreferences.isVerboseLoggingEnabled(context))
-    }
-    var launchAdEgg by remember { mutableStateOf(SettingsPreferences.isLaunchAdEggEnabled(context)) }
     
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -290,17 +286,6 @@ fun AboutContent(
 
             // 链接项（存储空间、日志查看器、调试日志归入「维护」页，不在此重复）
                 SettingsSection(title = "项目信息") {
-                        // 安装包里带的各版发布说明，不联网。
-                        SettingsItem(
-                            icon = Icons.TwoTone.NewReleases,
-                            title = "更新内容",
-                            onClick = onNavigateToReleaseNotes
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp),
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        )
                         SettingsItem(
                             icon = Icons.TwoTone.Favorite,
                             title = "鸣谢",
@@ -336,25 +321,6 @@ fun AboutContent(
                             title = "使用文档",
                             onClick = { uriHandler.openUri("https://github.com/moriro/NyaIME/blob/main/docs/usage.md") }
                         )
-                        // 彩蛋：默认关；老人包不放。刚打开时马上放一遍。
-                        if (!BuildConfig.ELDER) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 56.dp),
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                            )
-                            SettingsToggleItem(
-                                icon = Icons.TwoTone.EmojiEmotions,
-                                title = "启用开屏广告",
-                                subtitle = "",
-                                checked = launchAdEgg,
-                                onCheckedChange = { enabled ->
-                                    launchAdEgg = enabled
-                                    SettingsPreferences.setLaunchAdEggEnabled(context, enabled)
-                                    if (enabled) LaunchAdEgg.preview()
-                                }
-                            )
-                        }
                 }
             
             // 设备信息

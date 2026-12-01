@@ -194,4 +194,30 @@ class KeySymbolConfigCodecTest {
         CustomKeySymbols.deleteUserPreset(app, preset.id)
         assertTrue(CustomKeySymbols.loadUserPresets(app, "zh").none { it.id == preset.id })
     }
+
+    @Test fun actionLabelsStayWithinThreeFullWidthCharsAndPresetsFillAllDirections() {
+        for (entry in KeySymbolConfigCodec.actionEscapes) {
+            assertTrue("动作文案超 3 字: ${entry.token} -> ${entry.label}", entry.label.length <= 3)
+        }
+        val cross = KeySymbolPresets.all.first { it.id == "cross_flick" }
+        val octa = KeySymbolPresets.all.first { it.id == "octa_flick" }
+        assertTrue(cross.fourWay)
+        assertTrue(octa.fourWay)
+        val crossParsed = KeySymbolConfigCodec.parseSchemeCode(cross.code!!)
+        val octaParsed = KeySymbolConfigCodec.parseSchemeCode(octa.code!!)
+        assertTrue(crossParsed.errors.isEmpty())
+        assertTrue(octaParsed.errors.isEmpty())
+        for (ch in 'a'..'z') {
+            val k = ch.toString()
+            assertEquals("cross $k should have 4 items", 4, crossParsed.entries[k]?.count { it.isNotEmpty() })
+            assertEquals("octa $k should have 8 items", 8, octaParsed.entries[k]?.count { it.isNotEmpty() })
+        }
+        val appliedOcta = CustomKeySymbols.applySchemeEntries(octaParsed.entries, QwertySwipeSymbols.slotIds.associateWith { "" }, fourWay = octa.fourWay)
+        // 验证 j 键按 9 点钟顺时针映射完整 8 方位：左(+)、左上(±)、上(×)、右上(÷)、右(=)、右下(≠)、下(≈)、左下(∞)
+        assertEquals("+", appliedOcta.horizValues["left.j"])
+        assertEquals("±", appliedOcta.qwertyValues["up.j"])
+        assertEquals("×", appliedOcta.horizValues["right.j"])
+        assertEquals("÷", appliedOcta.qwertyValues["down.j"])
+        assertEquals(listOf("=", "≠", "≈", "∞"), appliedOcta.letterExtras["j"])
+    }
 }

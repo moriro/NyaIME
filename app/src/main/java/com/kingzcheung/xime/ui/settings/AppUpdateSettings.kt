@@ -84,7 +84,6 @@ internal fun AppUpdateSection() {
     val uriHandler = LocalUriHandler.current
     val state by AppUpdater.state.collectAsState()
     var autoCheck by remember { mutableStateOf(AppUpdater.isAutoCheckEnabled(context)) }
-    var notesPrompt by remember { mutableStateOf(ReleaseNotes.isPromptEnabled(context)) }
     var meteredConfirm by remember { mutableStateOf<AppRelease?>(null) }
 
     fun startDownload(release: AppRelease) {
@@ -107,7 +106,7 @@ internal fun AppUpdateSection() {
                     is AppUpdateState.Available -> startDownload(current.release)
                     is AppUpdateState.Downloading -> AppUpdater.cancelDownload()
                     is AppUpdateState.ReadyToInstall -> if (!AppUpdater.install(context, current.file)) {
-                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "请允许 CyIME 安装应用，回来后再点一次「检查更新」", Toast.LENGTH_LONG).show()
+                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "请允许 NyaIME 安装应用，回来后再点一次「检查更新」", Toast.LENGTH_LONG).show()
                     }
                     is AppUpdateState.Failed -> current.release?.let { startDownload(it) } ?: AppUpdater.check(context)
                     else -> AppUpdater.check(context)
@@ -127,21 +126,6 @@ internal fun AppUpdateSection() {
             onCheckedChange = { enabled ->
                 autoCheck = enabled
                 AppUpdater.setAutoCheckEnabled(context, enabled)
-            },
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(start = 56.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-        )
-        SettingsToggleItem(
-            icon = Icons.TwoTone.NewReleases,
-            title = "更新后提示更新内容",
-            subtitle = "更新后在设置首页提示一次",
-            checked = notesPrompt,
-            onCheckedChange = { enabled ->
-                notesPrompt = enabled
-                ReleaseNotes.setPromptEnabled(context, enabled)
             },
         )
     }
@@ -170,7 +154,7 @@ internal fun AppUpdateHomeNotice(release: AppRelease, onOpen: () -> Unit) {
     SettingsSection(title = "版本更新") {
         SettingsItem(
             icon = Icons.TwoTone.SystemUpdate,
-            title = "CyIME ${release.version} 可以更新",
+            title = "NyaIME ${release.version} 可以更新",
             subtitle = "现在是 ${BuildConfig.VERSION_NAME}，点这里到「关于」下载安装",
             status = "新版本",
             statusTone = SettingsStatusTone.OK,

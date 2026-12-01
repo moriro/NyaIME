@@ -114,7 +114,15 @@ Issues and pull requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Credits
 
-NyaIME builds on upstream CyIME, Xime, and the open-source projects, data and models below. Thanks to all their authors. Full license texts and copyright notices ship in `app/src/main/assets/NOTICE.txt`, `app/src/main/assets/licenses/` and the NOTICE files next to each scheme. In the app, see "Settings › About › Credits" and "Open source licenses".
+Special primary thanks to **[CyIME](https://github.com/Cyletix/CyIME)** and **[Rime (librime)](https://github.com/rime/librime)**, as well as Xime and all the open-source projects, data and models below. Full license texts and copyright notices ship in `app/src/main/assets/NOTICE.txt`, `app/src/main/assets/licenses/` and the NOTICE files next to each scheme. In the app, see "Settings › About › Credits" and "Open source licenses".
+
+### Primary thanks
+
+| Project | Author | Used for | License |
+| --- | --- | --- | --- |
+| [CyIME](https://github.com/Cyletix/CyIME) | Cyletix | NyaIME is built on CyIME | GPL-3.0 |
+| [Rime (librime)](https://github.com/rime/librime) | lotem (佛振) and the Rime community | Core input method engine | BSD-3-Clause |
+| [Xime](https://github.com/ximeiorg/Xime) | Kingz Cheung | CyIME was built on Xime 2.8.5 | GPL-3.0 |
 
 ### Input engine
 

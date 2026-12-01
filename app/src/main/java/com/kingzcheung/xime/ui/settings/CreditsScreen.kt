@@ -39,8 +39,11 @@ object Credits {
     const val README_URL = "https://github.com/moriro/NyaIME#%E9%B8%A3%E8%B0%A2" // README 的「鸣谢」一节
 
     val groups: List<Pair<String, List<CreditItem>>> = listOf(
-        "输入引擎" to listOf(
-            CreditItem("Rime(librime)", "佛振及 Rime 社区", "输入引擎", "BSD-3-Clause", "https://github.com/rime/librime"),
+        "首要感谢" to listOf(
+            CreditItem("CyIME", "Cyletix", "NyaIME 基于 CyIME 开发", "GPL-3.0", "https://github.com/Cyletix/CyIME"),
+            CreditItem("Rime(librime)", "佛振及 Rime 社区", "核心输入法引擎", "BSD-3-Clause", "https://github.com/rime/librime"),
+        ),
+        "输入引擎与组件" to listOf(
             CreditItem("OpenCC", "BYVoid", "简繁转换", "Apache-2.0", "https://github.com/BYVoid/OpenCC"),
             CreditItem("sherpa-onnx", "k2-fsa", "本地语音识别", "Apache-2.0", "https://github.com/k2-fsa/sherpa-onnx"),
             CreditItem("ONNX Runtime", "Microsoft", "手写、识字的模型推理", "MIT",
@@ -87,7 +90,6 @@ object Credits {
             CreditItem("小鹤双拼", "小鹤音形", "小鹤双拼键位", null, "https://flypy.cc/"),
         ),
         "开发基础" to listOf(
-            CreditItem("CyIME", "Cyletix", "NyaIME 基于 CyIME 开发", "GPL-3.0", "https://github.com/Cyletix/CyIME"),
             CreditItem("Xime", "Kingz Cheung", "CyIME 基于 Xime 开发", "GPL-3.0", "https://github.com/ximeiorg/Xime"),
         ),
     )

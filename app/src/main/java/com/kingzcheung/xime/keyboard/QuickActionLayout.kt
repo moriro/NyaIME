@@ -13,8 +13,8 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
         const val MENU_DIVIDER = "#menu"
         const val UNUSED_DIVIDER = "#unused"
         val PINNED = ToolbarButton.SETTINGS.id
-        /** “设置”与“排列”必须保留在工具栏或菜单中，不能被移到“不使用”。 */
-        val PINNED_IDS = listOf(ToolbarButton.SETTINGS.id, ToolbarButton.ARRANGE.id)
+        /** “设置”必须保留在工具栏或菜单中，不能被移到“不使用”。 */
+        val PINNED_IDS = listOf(ToolbarButton.SETTINGS.id)
         /** 2026-10-31 起默认在菜单里的开关；已保存的菜单由 SettingsPreferences 插入一次。 */
         val MENU_TOGGLES_1031 = listOf(ToolbarButton.FLOATING, ToolbarButton.TRADITIONAL)
 
@@ -28,12 +28,12 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
             return QuickActionLayout(bar, rest)
         }
 
-        /** 未保存过菜单时使用默认菜单，但不重复已放在工具栏上的入口；布局手势开关放在“排列”之前。 */
+        /** 未保存过菜单时使用默认菜单，但不重复已放在工具栏上的入口。 */
         fun defaultMenu(toolbar: List<String>): List<String> {
-            val base = (ToolbarButton.DEFAULT_MENU - ToolbarButton.ARRANGE).toMutableList()
+            val base = ToolbarButton.DEFAULT_MENU.toMutableList()
             // 悬浮、简繁两个开关也默认放进菜单，紧跟全角/半角（用户 2026-10-31）；简繁只在拼音、双拼、仓颉键盘出现。
             base.addAll(base.indexOf(ToolbarButton.FULL_SHAPE) + 1, MENU_TOGGLES_1031)
-            return (base + ToolbarButton.LAYOUT_GESTURES + ToolbarButton.ARRANGE).map { it.id }.filter { it !in toolbar }
+            return (base + ToolbarButton.LAYOUT_GESTURES).map { it.id }.filter { it !in toolbar }
         }
 
         /**
@@ -52,14 +52,13 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
         }
 
         /**
-         * 刚启用的插件按钮（[fresh]）放进菜单「排列」前面；已在工具栏或菜单里的不动。
+         * 刚启用的插件按钮（[fresh]）放进菜单末尾；已在工具栏或菜单里的不动。
          * 以前启用插件后按钮落在「不使用」，键盘上找不到（用户 2026-11-02）。
          */
         fun withPluginButtons(toolbar: List<String>, menu: List<String>, fresh: List<String>): List<String> {
             val result = menu.toMutableList()
             fresh.filter { it.isNotEmpty() && it !in toolbar && it !in result }.forEach { id ->
-                val at = result.indexOf(ToolbarButton.ARRANGE.id).takeIf { it >= 0 } ?: result.size
-                result.add(at, id)
+                result.add(id)
             }
             return result
         }

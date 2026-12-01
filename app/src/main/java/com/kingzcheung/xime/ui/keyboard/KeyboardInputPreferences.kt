@@ -308,6 +308,8 @@ data class KeyboardInputPreferences(
     val edgeGestureExclusion: Boolean = false,
     /** 角标、轮盘与气泡中的全角符号/全角字符外围显示细方框以与半角区分，默认关。 */
     val fullWidthCharBox: Boolean = false,
+    /** 全角字符包裹方块边框的不透明度（0~1，默认 0.55）。 */
+    val fullWidthCharBoxOpacity: Float = 0.55f,
     /** 键面显示十字轮盘角标（四向角标），默认关。 */
     val crossCornerHints: Boolean = false,
     /** 键面显示米字轮盘角标（八向角标），默认关。 */
@@ -456,7 +458,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
-                "full_width_char_box", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
+                "full_width_char_box", "full_width_char_box_opacity", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -534,6 +536,7 @@ data class KeyboardInputPreferences(
                 voiceSwipeCancel = prefs.getBoolean(VOICE_SWIPE_CANCEL_KEY, false),
                 edgeGestureExclusion = prefs.getBoolean(EDGE_GESTURE_EXCLUSION_KEY, false),
                 fullWidthCharBox = prefs.getBoolean("full_width_char_box", false),
+                fullWidthCharBoxOpacity = prefs.getFloat("full_width_char_box_opacity", 0.55f).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.55f,
                 crossCornerHints = prefs.getBoolean("cross_corner_hints", false),
                 octaCornerHints = prefs.getBoolean("octa_corner_hints", false),
                 showLongPressDot = prefs.getBoolean("show_long_press_dot", true),
@@ -713,6 +716,7 @@ data class KeyboardInputPreferences(
             .putBoolean(SHIFT_TAP_LOCKS_KEY, shiftTapLocks)
             .putString(JAPANESE_LONG_VOWEL_KEY, japaneseLongVowelKey.name)
             .putBoolean("full_width_char_box", fullWidthCharBox)
+            .putFloat("full_width_char_box_opacity", fullWidthCharBoxOpacity.coerceIn(0f, 1f))
             .putBoolean("cross_corner_hints", crossCornerHints)
             .putBoolean("octa_corner_hints", octaCornerHints)
             .putBoolean("show_long_press_dot", showLongPressDot)

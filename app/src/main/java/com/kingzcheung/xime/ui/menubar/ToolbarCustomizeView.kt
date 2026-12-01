@@ -99,7 +99,7 @@ fun ToolbarCustomizeView(
                             keyTextColor)
                     }
                     QuickActionLayout.UNUSED_DIVIDER -> Box(dragOrderItem(dragOrder, id, enabled = false)) {
-                        SectionHeader("不使用", "“设置”和“排列”必须保留在工具栏或菜单中", keyTextColor)
+                        SectionHeader("不使用", "“设置”必须保留在工具栏或菜单中", keyTextColor)
                     }
                     else -> {
                         val item = itemById[id] ?: return@items

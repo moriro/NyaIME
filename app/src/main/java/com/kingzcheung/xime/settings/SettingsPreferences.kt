@@ -144,7 +144,6 @@ object SettingsPreferences {
     private const val KEY_SETUP_COMPLETED = "setup_completed"
     private const val KEY_DARK_MODE = "dark_mode"
     private const val KEY_VERBOSE_LOGGING = "verbose_logging"
-    private const val KEY_LAUNCH_AD_EGG = "launch_ad_easter_egg"
     
     private const val KEY_SOUND_ENABLED = "sound_enabled"
     private const val KEY_SOUND_VOLUME = "sound_volume"
@@ -394,9 +393,7 @@ object SettingsPreferences {
         if (raw != null && id !in toolbar) {
             val menu = raw.split(",").filter { it.isNotEmpty() }
             if (id !in menu) {
-                val arrange = com.kingzcheung.xime.keyboard.ToolbarButton.ARRANGE.id
-                val at = menu.indexOf(arrange).takeIf { it >= 0 } ?: menu.size
-                editor.putString(KEY_MENU_BUTTONS, (menu.take(at) + id + menu.drop(at)).joinToString(","))
+                editor.putString(KEY_MENU_BUTTONS, (menu + id).joinToString(","))
             }
         }
         editor.apply()
@@ -405,7 +402,7 @@ object SettingsPreferences {
 
     /**
      * A new built-in entry joins an already saved menu once, right after [after] when that is in
-     * the menu, otherwise before 排列; removing it later is kept.
+     * the menu, otherwise at the end; removing it later is kept.
      */
     private fun insertMenuItemOnce(context: Context, toolbar: List<String>, id: String, flagKey: String, after: String? = null) {
         val prefs = getPrefs(context)
@@ -415,9 +412,7 @@ object SettingsPreferences {
         if (raw != null && id !in toolbar) {
             val menu = raw.split(",").filter { it.isNotEmpty() }
             if (id !in menu) {
-                val arrange = com.kingzcheung.xime.keyboard.ToolbarButton.ARRANGE.id
-                val at = after?.let { menu.indexOf(it) }?.takeIf { it >= 0 }?.plus(1)
-                    ?: menu.indexOf(arrange).takeIf { it >= 0 } ?: menu.size
+                val at = after?.let { menu.indexOf(it) }?.takeIf { it >= 0 }?.plus(1) ?: menu.size
                 editor.putString(KEY_MENU_BUTTONS, (menu.take(at) + id + menu.drop(at)).joinToString(","))
             }
         }
@@ -988,15 +983,6 @@ object SettingsPreferences {
 
     fun setVerboseLoggingEnabled(context: Context, enabled: Boolean) {
         getPrefs(context).edit().putBoolean(KEY_VERBOSE_LOGGING, enabled).apply()
-    }
-
-    /** 启动广告彩蛋（「关于 CyIME」）：开着时每次打开设置先放一页假广告。默认关。 */
-    fun isLaunchAdEggEnabled(context: Context): Boolean {
-        return getPrefs(context).getBoolean(KEY_LAUNCH_AD_EGG, false)
-    }
-
-    fun setLaunchAdEggEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_LAUNCH_AD_EGG, enabled).apply()
     }
 
     fun isSetupCompleted(context: Context): Boolean {
@@ -2028,6 +2014,50 @@ object SettingsPreferences {
 
     fun setEnglishLayoutVariant(context: Context, variant: String) {
         getPrefs(context).edit().putString(KEY_ENGLISH_LAYOUT_VARIANT, variant).apply()
+    }
+
+    // 工具菜单行列数与标题显示开关
+    const val KEY_MENU_GRID_ROWS = "menu_grid_rows"
+    const val KEY_MENU_GRID_COLS = "menu_grid_cols"
+    const val KEY_MENU_SHOW_TITLES = "menu_show_titles"
+
+    fun getMenuGridRows(context: Context): Int =
+        getPrefs(context).getInt(KEY_MENU_GRID_ROWS, 2).coerceIn(1, 4)
+
+    fun setMenuGridRows(context: Context, rows: Int) {
+        getPrefs(context).edit().putInt(KEY_MENU_GRID_ROWS, rows.coerceIn(1, 4)).apply()
+    }
+
+    fun getMenuGridCols(context: Context): Int =
+        getPrefs(context).getInt(KEY_MENU_GRID_COLS, 4).coerceIn(2, 6)
+
+    fun setMenuGridCols(context: Context, cols: Int) {
+        getPrefs(context).edit().putInt(KEY_MENU_GRID_COLS, cols.coerceIn(2, 6)).apply()
+    }
+
+    fun isMenuShowTitles(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_MENU_SHOW_TITLES, true)
+
+    fun setMenuShowTitles(context: Context, show: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_MENU_SHOW_TITLES, show).apply()
+    }
+
+    // LLM API 服务商与自定义请求头
+    private const val KEY_LLM_API_PROVIDER = "llm_api_provider"
+    private const val KEY_LLM_API_HEADERS = "llm_api_headers"
+
+    fun getLlmApiProvider(context: Context): String =
+        getPrefs(context).getString(KEY_LLM_API_PROVIDER, "自定义兼容接口") ?: "自定义兼容接口"
+
+    fun setLlmApiProvider(context: Context, provider: String) {
+        getPrefs(context).edit().putString(KEY_LLM_API_PROVIDER, provider).apply()
+    }
+
+    fun getLlmApiHeaders(context: Context): String =
+        getPrefs(context).getString(KEY_LLM_API_HEADERS, "") ?: ""
+
+    fun setLlmApiHeaders(context: Context, headers: String) {
+        getPrefs(context).edit().putString(KEY_LLM_API_HEADERS, headers).apply()
     }
 }
 

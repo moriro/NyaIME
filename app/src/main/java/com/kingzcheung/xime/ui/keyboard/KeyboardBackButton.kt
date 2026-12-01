@@ -1,8 +1,10 @@
 package com.kingzcheung.xime.ui.keyboard
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -27,6 +29,7 @@ import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.theme.visualMaterial
 
 /** 固定40dp占位和32dp圆形底板，切换图标不会挤动工具栏。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun KeyboardToolbarButton(
     onClick: () -> Unit,
@@ -41,6 +44,8 @@ internal fun KeyboardToolbarButton(
     cornerRadius: androidx.compose.ui.unit.Dp? = null,
     /** 按格子宽度连续地从圆变成胶囊（不像工具栏那样在 40dp 处跳变），最宽 52dp。 */
     continuousPill: Boolean = false,
+    /** 可选长按动作（如长按左侧图标进设置、长按右侧铅笔进编辑排列）。 */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     // 底板只在按下时出现，松手淡出；平时只有图标，与工具栏其他图标一致。
@@ -51,10 +56,20 @@ internal fun KeyboardToolbarButton(
     val disc = (if (restingFill.alpha > 0f) Modifier.background(restingFill) else Modifier)
         .background(background.copy(alpha = background.alpha * pressAlpha))
         .border(1.dp, outline.copy(alpha = outline.alpha * pressAlpha), CircleShape)
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(
+            interactionSource = source,
+            indication = null,
+            onLongClick = onLongClick,
+            onClick = onClick,
+        )
+    } else {
+        Modifier.clickable(source, indication = null, onClick = onClick)
+    }
     if (slotWidth != null) {
         val pill = if (continuousPill) edgePillSize(slotWidth) else toolbarPillSize(slotWidth)
         val shape = cornerRadius?.let { androidx.compose.foundation.shape.RoundedCornerShape(it) } ?: CircleShape
-        Box(modifier.width(slotWidth).height(40.dp).clickable(source, indication = null, onClick = onClick),
+        Box(modifier.width(slotWidth).height(40.dp).then(clickModifier),
             contentAlignment = Alignment.Center) {
             Box(Modifier.size(pill).clip(shape).then(disc)
                 .then(if (pressed) Modifier.visualMaterial(VisualStyles.current, cornerRadius ?: (pill.height / 2),
@@ -63,7 +78,7 @@ internal fun KeyboardToolbarButton(
         }
         return
     }
-    Box(modifier.size(40.dp).clip(CircleShape).clickable(source, indication = null, onClick = onClick),
+    Box(modifier.size(40.dp).clip(CircleShape).then(clickModifier),
         contentAlignment = Alignment.Center) {
         Box(Modifier.size(32.dp).clip(CircleShape).then(disc)
             .then(if (pressed) Modifier.visualMaterial(VisualStyles.current, 16.dp,
