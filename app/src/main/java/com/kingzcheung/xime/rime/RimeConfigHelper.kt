@@ -587,7 +587,7 @@ object RimeConfigHelper {
         val since = SettingsPreferences.getPrefsPublic(context).getLong(DEPLOYMENT_HASH_AT, 0L)
         if (since <= 0L) return "unknown"
         val rimeDir = File(context.filesDir, "rime")
-        val changed = rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
+        val changed = rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
             .filter { it.isFile && it.lastModified() > since && it.name.endsWith(".yaml") }
             .map { it.relativeTo(rimeDir).invariantSeparatorsPath }.sorted().toList()
         return if (changed.isEmpty()) "none" else changed.take(12).joinToString(",") + if (changed.size > 12) ",+${changed.size - 12}" else ""
@@ -728,7 +728,7 @@ object RimeConfigHelper {
             shared.update(it.name.toByteArray())
             fileUpdateDigest(shared, it)
         }
-        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
+        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
             .sortedBy { it.relativeTo(rimeDir).path }.forEach {
                 shared.update("${it.relativeTo(rimeDir).invariantSeparatorsPath}:${it.length()}:${it.lastModified()}".toByteArray())
@@ -861,7 +861,7 @@ object RimeConfigHelper {
                 fileUpdateDigest(digest, dictFile)
             }
 
-        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market") }
+        rimeDir.walkTopDown().onEnter { it == rimeDir || it.name !in setOf("build", "market", com.kingzcheung.xime.settings.LangSchemeStructure.ROOT_DIR) }
             .filter { it.isFile && it.parentFile != rimeDir && it.name.endsWith(".dict.yaml") }
             .sortedBy { it.relativeTo(rimeDir).path }.forEach {
                 digest.update("${it.relativeTo(rimeDir).invariantSeparatorsPath}:${it.length()}:${it.lastModified()}".toByteArray())

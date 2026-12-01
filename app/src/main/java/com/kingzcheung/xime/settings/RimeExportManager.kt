@@ -175,6 +175,7 @@ object RimeExportManager {
         if (mode == ExportMode.FULL_BACKUP) return true
         return when {
             relativePath.startsWith("build/") -> false
+            relativePath.startsWith("${LangSchemeStructure.ROOT_DIR}/") -> false
             relativePath.startsWith("opencc/") -> true
             relativePath.startsWith("azookey/dictionary") -> false
             relativePath.endsWith(".bin") -> false

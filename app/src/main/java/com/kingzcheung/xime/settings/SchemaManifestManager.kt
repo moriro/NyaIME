@@ -482,7 +482,8 @@ object SchemaManifestManager {
         val base = name.substringAfterLast('/')
         return base == "default.yaml" ||
                base == "xime.yaml" ||
-               name.startsWith("build/")
+               name.startsWith("build/") ||
+               name.startsWith("${LangSchemeStructure.ROOT_DIR}/")
     }
 
     // ── Migration ──
