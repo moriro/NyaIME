@@ -219,12 +219,12 @@ fun UnifiedSymbolKeyboardLayout(
         if (onKeyPressDown != null) onKeyPressDown(symbol) else onHapticFeedback?.invoke()
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_SYMBOLS, symbol)
         if (!onRecentPage) recentSymbols = updated
-        if (preserveWidth) onSelectExact(symbol) else onSelect(symbol)
+        if (preserveWidth || isAsciiMode) onSelectExact(symbol) else onSelect(symbol)
         if (returnAfterPick) onBack()
     }
 
     fun commitEmoji(emoji: String) {
-        onHapticFeedback?.invoke()
+        if (onKeyPressDown != null) onKeyPressDown(emoji) else onHapticFeedback?.invoke()
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_EMOJIS, emoji)
         if (!onRecentPage) recentEmojis = updated
         onSelectExact(emoji)
@@ -232,7 +232,7 @@ fun UnifiedSymbolKeyboardLayout(
     }
 
     fun commitKaomoji(face: String) {
-        onHapticFeedback?.invoke()
+        if (onKeyPressDown != null) onKeyPressDown(face) else onHapticFeedback?.invoke()
         val updated = RecentUsageStore.record(context, RecentUsageStore.KEY_RECENT_KAOMOJI, face)
         if (!onRecentPage) recentKaomoji = updated
         if (pickedKaomoji.size >= 32) pickedKaomoji.removeFirst()

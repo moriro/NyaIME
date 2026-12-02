@@ -1314,10 +1314,12 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                     unit = "%",
                     defaultValue = 1.0f,
                     sliderTag = "key-text-scale-slider",
-                    onValueChange = { keyTextScale = it },
+                    onValueChange = { keyTextScale = kotlin.math.round(it * 20) / 20f },
                     onValueChangeFinished = {
+                        val snapped = kotlin.math.round(keyTextScale * 20) / 20f
+                        keyTextScale = snapped
                         com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                            .copy(keyTextScale = keyTextScale).save(context)
+                            .copy(keyTextScale = snapped).save(context)
                     },
                 )
             }

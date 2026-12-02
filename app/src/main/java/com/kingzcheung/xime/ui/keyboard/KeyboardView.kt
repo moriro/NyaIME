@@ -689,22 +689,6 @@ fun KeyboardView(
         }
         // 「候选字大小」超过 22sp 时候选栏整条放大的倍数（11-22）；面板让开候选栏时要按放大后的高度算。
         val candidateZoom = candidateTextZoom(rememberCandidateTextSize())
-        // 拼音贴在键盘上沿（小标签、方块）时让应用的输入框往上让开那一截，见 PreeditTabInsets；悬浮键盘不占应用的地方，不用让。
-        // 整行排在键盘里、键盘本身加高了（state.preeditStripDp），不用再另让。
-        val tabReservePx = if (inputPreferences.preeditOnTopLine && !state.isFloatingMode &&
-            inputPreferences.preeditStyle != com.kingzcheung.xime.settings.SettingsPreferences.PREEDIT_STYLE_STRIP) {
-            val tabHeight = if (inputPreferences.preeditStyle == com.kingzcheung.xime.settings.SettingsPreferences.PREEDIT_STYLE_BLOCK)
-                PREEDIT_BLOCK_HEIGHT else PREEDIT_TAB_HEIGHT
-            // 拼音是单独的弹窗，弹窗里的 dp 按屏幕本来的 density 算，不跟候选栏放大（见 PreeditTab）。
-            kotlin.math.ceil(tabHeight.value * LocalContext.current.resources.displayMetrics.density).toInt()
-        } else 0
-        val insetsHost = LocalView.current
-        SideEffect {
-            if (PreeditTabInsets.reservePx != tabReservePx) {
-                PreeditTabInsets.reservePx = tabReservePx
-                insetsHost.requestLayout()
-            }
-        }
         // 候选栏上面那一截的高度（翻译栏、工具面板、剪贴板搜索、拼音编辑条）；菜单等面板据此让开工具栏，见 belowCandidateBar。
         val aboveCandidateBarPx = remember { mutableIntStateOf(0) }
         val backgroundBleed = LocalFloatingBackgroundBleed.current?.takeIf { state.isFloatingMode }
@@ -2916,7 +2900,10 @@ fun KeyboardView(
                         viewModel = viewModel,
                         onBack = { viewModel.popOverlay() },
                         onNavigateToQuickSend = { viewModel.pushOverlay(OverlayRoute.Clipboard(1)) },
-                        onConfirmText = { text -> callbacks.onCommitText?.invoke(text) },
+                        // 分词面板的字来自剪贴板：按粘贴上屏，不算打出来的字（11-27 打字统计一天 1.5 万字）。
+                        onConfirmText = { text ->
+                            callbacks.onClipboardPartSelect?.invoke(text, p.route.text) ?: callbacks.onCommitText?.invoke(text)
+                        },
                         bottomPaddingDp = renderedBottomPaddingDp,
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight()
                     )
