@@ -66,4 +66,37 @@ class LuaHotstringsTest {
         )
         assertTrue("死循环脚本应被指令上限安全拦截", loop.candidates.isEmpty() && loop.error != null)
     }
+
+    @Test fun builtInSnippetsInsertAndEvaluateCleanly() {
+        var script = LuaHotstrings.DEFAULT_SCRIPT
+        LuaHotstrings.SNIPPETS.forEach { snippet ->
+            val (next, added) = LuaHotstrings.insertSnippet(script, snippet)
+            assertTrue("snippet ${snippet.id} should be added", added)
+            script = next
+            val (again, addedAgain) = LuaHotstrings.insertSnippet(script, snippet)
+            assertTrue("snippet ${snippet.id} should not duplicate", !addedAgain && again == script)
+        }
+
+        val iso = LuaHotstrings.evaluateScript(script, code = "iso", nowProvider = { fixedDate })
+        assertNull(iso.error)
+        assertEquals(listOf("2026-11-28T23:30:53", "2026-11-28"), iso.candidates.map { it.text })
+
+        val uuid = LuaHotstrings.evaluateScript(script, code = "uuid")
+        assertNull(uuid.error)
+        assertEquals(2, uuid.candidates.size)
+        assertEquals(36, uuid.candidates[0].text.length)
+        assertEquals(8, uuid.candidates[1].text.length)
+
+        val upper = LuaHotstrings.evaluateScript(script, code = "upper", clipboardProvider = { "hello world" })
+        assertNull(upper.error)
+        assertEquals(listOf("HELLO WORLD"), upper.candidates.map { it.text })
+
+        val join = LuaHotstrings.evaluateScript(script, code = "join", clipboardProvider = { "line1\n  line2\r\nline3" })
+        assertNull(join.error)
+        assertEquals(listOf("line1 line2 line3"), join.candidates.map { it.text })
+
+        val md = LuaHotstrings.evaluateScript(script, code = "mdlink", clipboardProvider = { "https://example.com" })
+        assertNull(md.error)
+        assertEquals(listOf("[标题](https://example.com)"), md.candidates.map { it.text })
+    }
 }

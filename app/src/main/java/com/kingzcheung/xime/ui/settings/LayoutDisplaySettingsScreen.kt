@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -888,6 +890,26 @@ private fun CandidateBarOrderEditorSection() {
                     )
                 }
                 Switch(checked = config.customEnabled, onCheckedChange = null, colors = settingsSwitchColors())
+            }
+
+            // 一键预设模板（整合「完整 5 项 / 默认 / 经典 / 右侧收起」）
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.kingzcheung.xime.settings.CandidateBarPreset.entries.forEach { preset ->
+                    val presetCfg = preset.toConfig()
+                    val matched = config.customEnabled && config.order == presetCfg.order && config.hidden == presetCfg.hidden
+                    androidx.compose.material3.FilterChip(
+                        selected = matched,
+                        onClick = {
+                            apply(presetCfg)
+                            preset.rightKey?.let { SettingsPreferences.setCandidateRightKey(context, it) }
+                        },
+                        label = { Text(preset.label, maxLines = 1, style = MaterialTheme.typography.labelMedium) },
+                        modifier = Modifier.testTag("candidate-bar-preset:${preset.name}"),
+                    )
+                }
             }
 
             // 实时可视化候选栏预览条

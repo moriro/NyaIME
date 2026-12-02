@@ -74,9 +74,12 @@ internal fun Modifier.keyGlow(
     val borderOpacity = preferences.keyBorderOpacity
     val paintedCap = if (applyMaterial && !LocalHoneycombKeys.current && borderOpacity > 0.001f) {
         val palette = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current
+        val kbPalette = com.kingzcheung.xime.ui.theme.LocalKeyboardPalette.current
         val darkSurface = (palette?.surface?.let { it.red * 0.2126f + it.green * 0.7152f + it.blue * 0.0722f } ?: 0.5f) < 0.5f
+        val accentColor = palette?.accent ?: kbPalette?.accent
         val borderTint = when {
-            VisualStyles.current == com.kingzcheung.xime.ui.theme.VisualStyle.NEON && palette != null -> palette.accent
+            preferences.keyBorderColorMode == KeyBorderColorMode.ACCENT && accentColor != null -> accentColor
+            VisualStyles.current == com.kingzcheung.xime.ui.theme.VisualStyle.NEON && accentColor != null -> accentColor
             darkSurface -> Color.White
             else -> Color.Black
         }.copy(alpha = borderOpacity)

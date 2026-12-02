@@ -69,7 +69,8 @@ internal fun KanaFlickPreview(key: KanaFlickKey, direction: KanaFlickDirection,
 @Composable
 internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direction: KanaFlickDirection,
     background: Color, foreground: Color, contentScale: Float = 1f, tagPrefix: String = "letter") {
-    val scale = contentScale.coerceIn(1f, 1.5f)
+    val wheelScale = LocalKeyboardInputPreferences.current.flickWheelScale
+    val scale = (contentScale.coerceIn(1f, 1.5f) * wheelScale).coerceIn(0.8f, 1.85f)
     val density = LocalDensity.current
     val margin = with(density) { 6.dp.roundToPx() }
     val anchorView = LocalView.current
@@ -156,7 +157,8 @@ internal fun DirectionDiscPreview8(
     contentScale: Float = 1f,
     tagPrefix: String = "octa",
 ) {
-    val scale = contentScale.coerceIn(1f, 1.5f)
+    val wheelScale = LocalKeyboardInputPreferences.current.flickWheelScale
+    val scale = (contentScale.coerceIn(1f, 1.5f) * wheelScale).coerceIn(0.8f, 1.85f)
     val density = LocalDensity.current
     val margin = with(density) { 6.dp.roundToPx() }
     val anchorView = LocalView.current

@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.ui.settings
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -412,7 +413,12 @@ private fun LuaHotstringsTabContent() {
                         maxLines = 24,
                         modifier = Modifier.fillMaxWidth().testTag("lua-hotstrings-script"),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    var snippetMenuExpanded by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Button(
                             onClick = {
                                 com.kingzcheung.xime.settings.LuaHotstrings.saveScript(context, scriptText)
@@ -422,6 +428,41 @@ private fun LuaHotstringsTabContent() {
                             enabled = scriptText != savedScript && testEval.error == null,
                             modifier = Modifier.testTag("lua-hotstrings-save"),
                         ) { Text("保存脚本") }
+                        Box {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = { snippetMenuExpanded = true },
+                                modifier = Modifier.testTag("lua-hotstrings-snippets"),
+                            ) { Text("插入常用片段") }
+                            androidx.compose.material3.DropdownMenu(
+                                expanded = snippetMenuExpanded,
+                                onDismissRequest = { snippetMenuExpanded = false },
+                            ) {
+                                com.kingzcheung.xime.settings.LuaHotstrings.SNIPPETS.forEach { snippet ->
+                                    androidx.compose.material3.DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(snippet.title, style = MaterialTheme.typography.bodyMedium)
+                                                Text(
+                                                    snippet.triggerHint,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            snippetMenuExpanded = false
+                                            val (next, added) = com.kingzcheung.xime.settings.LuaHotstrings.insertSnippet(scriptText, snippet)
+                                            scriptText = next
+                                            statusMessage = if (added) {
+                                                "已插入「${snippet.title}」，点击「保存脚本」生效"
+                                            } else {
+                                                "脚本中已包含「${snippet.title}」片段"
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
                         androidx.compose.material3.OutlinedButton(
                             onClick = {
                                 com.kingzcheung.xime.settings.LuaHotstrings.resetScript(context)

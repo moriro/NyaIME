@@ -489,8 +489,13 @@ private fun LlmApiConfigSubPage(
     onBack: () -> Unit,
 ) {
     androidx.activity.compose.BackHandler(onBack = onBack)
+    val context = LocalContext.current
     val codeFont = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily
     val scope = rememberCoroutineScope()
+    var profiles by remember { mutableStateOf(com.kingzcheung.xime.settings.LlmApiProfiles.loadAll(context)) }
+    var activeProfileId by remember { mutableStateOf(com.kingzcheung.xime.settings.LlmApiProfiles.getActiveId(context)) }
+    var showSaveProfileDialog by remember { mutableStateOf(false) }
+    var profileNameDraft by remember { mutableStateOf("") }
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var showKey by remember { mutableStateOf(false) }
     var fetchingModels by remember { mutableStateOf(false) }
@@ -529,6 +534,121 @@ private fun LlmApiConfigSubPage(
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
+            item {
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("已保存配置方案", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "保存多组 API（如 DeepSeek、Gemini、本地 Ollama）并一键切换",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val active = profiles.firstOrNull { it.id == activeProfileId }
+                                    profileNameDraft = active?.name
+                                        ?: listOf(provider, model).filter { it.isNotBlank() }.joinToString(" · ").take(24)
+                                    showSaveProfileDialog = true
+                                },
+                            ) {
+                                Text("存为方案")
+                            }
+                        }
+                        if (profiles.isEmpty()) {
+                            Text(
+                                "尚未保存方案。填好下方参数后点击「存为方案」即可收藏。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                profiles.forEach { profile ->
+                                    val selected = profile.id == activeProfileId
+                                    androidx.compose.material3.Surface(
+                                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            else MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                com.kingzcheung.xime.settings.LlmApiProfiles.applyToSettings(context, profile)
+                                                activeProfileId = profile.id
+                                                onProviderChange(profile.provider)
+                                                onApiUrlChange(profile.apiUrl)
+                                                onApiKeyChange(profile.apiKey)
+                                                onModelChange(profile.model)
+                                                onHeadersChange(profile.customHeaders)
+                                                testResult = null
+                                                modelsMessage = null
+                                            },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    text = profile.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                val meta = listOf(profile.provider, profile.model).filter { it.isNotBlank() }.joinToString(" · ")
+                                                if (meta.isNotEmpty()) {
+                                                    Text(
+                                                        text = meta,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "当前方案",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                            }
+                                            androidx.compose.material3.TextButton(
+                                                onClick = {
+                                                    val next = com.kingzcheung.xime.settings.LlmApiProfiles.delete(profiles, profile.id)
+                                                    profiles = next
+                                                    com.kingzcheung.xime.settings.LlmApiProfiles.saveAll(context, next)
+                                                    if (activeProfileId == profile.id) {
+                                                        activeProfileId = null
+                                                        com.kingzcheung.xime.settings.LlmApiProfiles.setActiveId(context, null)
+                                                    }
+                                                },
+                                            ) {
+                                                Text("删除", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 androidx.compose.material3.Surface(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
@@ -722,6 +842,45 @@ private fun LlmApiConfigSubPage(
                 }
             }
         }
+    }
+
+    if (showSaveProfileDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showSaveProfileDialog = false },
+            title = { Text("保存为配置方案") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = profileNameDraft,
+                    onValueChange = { profileNameDraft = it },
+                    label = { Text("方案名称（同名会覆盖）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val (next, saved) = com.kingzcheung.xime.settings.LlmApiProfiles.upsert(
+                            existing = profiles,
+                            name = profileNameDraft,
+                            provider = provider,
+                            apiUrl = apiUrl,
+                            apiKey = apiKey,
+                            model = model,
+                            customHeaders = customHeaders,
+                        )
+                        profiles = next
+                        activeProfileId = saved.id
+                        com.kingzcheung.xime.settings.LlmApiProfiles.saveAll(context, next)
+                        com.kingzcheung.xime.settings.LlmApiProfiles.setActiveId(context, saved.id)
+                        showSaveProfileDialog = false
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showSaveProfileDialog = false }) { Text("取消") }
+            },
+        )
     }
 }
 

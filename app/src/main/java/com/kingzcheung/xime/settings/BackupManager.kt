@@ -62,7 +62,8 @@ object BackupManager {
     internal val DEVICE_STATE_KEYS = setOf(
         "deployment_done", "builtin_schemas_merged", "deployment_hash", "rime_assets_version",
         "setup_completed", "installed_market_ids", "stt_online_plugin_id",
-        "clipboard_sync_enabled", "clipboard_sync_plugin_id", "backup_plugin_id"
+        "clipboard_sync_enabled", "clipboard_sync_plugin_id", "backup_plugin_id",
+        "llm_api_key", LlmApiProfiles.KEY_PROFILES, LlmApiProfiles.KEY_ACTIVE_ID,
     )
 
     private const val MAX_ARCHIVE_BYTES = 256L * 1024 * 1024

@@ -163,6 +163,12 @@ fun SetupGuideScreen(firstRun: Boolean, onDone: () -> Unit, onOpenPerformance: (
         applying = applying, result = result, firstRun = firstRun,
         hideDoublePinyin = hideDoublePinyin, onHideDoublePinyin = { hideDoublePinyin = it },
         onOpenPerformance = onOpenPerformance,
+        onOpenBackup = onOpenRoute?.let { open ->
+            {
+                SetupGuide.markShown(context)
+                open(SettingsRoutes.Backup)
+            }
+        },
         onAnswers = { answers = it },
         onToggleRemove = { id, on -> removeIds = if (on) removeIds + id else removeIds - id },
         onAllowMetered = { allowMetered = it },
@@ -237,6 +243,7 @@ internal fun SetupGuideContent(
     onHideDoublePinyin: (Boolean) -> Unit = {},
     /** 首次设置时不给：先走完这一页。 */
     onOpenPerformance: (() -> Unit)? = null,
+    onOpenBackup: (() -> Unit)? = null,
     onOpenMore: (() -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
 ) {
@@ -265,6 +272,34 @@ internal fun SetupGuideContent(
             Spacer(Modifier.height(4.dp))
             Text("横向选择输入方案、候选栏样式与角标轮盘效果，下方实时预览；也可按本机情况整理模型。",
                 style = GuideText.body(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (onOpenBackup != null && result == null) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenBackup)
+                        .testTag("setup-guide-restore-backup"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("从本地备份恢复", style = GuideText.optionTitle(), color = MaterialTheme.colorScheme.onSecondaryContainer)
+                            Text("换机或重装时直接导入旧备份，一键恢复设置、短语与词库",
+                                style = GuideText.note(), color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f))
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "从本地备份恢复",
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
             if (facts == null || plan == null) {
                 Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator() }
             } else if (result != null) {

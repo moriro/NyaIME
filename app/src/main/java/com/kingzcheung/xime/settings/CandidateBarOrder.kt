@@ -91,3 +91,57 @@ data class CandidateBarLayoutConfig(
         }
     }
 }
+
+/** 候选栏一键预设模板：与「默认 / 经典 / 右侧收起」统一，点击直接填入对应的 5 槽位顺序与显隐状态。 */
+enum class CandidateBarPreset(
+    val label: String,
+    val description: String,
+    val rightKey: CandidateRightKey?,
+) {
+    FULL("完整 5 项", "菜单 · 编码 · 候选词 · 展开 · 关闭", null),
+    DEFAULT("默认", "左侧菜单 + 候选词 + 右侧展开", CandidateRightKey.EXPAND),
+    CLASSIC("经典", "候选词 + 右侧展开与关闭", CandidateRightKey.CLOSE),
+    RIGHT_HIDE("右侧收起", "左侧菜单 + 候选词 + 右侧收起", CandidateRightKey.HIDE),
+    ;
+
+    fun toConfig(): CandidateBarLayoutConfig = when (this) {
+        FULL -> CandidateBarLayoutConfig(
+            customEnabled = true,
+            order = CandidateBarSlot.DEFAULT_ORDER,
+            hidden = emptySet(),
+        )
+        DEFAULT -> CandidateBarLayoutConfig(
+            customEnabled = true,
+            order = listOf(
+                CandidateBarSlot.MENU,
+                CandidateBarSlot.CANDIDATES,
+                CandidateBarSlot.EXPAND,
+                CandidateBarSlot.COMPOSING,
+                CandidateBarSlot.CLOSE,
+            ),
+            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.CLOSE),
+        )
+        CLASSIC -> CandidateBarLayoutConfig(
+            customEnabled = true,
+            order = listOf(
+                CandidateBarSlot.CANDIDATES,
+                CandidateBarSlot.EXPAND,
+                CandidateBarSlot.CLOSE,
+                CandidateBarSlot.MENU,
+                CandidateBarSlot.COMPOSING,
+            ),
+            hidden = setOf(CandidateBarSlot.MENU, CandidateBarSlot.COMPOSING),
+        )
+        RIGHT_HIDE -> CandidateBarLayoutConfig(
+            customEnabled = true,
+            order = listOf(
+                CandidateBarSlot.MENU,
+                CandidateBarSlot.CANDIDATES,
+                CandidateBarSlot.CLOSE,
+                CandidateBarSlot.COMPOSING,
+                CandidateBarSlot.EXPAND,
+            ),
+            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.EXPAND),
+        )
+    }
+}

@@ -14,6 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 /**
  * 基于 Lua 沙箱的热字串（Hotstring）引擎。
@@ -45,6 +46,119 @@ internal object LuaHotstrings {
         val error: String? = null,
     )
 
+    data class Snippet(
+        val id: String,
+        val title: String,
+        val triggerHint: String,
+        val marker: String,
+        val code: String,
+    )
+
+    /** 常用热字串代码片段库：一键插入到 expand(ctx) 内，无需手写 Lua。 */
+    val SNIPPETS: List<Snippet> = listOf(
+        Snippet(
+            id = "iso",
+            title = "ISO 8601 时间",
+            triggerHint = "输入 iso",
+            marker = "code == \"iso\"",
+            code = """
+              if code == "iso" then
+                return {
+                  { text = now("yyyy-MM-dd'T'HH:mm:ss"), comment = "ISO" },
+                  { text = now("yyyy-MM-dd"), comment = "日期" },
+                }
+              end
+            """.trimIndent(),
+        ),
+        Snippet(
+            id = "uuid",
+            title = "随机 UUID",
+            triggerHint = "输入 uuid",
+            marker = "code == \"uuid\"",
+            code = """
+              if code == "uuid" then
+                local id = uuid()
+                return {
+                  { text = id, comment = "UUID" },
+                  { text = string.sub(id, 1, 8), comment = "短 ID" },
+                }
+              end
+            """.trimIndent(),
+        ),
+        Snippet(
+            id = "upper",
+            title = "剪贴板转大写",
+            triggerHint = "输入 upper",
+            marker = "code == \"upper\"",
+            code = """
+              if code == "upper" then
+                local clip = clipboard()
+                if clip ~= "" then
+                  return { { text = string.upper(clip), comment = "转大写" } }
+                end
+              end
+            """.trimIndent(),
+        ),
+        Snippet(
+            id = "lower",
+            title = "剪贴板转小写",
+            triggerHint = "输入 lower",
+            marker = "code == \"lower\"",
+            code = """
+              if code == "lower" then
+                local clip = clipboard()
+                if clip ~= "" then
+                  return { { text = string.lower(clip), comment = "转小写" } }
+                end
+              end
+            """.trimIndent(),
+        ),
+        Snippet(
+            id = "join",
+            title = "剪贴板去换行拼接",
+            triggerHint = "输入 join",
+            marker = "code == \"join\"",
+            code = """
+              if code == "join" then
+                local clip = clipboard()
+                if clip ~= "" then
+                  local merged = string.gsub(clip, "%s*[\r\n]+%s*", " ")
+                  return { { text = merged, comment = "去换行" } }
+                end
+              end
+            """.trimIndent(),
+        ),
+        Snippet(
+            id = "mdlink",
+            title = "Markdown 链接",
+            triggerHint = "输入 mdlink",
+            marker = "code == \"mdlink\"",
+            code = """
+              if code == "mdlink" then
+                local clip = clipboard()
+                local url = (clip ~= "" and clip) or "https://"
+                return {
+                  { text = "[标题](" .. url .. ")", comment = "MD 链接" },
+                }
+              end
+            """.trimIndent(),
+        ),
+    )
+
+    /** 将常用片段插入 expand(ctx) 末尾的 `return nil` 之前（已存在同触发词则跳过）。 */
+    fun insertSnippet(script: String, snippet: Snippet): Pair<String, Boolean> {
+        if (script.contains(snippet.marker)) return script to false
+        val indented = snippet.code.lines().joinToString("\n") { if (it.isBlank()) "" else "  $it" }
+        val returnNilRegex = Regex("(?m)^([ \\t]*return\\s+nil\\s*)$")
+        val lastMatch = returnNilRegex.findAll(script).lastOrNull()
+        val updated = if (lastMatch != null) {
+            script.substring(0, lastMatch.range.first) + indented + "\n\n" + script.substring(lastMatch.range.first)
+        } else {
+            script.trimEnd() + "\n\n" + indented + "\n"
+        }
+        return updated to true
+    }
+
     val DEFAULT_SCRIPT: String = """
         -- 热字串（Lua）：输入匹配触发词时在候选栏生成动态内容
         -- 函数 expand(ctx) 参数：
@@ -53,7 +167,7 @@ internal object LuaHotstrings {
         --   ctx.before      光标前已上屏文字
         --   ctx.digit_input 「数字输入开关」是否开启（true / false）
         -- 返回字符串数组或 { text = "内容", comment = "注释" } 数组
-        -- 可用内置函数：now(fmt), weekday_zh(), rand_digits(n), timestamp()
+        -- 可用内置函数：now(fmt), weekday_zh(), rand_digits(n), timestamp(), uuid(), clipboard()
 
         function expand(ctx)
           local code = string.lower(ctx.code or "")
@@ -150,13 +264,28 @@ internal object LuaHotstrings {
         primaryCandidate: String = "",
         before: String = "",
         nowProvider: () -> Date = { Date() },
+        clipboardProvider: () -> String = { readClipboardTextSafe(context) },
     ): List<HotstringCandidate> {
         if (!isEnabled(context)) return emptyList()
         if (code.isEmpty() && primaryCandidate.isEmpty() && before.isEmpty()) return emptyList()
         val digitInput = isDigitInputEnabled(context)
         val script = loadScript(context)
-        return evaluateScript(script, code, primaryCandidate, before, digitInput, useCache = true, nowProvider = nowProvider).candidates
+        return evaluateScript(
+            script = script,
+            code = code,
+            primaryCandidate = primaryCandidate,
+            before = before,
+            digitInput = digitInput,
+            useCache = true,
+            nowProvider = nowProvider,
+            clipboardProvider = clipboardProvider,
+        ).candidates
     }
+
+    private fun readClipboardTextSafe(context: Context): String = runCatching {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+    }.getOrDefault("")
 
     /** 对任意脚本做一次沙箱编译与测试求值（设置页即时测试 / 单测使用）。 */
     fun evaluateScript(
@@ -167,12 +296,13 @@ internal object LuaHotstrings {
         digitInput: Boolean = true,
         useCache: Boolean = false,
         nowProvider: () -> Date = { Date() },
+        clipboardProvider: () -> String = { "" },
     ): EvaluationResult = synchronized(lock) {
         try {
             val fn = if (useCache) {
                 ensureCompiled(script) ?: return EvaluationResult(emptyList(), cachedError)
             } else {
-                val (g, err) = compileSandbox(script, nowProvider)
+                val (g, err) = compileSandbox(script, nowProvider, clipboardProvider)
                 if (g == null) return EvaluationResult(emptyList(), err)
                 val expand = g.get("expand")
                 if (!expand.isfunction()) return EvaluationResult(emptyList(), "脚本缺少 expand(ctx) 函数")
@@ -180,6 +310,7 @@ internal object LuaHotstrings {
             }
             if (useCache) {
                 currentNowProvider = nowProvider
+                currentClipboardProvider = clipboardProvider
             }
             instructionCounter = 0
             val ctx = LuaTable().apply {
@@ -195,16 +326,19 @@ internal object LuaHotstrings {
         } finally {
             if (useCache) {
                 currentNowProvider = defaultNowProvider
+                currentClipboardProvider = defaultClipboardProvider
             }
         }
     }
 
     private val defaultNowProvider: () -> Date = { Date() }
+    private val defaultClipboardProvider: () -> String = { "" }
     @Volatile private var currentNowProvider: () -> Date = defaultNowProvider
+    @Volatile private var currentClipboardProvider: () -> String = defaultClipboardProvider
 
     private fun ensureCompiled(script: String): LuaValue? {
         if (cachedScript == script) return cachedExpandFn
-        val (g, err) = compileSandbox(script) { currentNowProvider() }
+        val (g, err) = compileSandbox(script, { currentNowProvider() }, { currentClipboardProvider() })
         cachedScript = script
         cachedGlobals = g
         cachedError = err
@@ -217,7 +351,11 @@ internal object LuaHotstrings {
     private const val MAX_INSTRUCTIONS_PER_CALL = 50_000
     @Volatile private var instructionCounter = 0
 
-    private fun compileSandbox(script: String, nowProvider: () -> Date): Pair<Globals?, String?> {
+    private fun compileSandbox(
+        script: String,
+        nowProvider: () -> Date,
+        clipboardProvider: () -> String,
+    ): Pair<Globals?, String?> {
         return try {
             instructionCounter = 0
             val globals = JsePlatform.standardGlobals().apply {
@@ -276,6 +414,12 @@ internal object LuaHotstrings {
                 })
                 set("timestamp", object : ZeroArgFunction() {
                     override fun call(): LuaValue = LuaValue.valueOf((nowProvider().time / 1000L).toString())
+                })
+                set("uuid", object : ZeroArgFunction() {
+                    override fun call(): LuaValue = LuaValue.valueOf(UUID.randomUUID().toString())
+                })
+                set("clipboard", object : ZeroArgFunction() {
+                    override fun call(): LuaValue = LuaValue.valueOf(clipboardProvider())
                 })
             }
             globals.load(script, "hotstrings.lua").call()

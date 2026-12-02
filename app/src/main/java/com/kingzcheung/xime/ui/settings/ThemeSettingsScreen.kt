@@ -83,10 +83,10 @@ fun ThemeSettingsContent(
         val keys = searchRequest.keys
         val targetSub = when {
             keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "透明度") } -> "material_color"
-            keys.any { it in setOf("视觉样式", "按键形状", "按键边框不透明度", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
+            keys.any { it in setOf("视觉样式", "按键形状", "按键边框不透明度", "按键边框颜色", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
             keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> "key_visual"
             keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "字体与字号") } -> "font_style"
-            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "拂动效果", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
+            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "拂动效果", "拂动轮盘大小", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
             keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "调节键盘尺寸位置 ↗", "编辑工具栏 ↗", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> "keyboard_shape"
             keys.any { it in setOf("应用图标", "图标设置") } -> "icons"
             else -> null
@@ -449,6 +449,34 @@ private fun ThemeSettingsPage(
                                     .settingsSearchAnchor("按键边框不透明度", bleed = 16.dp, bleedVertical = 6.dp)
                                     .padding(16.dp),
                             )
+                            HorizontalDivider(Modifier.padding(start = 16.dp))
+                            Column(
+                                modifier = Modifier
+                                    .settingsSearchAnchor("按键边框颜色", bleed = 16.dp, bleedVertical = 6.dp)
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text("按键边框颜色", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "自动按深浅背景对比着色，或跟随当前主题强调色",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    com.kingzcheung.xime.ui.keyboard.KeyBorderColorMode.entries.forEach { mode ->
+                                        androidx.compose.material3.FilterChip(
+                                            selected = borderPrefs.keyBorderColorMode == mode,
+                                            onClick = {
+                                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                                    .copy(keyBorderColorMode = mode).save(context)
+                                            },
+                                            label = { Text(mode.label, maxLines = 1) },
+                                            modifier = Modifier.weight(1f).testTag("key-border-color:${mode.name}"),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     item { InputExperienceSettings(setOf(InputExperiencePart.KEY_TEXT), "键盘上显示的字") }
@@ -834,6 +862,27 @@ internal fun CornersWheelsAndBubblesSection() {
                     }
                 }
             }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            var wheelScale by remember(keyPrefs.flickWheelScale) { mutableStateOf(keyPrefs.flickWheelScale) }
+            NumericSliderRow(
+                title = "拂动轮盘大小",
+                subtitle = "缩放十字/米字与假名拂动方向轮盘（80%~130%，间隔 5%）",
+                value = wheelScale,
+                valueRange = 0.8f..1.3f,
+                step = 0.05f,
+                displayScale = 100f,
+                unit = "%",
+                defaultValue = 1.0f,
+                sliderTag = "flick-wheel-scale-slider",
+                onValueChange = { wheelScale = com.kingzcheung.xime.ui.keyboard.normalizeFlickWheelScale(it) },
+                onValueChangeFinished = {
+                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                        .copy(flickWheelScale = wheelScale).save(context)
+                },
+                modifier = Modifier
+                    .settingsSearchAnchor("拂动轮盘大小", bleed = 16.dp, bleedVertical = 6.dp)
+                    .padding(16.dp),
+            )
         }
 
         SettingsSection(title = "气泡") {

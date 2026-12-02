@@ -90,16 +90,16 @@ class InlineQuickActionRenderTest {
             }
         }
         rule.onNodeWithContentDescription("编辑排列").performClick()
-        val source = rule.onNodeWithContentDescription("表情").fetchSemanticsNode().boundsInRoot.center
+        val source = rule.onNodeWithContentDescription("表情符号").fetchSemanticsNode().boundsInRoot.center
         val target = rule.onNodeWithTag("menu-item:settings").fetchSemanticsNode().boundsInRoot.center
         rule.onRoot().performTouchInput { down(source); advanceEventTime(700); moveTo(target); up() }
         rule.onNodeWithTag("menu-item:emoji").assertIsDisplayed()
         rule.onNodeWithContentDescription("隐藏声音振动", useUnmergedTree = true).performClick()
         rule.onNodeWithContentDescription("返回").performClick()
         rule.runOnIdle { assertNull(saved) }
-        rule.onNodeWithContentDescription("展开菜单").performClick()
+        rule.onNodeWithContentDescription("展开菜单（长按进设置）").performClick()
         rule.onNodeWithTag("menu-item:sound").assertIsDisplayed()
-        rule.onNodeWithContentDescription("表情").assertIsDisplayed()
+        rule.onNodeWithContentDescription("表情符号").assertIsDisplayed()
         rule.onNodeWithTag("menu-item:emoji").assertDoesNotExist()
     }
 
@@ -117,7 +117,7 @@ class InlineQuickActionRenderTest {
             }
         }
         val before = rule.onNodeWithTag("toolbar-leading").fetchSemanticsNode().boundsInRoot
-        rule.onNodeWithContentDescription("展开菜单").assertIsDisplayed()
+        rule.onNodeWithContentDescription("展开菜单（长按进设置）").assertIsDisplayed()
         val hideSlot = rule.onNodeWithTag("toolbar-hide").fetchSemanticsNode().boundsInRoot
         val view = rule.activity.window.decorView
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
@@ -125,7 +125,7 @@ class InlineQuickActionRenderTest {
         val output = File("build/reports/inline-quick-action-menu-entry.png")
         output.parentFile?.mkdirs()
         output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        rule.onNodeWithContentDescription("展开菜单").performClick()
+        rule.onNodeWithContentDescription("展开菜单（长按进设置）").performClick()
         rule.onNodeWithContentDescription("返回").assertIsDisplayed()
         assertEquals(before, rule.onNodeWithTag("toolbar-leading").fetchSemanticsNode().boundsInRoot)
         assertEquals(hideSlot, rule.onNodeWithTag("toolbar-edit").fetchSemanticsNode().boundsInRoot)
@@ -136,7 +136,7 @@ class InlineQuickActionRenderTest {
             menuImage.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         rule.onNodeWithContentDescription("返回").performClick()
-        rule.onNodeWithContentDescription("展开菜单").assertIsDisplayed()
+        rule.onNodeWithContentDescription("展开菜单（长按进设置）").assertIsDisplayed()
         rule.onNodeWithTag("toolbar-hide").assertIsDisplayed()
     }
 
@@ -232,7 +232,7 @@ class InlineQuickActionRenderTest {
         assertTrue("卡片应经过中间位置：$soundDuring → $soundAfter", soundDuring > soundAfter + 1f)
         rule.onRoot().performTouchInput { up() }
         rule.mainClock.advanceTimeBy(300)
-        val toolbarSource = rule.onNodeWithContentDescription("表情").fetchSemanticsNode().boundsInRoot.center
+        val toolbarSource = rule.onNodeWithContentDescription("表情符号").fetchSemanticsNode().boundsInRoot.center
         val toolbarTarget = rule.onNodeWithContentDescription("剪贴板").fetchSemanticsNode().boundsInRoot.center
         val clipboardBefore = rule.onNodeWithTag("toolbar-visual:clipboard", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center.x
         rule.onRoot().performTouchInput { down(toolbarSource); advanceEventTime(700); moveTo(toolbarTarget) }
@@ -275,7 +275,7 @@ class InlineQuickActionRenderTest {
         output.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
         rule.mainClock.advanceTimeBy(3000)
         rule.onNodeWithTag("quick-actions-save-hint").assertDoesNotExist()
-        val source = rule.onNodeWithContentDescription("表情").fetchSemanticsNode().boundsInRoot.center
+        val source = rule.onNodeWithContentDescription("表情符号").fetchSemanticsNode().boundsInRoot.center
         val target = rule.onNodeWithTag("menu-item:settings").fetchSemanticsNode().boundsInRoot.center
         val middle = Offset((source.x + target.x) / 2, (source.y + target.y) / 2)
         rule.onRoot().performTouchInput { down(source); advanceEventTime(700); moveTo(middle) }

@@ -60,4 +60,21 @@ class CandidateBarOrderTest {
             parsed,
         )
     }
+
+    @Test
+    fun presetsProduceExpectedVisibleSlots() {
+        assertEquals(CandidateBarSlot.DEFAULT_ORDER, CandidateBarPreset.FULL.toConfig().visibleSlots())
+        assertEquals(
+            listOf(CandidateBarSlot.MENU, CandidateBarSlot.CANDIDATES, CandidateBarSlot.EXPAND),
+            CandidateBarPreset.DEFAULT.toConfig().visibleSlots(),
+        )
+        assertEquals(
+            listOf(CandidateBarSlot.CANDIDATES, CandidateBarSlot.EXPAND, CandidateBarSlot.CLOSE),
+            CandidateBarPreset.CLASSIC.toConfig().visibleSlots(),
+        )
+        assertEquals(
+            listOf(CandidateBarSlot.MENU, CandidateBarSlot.CANDIDATES, CandidateBarSlot.CLOSE),
+            CandidateBarPreset.RIGHT_HIDE.toConfig().visibleSlots(),
+        )
+    }
 }

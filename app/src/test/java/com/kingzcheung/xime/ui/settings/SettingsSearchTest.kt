@@ -193,7 +193,7 @@ class SettingsSearchTest {
         assertTrue("关联想用 ⊗" in titles("取消联想"))
         assertEquals("显示 ‹ 取消键", titles("候选栏取消按钮").first())
         assertEquals("关联想用 ⊗", titles("联想关闭键用叉号").first())
-        assertTrue("键盘尺寸与位置" in titles("单手模式"))
+        assertTrue("调节键盘尺寸位置 ↗" in titles("单手模式"))
     }
 
     /** 字幕是插件（11-05）：装着时搜到字幕插件页里的设置；没装时这些换成一条「字幕」去插件市场。 */
