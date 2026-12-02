@@ -26,6 +26,8 @@ import androidx.compose.material.icons.twotone.DashboardCustomize
 import androidx.compose.material.icons.twotone.ScreenRotation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.twotone.Send
 import androidx.compose.material.icons.twotone.Straighten
 import androidx.compose.material.icons.twotone.ViewWeek
@@ -542,6 +544,9 @@ private fun LayoutDisplayPage(
             // 和效果图不同的只有他后来自己要改的：名字「默认」「经典」、去掉小标题、开关叫「左右滑展开候选」、锁住时能点过去、
             // 去掉「按压高亮」、两边都能拉（「左右拉」），以及第三张卡「收键盘」（= 1.15.103，同一个样子）。
             if (page == "candidates") item {
+                CandidateBarOrderEditorSection()
+            }
+            if (page == "candidates") item {
                 Column {
                 SettingsSection(title = "候选栏按钮", content = {
                     // 锚点名「候选栏右边的键」留着不显示，给搜索和「左右滑展开候选」锁定说明里的跳转用。
@@ -841,4 +846,166 @@ internal fun candidateRightKeyName(mode: com.kingzcheung.xime.settings.Candidate
     com.kingzcheung.xime.settings.CandidateRightKey.EXPAND -> "默认"
     com.kingzcheung.xime.settings.CandidateRightKey.HIDE -> "右侧收起"
     com.kingzcheung.xime.settings.CandidateRightKey.CLOSE -> "经典"
+}
+
+/**
+ * 候选栏五大槽位可视化排序编辑器：
+ * `{菜单icon} {编码icon} {候选词icon} {展开/收起icon} {关候选/关键盘icon}`
+ */
+@Composable
+private fun CandidateBarOrderEditorSection() {
+    val context = LocalContext.current
+    var config by remember { mutableStateOf(com.kingzcheung.xime.settings.CandidateBarLayoutConfig.read(context)) }
+    var selected by remember { mutableStateOf(com.kingzcheung.xime.settings.CandidateBarSlot.MENU) }
+
+    fun apply(next: com.kingzcheung.xime.settings.CandidateBarLayoutConfig) {
+        config = next
+        com.kingzcheung.xime.settings.CandidateBarLayoutConfig.save(context, next)
+    }
+
+    SettingsSection(title = "候选栏样式顺序") {
+        Column(
+            modifier = Modifier
+                .settingsSearchAnchor("候选栏样式顺序", bleed = 16.dp, bleedVertical = 6.dp)
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(value = config.customEnabled, role = Role.Switch) { on ->
+                        apply(config.copy(customEnabled = on))
+                    },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("启用自定义候选栏顺序", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(
+                        "点选下方预览条中的图标后可左移、右移或切换显隐",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = config.customEnabled, onCheckedChange = null, colors = settingsSwitchColors())
+            }
+
+            // 实时可视化候选栏预览条
+            androidx.compose.material3.Surface(
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().testTag("candidate-bar-order-preview"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    config.order.forEach { slot ->
+                        val isHidden = slot in config.hidden && slot.optional
+                        val isSelected = selected == slot
+                        val slotBg = when {
+                            isSelected -> MaterialTheme.colorScheme.primaryContainer
+                            isHidden -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.45f)
+                            else -> MaterialTheme.colorScheme.surface
+                        }
+                        val slotBorder = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isHidden) 0.4f else 0.8f)
+                        val slotFg = when {
+                            isHidden -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        androidx.compose.material3.Surface(
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                            color = slotBg,
+                            border = androidx.compose.foundation.BorderStroke(if (isSelected) 1.5.dp else 1.dp, slotBorder),
+                            modifier = (if (slot == com.kingzcheung.xime.settings.CandidateBarSlot.CANDIDATES)
+                                Modifier.weight(1f) else Modifier)
+                                .height(36.dp)
+                                .testTag("candidate-slot-chip:${slot.id}")
+                                .clickable { selected = slot },
+                        ) {
+                            androidx.compose.foundation.layout.Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            ) {
+                                when (slot) {
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.MENU -> Icon(
+                                        painter = androidx.compose.ui.res.painterResource(com.kingzcheung.xime.R.drawable.cyime_toolbar_mark),
+                                        contentDescription = slot.label,
+                                        tint = slotFg,
+                                        modifier = Modifier.height(18.dp).width(18.dp),
+                                    )
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.COMPOSING -> Text(
+                                        text = "abc",
+                                        color = slotFg,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                    )
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.CANDIDATES -> Text(
+                                        text = "你好  世界",
+                                        color = slotFg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                    )
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.EXPAND -> Icon(
+                                        imageVector = Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = slot.label,
+                                        tint = slotFg,
+                                        modifier = Modifier.height(20.dp).width(20.dp),
+                                    )
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.CLOSE -> Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = slot.label,
+                                        tint = slotFg,
+                                        modifier = Modifier.height(18.dp).width(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 当前选中槽位操作条
+            val selIdx = config.order.indexOf(selected)
+            val selHidden = selected in config.hidden && selected.optional
+            Text(
+                text = "当前选中：${selected.label}" + if (selHidden) "（已隐藏）" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = { apply(config.move(selected, -1)) },
+                    enabled = selIdx > 0,
+                    modifier = Modifier.testTag("candidate-slot-move-left"),
+                ) { Text("← 左移") }
+                OutlinedButton(
+                    onClick = { apply(config.move(selected, 1)) },
+                    enabled = selIdx in 0 until config.order.lastIndex,
+                    modifier = Modifier.testTag("candidate-slot-move-right"),
+                ) { Text("右移 →") }
+                if (selected.optional) {
+                    OutlinedButton(
+                        onClick = { apply(config.toggleVisibility(selected)) },
+                        modifier = Modifier.testTag("candidate-slot-toggle-visible"),
+                    ) { Text(if (selHidden) "显示" else "隐藏") }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = { config = com.kingzcheung.xime.settings.CandidateBarLayoutConfig.reset(context) },
+                    enabled = config.customEnabled || config.order != com.kingzcheung.xime.settings.CandidateBarSlot.DEFAULT_ORDER || config.hidden.isNotEmpty(),
+                ) { Text("默认") }
+            }
+        }
+    }
 }

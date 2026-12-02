@@ -493,7 +493,7 @@ private fun CandidatePageContent(
 
                 Spacer(modifier = Modifier.width(if (matchKeyboard) 0.dp else 8.dp))
 
-                // ── 右栏：退格 / 上一页 / 下一页 / 回车 ──
+                // ── 右栏：上翻页 / 下翻页 / 退格 / 确定 ──
                 // Typing layouts reuse their four row cells and visual spacing, including tall keyboards.
                 Column(
                     modifier = Modifier
@@ -512,6 +512,18 @@ private fun CandidatePageContent(
                         LocalKeyboardKeyVisualMetrics provides if (matchKeyboard) LocalKeyboardKeyVisualMetrics.current else KeyVisualMetrics.Unspecified,
                         LocalKeyboardKeyContentScale provides if (matchKeyboard) LocalKeyboardKeyContentScale.current else 1f,
                     ) {
+                        CandidatePagingButton(
+                            onClick = { onHapticFeedback?.invoke(); scrollPage(-1) },
+                            enabled = listState.canScrollBackward,
+                            previous = true, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
+                            modifier = railKeyModifier.testTag("expanded-page-previous"),
+                        )
+                        CandidatePagingButton(
+                            onClick = { onHapticFeedback?.invoke(); scrollPage(1) },
+                            enabled = listState.canScrollForward,
+                            previous = false, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
+                            modifier = railKeyModifier.testTag("expanded-page-next"),
+                        )
                         SwipeableIconKeyButton(
                             icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
                             onClick = { callbacks.onDelete?.invoke() },
@@ -535,18 +547,6 @@ private fun CandidatePageContent(
                                 .testTag("expanded-delete-key"),
                             shadowEnabled = false,
                             visualPadding = if (matchKeyboard) null else PaddingValues(0.dp),
-                        )
-                        CandidatePagingButton(
-                            onClick = { onHapticFeedback?.invoke(); scrollPage(-1) },
-                            enabled = listState.canScrollBackward,
-                            previous = true, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
-                            modifier = railKeyModifier.testTag("expanded-page-previous"),
-                        )
-                        CandidatePagingButton(
-                            onClick = { onHapticFeedback?.invoke(); scrollPage(1) },
-                            enabled = listState.canScrollForward,
-                            previous = false, keyBg = keyBg, foreground = state.textColor, matchKeyboard = matchKeyboard,
-                            modifier = railKeyModifier.testTag("expanded-page-next"),
                         )
                         ActionKeyButton(
                             text = state.enterKeyText,

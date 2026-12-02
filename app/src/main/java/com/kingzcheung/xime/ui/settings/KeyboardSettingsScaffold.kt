@@ -51,6 +51,9 @@ internal val LocalKeyboardPreviewInset = compositionLocalOf { 0.dp }
  */
 internal val LocalTypingTrialOpen = compositionLocalOf { false }
 
+/** 直接在当前设置页内拉起键盘内置编辑面板（如调整尺寸、编辑工具栏），无需跳到空白中转页。 */
+internal val LocalKeyboardPanelLauncher = staticCompositionLocalOf<((KeyboardPanelLaunch.Panel) -> Unit)?> { null }
+
 /** 悬浮「显示键盘」按钮离页面底边的距离。 */
 internal val SHOW_KEYBOARD_BUTTON_MARGIN = 12.dp
 
@@ -156,9 +159,22 @@ internal fun KeyboardSettingsScaffold(
     var enabled by remember(context) { mutableStateOf(false) }
     var editor by remember { mutableStateOf<StylePreviewEditor?>(null) }
     // 进一般设置页不自动弹键盘；进「调整尺寸」「工具栏排列」（editPanel != null）直接弹出对应面板，不用再点一下。
+    var activePanel by rememberSaveable(editPanel) { mutableStateOf(editPanel) }
     var autoShow by rememberSaveable(editPanel) { mutableStateOf(editPanel != null) }
     // 试打框：半透明盖在设置页上，真实输入框接收键盘输入（11-01：预览键盘点不了，改成能直接打字）。
     var typing by remember { mutableStateOf(false) }
+    val launchInlinePanel: (KeyboardPanelLaunch.Panel) -> Unit = { panel ->
+        when {
+            selected -> {
+                typing = false
+                activePanel = panel
+                autoShow = true
+                editor?.showPreview(tool = panel, example = example)
+            }
+            enabled -> imm?.showInputMethodPicker()
+            else -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+    }
     if (preview) {
         DisposableEffect(context) {
             fun refresh() {
@@ -173,9 +189,9 @@ internal fun KeyboardSettingsScaffold(
             refresh()
             onDispose { context.contentResolver.unregisterContentObserver(observer) }
         }
-        LaunchedEffect(editor, selected, example, typing, editPanel, autoShow) {
+        LaunchedEffect(editor, selected, example, typing, activePanel, autoShow) {
             if (typing) return@LaunchedEffect
-            if (selected && autoShow) editor?.showPreview(tool = editPanel, example = example) else editor?.hidePreview()
+            if (selected && autoShow) editor?.showPreview(tool = activePanel, example = example) else editor?.hidePreview()
         }
         // 点了只读预览键盘：直接进试打框。
         val typingRequested = KeyboardPanelLaunch.typingRequested
@@ -203,7 +219,7 @@ internal fun KeyboardSettingsScaffold(
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
         }, actions = {
             actions()
-            if (visible) TextButton(onClick = { autoShow = false; editor?.hidePreview() }) { Text("收起键盘") }
+            if (visible) TextButton(onClick = { autoShow = false; activePanel = editPanel; editor?.hidePreview() }) { Text("收起键盘") }
         }, colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface))
     }) { padding ->
         // 预览键盘显示时页面不再整体顶到键盘上方（原来两侧镂空处只剩一块纯色底，11-01 平板截图）：
@@ -219,7 +235,11 @@ internal fun KeyboardSettingsScaffold(
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .then(if (preview && !visible && !previewOwnsIme && !typing && !trialOwnsIme) Modifier.imePadding() else Modifier)) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
-              CompositionLocalProvider(LocalKeyboardPreviewInset provides listEndInset, LocalTypingTrialOpen provides typing) {
+              CompositionLocalProvider(
+                  LocalKeyboardPreviewInset provides listEndInset,
+                  LocalTypingTrialOpen provides typing,
+                  LocalKeyboardPanelLauncher provides launchInlinePanel,
+              ) {
                 if (editPanel == null) content(Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = listEndInset)) {
                     content(Modifier.fillMaxWidth())

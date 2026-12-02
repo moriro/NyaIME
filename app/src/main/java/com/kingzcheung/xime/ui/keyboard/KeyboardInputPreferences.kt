@@ -45,6 +45,21 @@ internal fun normalizeSymbolLongPressSeconds(value: Float): Float =
 internal fun normalizeCornerHintOpacity(value: Float): Float =
     if (!value.isFinite()) 1f else (kotlin.math.round(value.coerceIn(0f, 1f) * 20f) / 20f)
 
+/** 按键边框不透明度：0%~100%，按 5% 一档；默认 0%（无额外边框）。 */
+internal fun normalizeKeyBorderOpacity(value: Float): Float =
+    if (!value.isFinite()) 0f else (kotlin.math.round(value.coerceIn(0f, 1f) * 20f) / 20f)
+
+/** 拂动时的键面反馈效果：扇形方向高亮或目标字符渐出。 */
+enum class FlickVisualEffect(val label: String) {
+    SECTOR("扇形方向"),
+    CHAR_FADE("字符渐出"),
+    ;
+    companion object {
+        fun fromName(name: String?): FlickVisualEffect =
+            entries.firstOrNull { it.name == name } ?: SECTOR
+    }
+}
+
 /** 删除键上下滑清空、撤回的距离：原来 80dp 的 70%–120%，每档 10%，默认 100%（11-05 别人提的需求，范围只够微调）。 */
 internal fun normalizeClearSwipePercent(value: Float): Float =
     ((value.takeIf { it.isFinite() } ?: 100f).coerceIn(70f, 120f) / 10f).roundToInt() * 10f
@@ -316,6 +331,10 @@ data class KeyboardInputPreferences(
     val octaCornerHints: Boolean = false,
     /** 有长按/更多扩展符号的按键在右下角显示圆点角标，默认开。 */
     val showLongPressDot: Boolean = true,
+    /** 按键边框不透明度（0~1，按 5% 一档，默认 0）。 */
+    val keyBorderOpacity: Float = 0f,
+    /** 拂动时的键面反馈效果：扇形方向 / 字符渐出。 */
+    val flickVisualEffect: FlickVisualEffect = FlickVisualEffect.SECTOR,
 ) {
     internal val showCodeInCandidateBar: Boolean get() = showPreeditPreview &&
         com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { inputTextLocation } == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR
@@ -459,6 +478,7 @@ data class KeyboardInputPreferences(
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
                 "full_width_char_box", "full_width_char_box_opacity", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
+                "key_border_opacity", "flick_visual_effect",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -540,6 +560,8 @@ data class KeyboardInputPreferences(
                 crossCornerHints = prefs.getBoolean("cross_corner_hints", false),
                 octaCornerHints = prefs.getBoolean("octa_corner_hints", false),
                 showLongPressDot = prefs.getBoolean("show_long_press_dot", true),
+                keyBorderOpacity = normalizeKeyBorderOpacity(prefs.getFloat("key_border_opacity", 0f)),
+                flickVisualEffect = FlickVisualEffect.fromName(prefs.getString("flick_visual_effect", null)),
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
@@ -720,6 +742,8 @@ data class KeyboardInputPreferences(
             .putBoolean("cross_corner_hints", crossCornerHints)
             .putBoolean("octa_corner_hints", octaCornerHints)
             .putBoolean("show_long_press_dot", showLongPressDot)
+            .putFloat("key_border_opacity", normalizeKeyBorderOpacity(keyBorderOpacity))
+            .putString("flick_visual_effect", flickVisualEffect.name)
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

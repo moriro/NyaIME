@@ -335,10 +335,14 @@ internal fun KanaFlickButton(
                 KeyFlickOrigin.BOTTOM, KeyFlickOrigin.BOTTOM_START -> KanaFlickDirection.DOWN
             }
         } ?: KanaFlickDirection.TAP
-        if (pressed && disc) KanaDirectionIndicator(direction, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+        val flickEffect = inputPreferences.flickVisualEffect
+        if (pressed && flickEffect == FlickVisualEffect.SECTOR && (disc || direction != KanaFlickDirection.TAP)) {
+            KanaDirectionIndicator(direction, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+        }
         val keyWidthDp = maxWidth.value
         val keyHeightDp = maxHeight.value
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - flickFade.strongest) * (1f - if (ctrlFace != null) ctrlFade.value else 0f) },
+        val centerFade = if (flickEffect == FlickVisualEffect.CHAR_FADE) 1f - flickFade.strongest else 1f
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = centerFade * (1f - if (ctrlFace != null) ctrlFade.value else 0f) },
             contentAlignment = Alignment.Center) {
         if (inputPreferences.kanaDirectionHints) {
             val centerSp = keyLabelSizeSp(key.center.label, KeyboardKeyMetrics.LabelSize.value,
@@ -349,8 +353,9 @@ internal fun KanaFlickButton(
             color = foreground, fontSize = fontSp.sp, lineHeight = (fontSp * 1.2f).sp,
             maxLines = 1, softWrap = false, fontFamily = AppFonts.keyFontFamily)
         }
-        // Default: the chosen kana grows from its side into the key, as 26-key symbols do.
-        KeyFlickLabels(flickFade, foreground, keyWidthDp, keyHeightDp, 10f * contentScale, fontSp)
+        if (flickEffect == FlickVisualEffect.CHAR_FADE) {
+            KeyFlickLabels(flickFade, foreground, keyWidthDp, keyHeightDp, 10f * contentScale, fontSp)
+        }
         if (pressed && disc) KanaFlickPreview(key, direction, background, foreground, contentScale)
         // 左上角写这个键的假名（九键写数字）。
         if (ctrlFace != null) Box(Modifier.matchParentSize().graphicsLayer { alpha = ctrlFade.value }) {

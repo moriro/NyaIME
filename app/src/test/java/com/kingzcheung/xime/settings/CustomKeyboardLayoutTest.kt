@@ -196,6 +196,28 @@ class CustomKeyboardLayoutTest {
         assertFalse("zz" in loaded.widths)
         assertEquals(CustomKeyboardLayout.MAX_WIDTH, loaded.widthOf("s"), 0.0001f)
     }
+    @Test fun supportsAddingRemovingAndMovingKeysAcrossRows() {
+        val base = CustomKeyboardLayout.fresh().withSpareSlot()
+        val withQuote = base.addKey(1, "'", "l")
+        assertTrue(withQuote.valid())
+        assertTrue("'" in withQuote.rows[1])
+        assertEquals(27, withQuote.typingRows().flatten().size)
+        // 重复添加被忽略
+        assertEquals(withQuote, withQuote.addKey(0, "'"))
+        // 删除扩展按键直接移除
+        val removedExtra = withQuote.removeKey("'")
+        assertTrue(removedExtra.valid())
+        assertFalse("'" in removedExtra.rows[1])
+        // 跨排移动按键
+        val movedRow = base.moveToRow("p", 1)
+        assertTrue(movedRow.valid())
+        assertTrue("p" in movedRow.rows[1])
+        assertFalse("p" in movedRow.rows[0])
+        // 减少字母键合并相邻单字母键并保持合法
+        val reducedLetter = base.removeKey("q")
+        assertTrue(reducedLetter.valid())
+        assertTrue("qw" in reducedLetter.rows[0])
+    }
     @Test fun lightDarkAndColoredThemesHaveReadableVowelsAndMovedKeys() {
         val layout = CustomKeyboardLayout.fresh().swap("e", "j").copy(redVowels = true)
         for (bg in listOf(Color.White, Color(0xFF302D38), Color(0xFFDDEBDD), Color(0xFF463049))) {

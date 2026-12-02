@@ -163,8 +163,7 @@ class InlineQuickActionRenderTest {
         rule.onNodeWithContentDescription("返回").assertIsDisplayed()
         assertEquals(backSlot, rule.onNodeWithTag("toolbar-leading").fetchSemanticsNode().boundsInRoot)
         assertEquals(editSlot, rule.onNodeWithTag("toolbar-save").fetchSemanticsNode().boundsInRoot)
-        val hint = rule.onNodeWithTag("quick-actions-save-hint").fetchSemanticsNode().boundsInRoot
-        assertTrue("保存提示应位于对钩下方并留在键盘内", hint.top >= editSlot.bottom && hint.right <= 360f && hint.center.x > 180f)
+        rule.onNodeWithTag("quick-actions-save-hint").assertDoesNotExist()
         rule.onNodeWithContentDescription("隐藏声音振动", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithContentDescription("添加拍照识别", useUnmergedTree = true).assertIsDisplayed()
         val view = rule.activity.window.decorView
@@ -267,7 +266,7 @@ class InlineQuickActionRenderTest {
         }
         rule.onNodeWithContentDescription("编辑排列").assertIsDisplayed().performClick()
         rule.onNodeWithContentDescription("保存排列").assertIsDisplayed()
-        rule.onNodeWithTag("quick-actions-save-hint").assertIsDisplayed()
+        rule.onNodeWithTag("quick-actions-save-hint").assertDoesNotExist()
         val view = rule.activity.window.decorView
         val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnIdle { view.draw(android.graphics.Canvas(image)) }

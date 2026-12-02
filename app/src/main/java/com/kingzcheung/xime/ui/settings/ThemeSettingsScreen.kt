@@ -83,11 +83,11 @@ fun ThemeSettingsContent(
         val keys = searchRequest.keys
         val targetSub = when {
             keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "透明度") } -> "material_color"
-            keys.any { it in setOf("视觉样式", "按键形状", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
+            keys.any { it in setOf("视觉样式", "按键形状", "按键边框不透明度", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
             keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> "key_visual"
             keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "字体与字号") } -> "font_style"
-            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
-            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> "keyboard_shape"
+            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "拂动效果", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
+            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "调节键盘尺寸位置 ↗", "编辑工具栏 ↗", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> "keyboard_shape"
             keys.any { it in setOf("应用图标", "图标设置") } -> "icons"
             else -> null
         }
@@ -227,7 +227,7 @@ private fun ThemeSettingsPage(
                             SettingsItem(
                                 icon = Icons.TwoTone.ViewQuilt,
                                 title = "键盘外形样式",
-                                subtitle = "键盘顶部与底部样式、键盘尺寸编辑、工具栏编辑",
+                                subtitle = "键盘顶部与底部样式、调节键盘尺寸位置、编辑工具栏",
                                 onClick = { onOpenSubPage("keyboard_shape") },
                                 showArrow = true,
                             )
@@ -426,6 +426,31 @@ private fun ThemeSettingsPage(
                             changeAppearance(context, onThemeChanged) { SettingsPreferences.setKeyShape(context, shape) }
                         }
                     }
+                    item {
+                        val borderPrefs = rememberKeyboardInputPreferences()
+                        var borderOpacity by remember(borderPrefs.keyBorderOpacity) { mutableStateOf(borderPrefs.keyBorderOpacity) }
+                        SettingsSection(title = "按键边框") {
+                            NumericSliderRow(
+                                title = "按键边框不透明度",
+                                subtitle = "为键帽绘制细边框，0% 为不显示（0~100%，间隔 5%）",
+                                value = borderOpacity,
+                                valueRange = 0f..1f,
+                                step = 0.05f,
+                                displayScale = 100f,
+                                unit = "%",
+                                defaultValue = 0f,
+                                sliderTag = "key-border-opacity-slider",
+                                onValueChange = { borderOpacity = com.kingzcheung.xime.ui.keyboard.normalizeKeyBorderOpacity(it) },
+                                onValueChangeFinished = {
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(keyBorderOpacity = borderOpacity).save(context)
+                                },
+                                modifier = Modifier
+                                    .settingsSearchAnchor("按键边框不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                                    .padding(16.dp),
+                            )
+                        }
+                    }
                     item { InputExperienceSettings(setOf(InputExperiencePart.KEY_TEXT), "键盘上显示的字") }
                     item {
                         val keyPrefs = rememberKeyboardInputPreferences()
@@ -483,13 +508,30 @@ private fun ThemeSettingsPage(
                 "keyboard_shape" -> {
                     item { KeyboardTopAndBottomStyleSection() }
                     item {
+                        val panelLauncher = LocalKeyboardPanelLauncher.current
                         SettingsSection(title = "尺寸与工具栏") {
                             SettingsItem(
                                 icon = Icons.TwoTone.Straighten,
-                                title = "键盘尺寸编辑",
-                                subtitle = "直接进入键盘高度、宽度与悬浮位置调整",
-                                onClick = onOpenResize,
-                                showArrow = true,
+                                title = "调节键盘尺寸位置 ↗",
+                                subtitle = "直接拉起键盘拖动调整高度、宽度与悬浮位置",
+                                onClick = {
+                                    panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE)
+                                        ?: onOpenResize()
+                                },
+                                showArrow = false,
+                                searchKey = "调节键盘尺寸位置 ↗",
+                            )
+                            HorizontalDivider(Modifier.padding(start = 56.dp))
+                            SettingsItem(
+                                icon = Icons.TwoTone.Tune,
+                                title = "编辑工具栏 ↗",
+                                subtitle = "直接拉起键盘拖动排列工具栏与菜单图标",
+                                onClick = {
+                                    panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE)
+                                        ?: onOpenToolbarArrange()
+                                },
+                                showArrow = false,
+                                searchKey = "编辑工具栏 ↗",
                             )
                             HorizontalDivider(Modifier.padding(start = 56.dp))
                             SettingsToggleItem(
@@ -505,14 +547,6 @@ private fun ThemeSettingsPage(
                                 title = "底部留白校准",
                                 subtitle = "调整键盘底排的高度与导航栏适配",
                                 onClick = onOpenBottomGap,
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.Tune,
-                                title = "工具栏编辑",
-                                subtitle = "直接进入工具栏与菜单图标排列",
-                                onClick = onOpenToolbarArrange,
                                 showArrow = true,
                             )
                         }
@@ -771,6 +805,34 @@ internal fun CornersWheelsAndBubblesSection() {
                     Text("米字（八向）拂动时在键上方显示 8 方位轮盘", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = keyPrefs.octaFlickDisc, onCheckedChange = null)
+            }
+            HorizontalDivider(Modifier.padding(start = 16.dp))
+            Column(
+                modifier = Modifier
+                    .settingsSearchAnchor("拂动效果", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("拂动效果", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                Text(
+                    "选择拂动按键时的键面反馈：扇形方向高亮或目标字符渐出",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.kingzcheung.xime.ui.keyboard.FlickVisualEffect.entries.forEach { effect ->
+                        androidx.compose.material3.FilterChip(
+                            selected = keyPrefs.flickVisualEffect == effect,
+                            onClick = {
+                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                    .copy(flickVisualEffect = effect).save(context)
+                            },
+                            label = { Text(effect.label, maxLines = 1) },
+                            modifier = Modifier.weight(1f).testTag("flick-visual-effect:${effect.name}"),
+                        )
+                    }
+                }
             }
         }
 

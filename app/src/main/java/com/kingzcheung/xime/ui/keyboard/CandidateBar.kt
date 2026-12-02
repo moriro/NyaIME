@@ -320,6 +320,9 @@ fun CandidateBar(
     var hidesOnRight by remember(preferences) {
         mutableStateOf(preferences.getBoolean(SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES, false))
     }
+    var barLayout by remember(preferences) {
+        mutableStateOf(com.kingzcheung.xime.settings.CandidateBarLayoutConfig.read(context))
+    }
     // 两端按钮按下时的底色。原来「候选栏按钮按压高亮」开着时更深一档；那个开关 11-24 去掉了（关着也亮，他说有没有都一样），
     // 存着的旧值不再读，大家都是原来的默认样子。
     val edgePressedFill = iconButtonContainer
@@ -339,6 +342,9 @@ fun CandidateBar(
             }
             if (key == SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES || key == null) {
                 hidesOnRight = preferences.getBoolean(SettingsPreferences.KEY_CANDIDATE_RIGHT_HIDES, false)
+            }
+            if (key == null || key in com.kingzcheung.xime.settings.CandidateBarLayoutConfig.watchedKeys) {
+                barLayout = com.kingzcheung.xime.settings.CandidateBarLayoutConfig.read(context)
             }
         }
         preferences.registerOnSharedPreferenceChangeListener(listener)
@@ -578,14 +584,17 @@ fun CandidateBar(
             .glassTextHalo(textSurface?.halo),
         verticalArrangement = Arrangement.Center,
     ) {
+        val customBarActive = barLayout.customEnabled && state !is CandidateBarState.Idle && inlineSuggestions.isEmpty()
+        val inlineComposingSlot = customBarActive &&
+            com.kingzcheung.xime.settings.CandidateBarSlot.COMPOSING in barLayout.visibleSlots()
         androidx.compose.runtime.CompositionLocalProvider(LocalPreeditToneText provides toneText) {
-            // 气泡：默认；选了小签但悬浮键盘转了角度时也用气泡（「候选栏左侧」11-20 他要求去掉）。
-            PreeditBubbleHost(showPreedit && (!previewPrefs.preeditOnTopLine || tabRotated)) { hidden ->
+            // 气泡：默认；自定义候选栏开启且包含「编码」槽位时，编码直接画在候选栏槽位里不再重复浮出。
+            PreeditBubbleHost(showPreedit && !inlineComposingSlot && (!previewPrefs.preeditOnTopLine || tabRotated)) { hidden ->
                 PreeditPreview(preeditText, protectedVisuals, onEditPreedit,
                     floatingPreeditColor(themeSurface, visuals.preeditBackgroundColor), hidden, previewPrefs.preeditAlign)
             }
             // 整行排进了上面那一行时不再另弹小窗。
-            PreeditBubbleHost(pinyinTabMode && !stripInRow) { hidden ->
+            PreeditBubbleHost(pinyinTabMode && !stripInRow && !inlineComposingSlot) { hidden ->
                 // 首选是纠错来的：小签显示纠正后的读音，改动的字母标红。
                 val tabColor = preeditTabColor(if (glassEnabled) themeSurface else protectedVisuals.backgroundColor)
                 val tabText = readableThemeText(protectedVisuals.textColor, tabColor.copy(alpha = 1f))
@@ -647,6 +656,127 @@ fun CandidateBar(
                 .then(if (directEnglishInput) Modifier else Modifier.cySwapFadeIn(state is CandidateBarState.Idle)),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (customBarActive) {
+                val visibleSlots = barLayout.visibleSlots()
+                visibleSlots.forEachIndexed { slotIdx, slot ->
+                    if (slotIdx > 0) Spacer(Modifier.width(4.dp))
+                    when (slot) {
+                        com.kingzcheung.xime.settings.CandidateBarSlot.MENU -> {
+                            KeyboardToolbarButton(
+                                onClick = { callbacks.onLogoClick?.invoke() },
+                                background = edgePressedFill,
+                                modifier = Modifier.testTag("candidate-slot-menu"),
+                                restingFill = edgeButtonFill,
+                                slotWidth = edgeSlot,
+                                cornerRadius = edgeCorner,
+                                continuousPill = true,
+                                onLongClick = callbacks.onLogoLongClick,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.cyime_toolbar_mark),
+                                    contentDescription = "展开菜单（长按进设置）",
+                                    tint = iconButtonTint,
+                                    modifier = Modifier.size(20.dp * LocalCandidateSizeFactor.current),
+                                )
+                            }
+                        }
+                        com.kingzcheung.xime.settings.CandidateBarSlot.COMPOSING -> {
+                            val code = preeditText.trim()
+                            if (code.isNotEmpty()) {
+                                androidx.compose.material3.Surface(
+                                    color = edgeButtonFill,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .testTag("candidate-slot-composing")
+                                        .clickable { onEditPreedit?.invoke(null) },
+                                ) {
+                                    Text(
+                                        text = code,
+                                        color = protectedVisuals.accentColor,
+                                        fontSize = (13f * previewPrefs.preeditTextScale).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .widthIn(max = 110.dp)
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                        com.kingzcheung.xime.settings.CandidateBarSlot.CANDIDATES -> {
+                            val previewAssociations = isGlidePreview && state is CandidateBarState.AssociationOnly
+                            val stripCallbacks = if (isGlidePreview) callbacks.copy(
+                                onVisibleCandidatesChanged = null,
+                                onVisibleAssociationsChanged = null,
+                                onCandidateSelect = if (previewAssociations) { index -> callbacks.onAssociationSelect?.invoke(index); Unit }
+                                    else callbacks.onCandidateSelect,
+                            ) else if (swipeExpand) callbacks.copy(
+                                onVisibleCandidatesChanged = { shown -> barShownCandidates = shown.size; callbacks.onVisibleCandidatesChanged?.invoke(shown) },
+                                onVisibleAssociationsChanged = { shown -> barShownAssociations = shown.size; callbacks.onVisibleAssociationsChanged?.invoke(shown) },
+                            ) else callbacks
+                            PullToExpandCandidates(pullExpands, { pullExpand?.invoke() }, protectedVisuals.textColor,
+                                Modifier.weight(1f).fillMaxHeight(), onCollapse = pullCollapse, leadingGap = 0.dp) {
+                                FixedCandidateStrip(
+                                    candidates = if (previewAssociations) displayAssociation else displayCandidates,
+                                    associations = if (previewAssociations) emptyList() else displayAssociation,
+                                    comments = displayComments,
+                                    visuals = protectedVisuals, callbacks = stripCallbacks,
+                                    fontSize = candidateTextSize.sp,
+                                    modifier = Modifier.fillMaxSize().candidateGapTaps(),
+                                    commentMode = commentsAllowed,
+                                    commentsAreGlosses = commentsAreGlosses && state is CandidateBarState.ChineseCandidates,
+                                    highlightIndex = (state as? CandidateBarState.ChineseCandidates)?.highlightIndex ?: 0,
+                                    associationHighlight = (state as? CandidateBarState.AssociationOnly)?.highlightIndex
+                                        ?.takeUnless { previewAssociations },
+                                    showNumberLabels = showNumberLabels,
+                                    gapWindowX = splitGapX,
+                                    scrollable = state is CandidateBarState.ChineseCandidates && !isGlidePreview,
+                                    firstScreenOnly = swipeExpand,
+                                    onUserScroll = callbacks.onCandidateStripScrolled.takeUnless { swipeExpand },
+                                    onNearEnd = callbacks.onCandidateStripNearEnd,
+                                    scrollKey = (state as? CandidateBarState.ChineseCandidates)?.let { it.inputText to it.candidates.firstOrNull() },
+                                    itemPadding = candidateItemPadding,
+                                )
+                            }
+                        }
+                        com.kingzcheung.xime.settings.CandidateBarSlot.EXPAND -> {
+                            if (candidatePageExpanded || hasAnyMore || isGlidePreview) {
+                                val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
+                                action?.let {
+                                    CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
+                                        expanded = candidatePageExpanded, rotation = expansionRotation, restingFill = edgeButtonFill,
+                                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
+                                }
+                            }
+                        }
+                        com.kingzcheung.xime.settings.CandidateBarSlot.CLOSE -> {
+                            if (callbacks.onCancelInput != null) {
+                                KeyboardToolbarButton({ callbacks.onCancelInput.invoke() }, edgePressedFill,
+                                    modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
+                                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                    Icon(
+                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                        contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                                        tint = protectedVisuals.textColor,
+                                        modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
+                                    )
+                                }
+                            } else if (callbacks.onHideKeyboard != null) {
+                                KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
+                                    modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
+                                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                    Icon(
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+                                        tint = protectedVisuals.textColor,
+                                        modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             if (cancelAtLeft && closesAssociation && associationCancelCross) {
                 KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
                     modifier = Modifier.testTag("association-cancel-cross"), restingFill = edgeButtonFill,
@@ -1007,6 +1137,7 @@ fun CandidateBar(
                             slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
                     }
                 }
+            }
             }
         }
         }

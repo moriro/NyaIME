@@ -925,8 +925,18 @@ fun SwipeableKeyButton(
         val downLine = if (longSwipeDownLabels && hintsVisible && !dpHidesCorners && dpHint == null &&
             !downCornerLabel.isNullOrBlank()) fitSwipeDownLine(downCornerLabel, maxWidth.value - 6f, maxHeight.value * 0.42f,
             effectiveSwipeFontSize.value, density.fontScale) else null
+        val flickEffect = LocalKeyboardInputPreferences.current.flickVisualEffect
+        val octaCharFade = flickEffect == FlickVisualEffect.CHAR_FADE && octaFlickActive && octaDirection != OctaFlickDirection.TAP &&
+            !octaLabels?.get(octaDirection).isNullOrEmpty()
+        val discCharFade = flickEffect == FlickVisualEffect.CHAR_FADE && showDisc && discDirection != KanaFlickDirection.TAP &&
+            !discLabels?.get(discDirection).isNullOrEmpty()
         Box(Modifier.fillMaxSize().graphicsLayer {
-            alpha = (1f - if (ctrlLetter != null) ctrlFade.value else 0f) * (if (showDisc) 1f else 1f - flickFade.strongest)
+            val flickAlpha = when {
+                flickEffect != FlickVisualEffect.CHAR_FADE -> 1f
+                octaCharFade || discCharFade -> 0f
+                else -> 1f - flickFade.strongest
+            }
+            alpha = (1f - if (ctrlLetter != null) ctrlFade.value else 0f) * flickAlpha
         }, contentAlignment = if (layoutMode == ButtonLayout.COMPACT) Alignment.TopStart else Alignment.Center) {
             if (layoutMode == ButtonLayout.COMPACT) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -1228,22 +1238,54 @@ fun SwipeableKeyButton(
                 cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase())
         }
         else if (showOctaDisc && octaLabels != null) {
-            OctaDirectionIndicator(octaDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+            if (flickEffect == FlickVisualEffect.SECTOR) {
+                OctaDirectionIndicator(octaDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+            } else if (octaDirection != OctaFlickDirection.TAP) {
+                val chosen = octaLabels[octaDirection].orEmpty()
+                if (chosen.isNotEmpty()) {
+                    val origin = when (octaDirection) {
+                        OctaFlickDirection.LEFT, OctaFlickDirection.UP_LEFT, OctaFlickDirection.DOWN_LEFT -> KeyFlickOrigin.LEFT
+                        OctaFlickDirection.RIGHT, OctaFlickDirection.UP_RIGHT, OctaFlickDirection.DOWN_RIGHT -> KeyFlickOrigin.RIGHT
+                        OctaFlickDirection.UP -> KeyFlickOrigin.TOP
+                        OctaFlickDirection.DOWN -> KeyFlickOrigin.BOTTOM
+                        OctaFlickDirection.TAP -> KeyFlickOrigin.TOP
+                    }
+                    KeyFlickLabel(KeyFlickPreview(chosen, 1f, origin), resolvedText, maxWidth.value, maxHeight.value,
+                        effectiveSwipeFontSize.value, labelSize)
+                }
+            }
             DirectionDiscPreview8(octaLabels, octaDirection, resolvedBackground, resolvedText, contentScale)
         } else if (showDisc && discLabels != null) {
-            KanaDirectionIndicator(discDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+            if (flickEffect == FlickVisualEffect.SECTOR) {
+                KanaDirectionIndicator(discDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
+            } else if (discDirection != KanaFlickDirection.TAP) {
+                val chosen = discLabels[discDirection].orEmpty()
+                if (chosen.isNotEmpty()) {
+                    val origin = when (discDirection) {
+                        KanaFlickDirection.LEFT -> KeyFlickOrigin.LEFT
+                        KanaFlickDirection.RIGHT -> KeyFlickOrigin.RIGHT
+                        KanaFlickDirection.UP -> KeyFlickOrigin.TOP
+                        KanaFlickDirection.DOWN -> KeyFlickOrigin.BOTTOM
+                        KanaFlickDirection.TAP -> KeyFlickOrigin.TOP
+                    }
+                    KeyFlickLabel(KeyFlickPreview(chosen, 1f, origin), resolvedText, maxWidth.value, maxHeight.value,
+                        effectiveSwipeFontSize.value, labelSize)
+                }
+            }
             DirectionDiscPreview(discLabels, discDirection, resolvedBackground, resolvedText, contentScale)
         } else {
-            // 四向键（14 键双字母键、九键拂动）拖动时在键上画出各方向的触发夹角，手指所在扇区随距离加深（用户 11-22）。
-            if (currentActions.freeDirection) flickPreview?.let { preview ->
-                KeyFlickSector(keyFlickDragDirection(preview, currentActions.upPreviewFromTop, currentActions.downPreviewFromTop),
-                    MaterialTheme.colorScheme.primary, preview.progress)
+            if (flickEffect == FlickVisualEffect.SECTOR) {
+                flickPreview?.let { preview ->
+                    KeyFlickSector(keyFlickDragDirection(preview, currentActions.upPreviewFromTop, currentActions.downPreviewFromTop),
+                        MaterialTheme.colorScheme.primary, preview.progress)
+                }
+            } else {
+                KeyFlickLabels(flickFade, resolvedText, maxWidth.value, maxHeight.value, effectiveSwipeFontSize.value, labelSize,
+                    icons = buildMap {
+                        swipeLeftIcon?.let { put(KeyFlickOrigin.LEFT, it) }
+                        swipeRightIcon?.let { put(KeyFlickOrigin.RIGHT, it) }
+                    }, iconSizeDp = mainIconSize.value)
             }
-            KeyFlickLabels(flickFade, resolvedText, maxWidth.value, maxHeight.value, effectiveSwipeFontSize.value, labelSize,
-                icons = buildMap {
-                    swipeLeftIcon?.let { put(KeyFlickOrigin.LEFT, it) }
-                    swipeRightIcon?.let { put(KeyFlickOrigin.RIGHT, it) }
-                }, iconSizeDp = mainIconSize.value)
         }
     }
 }

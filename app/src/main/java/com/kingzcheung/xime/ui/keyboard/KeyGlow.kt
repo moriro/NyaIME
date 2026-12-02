@@ -65,11 +65,42 @@ internal fun Modifier.keyGlow(
     // 液态玻璃（玻璃开着才生效）代替按键上的视觉样式；蜂窝布局不画边线与立体材质。
     val liquidCap = applyMaterial && liquid && preferences.frostedGlass.enabled && !LocalHoneycombKeys.current &&
         com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(androidx.compose.ui.platform.LocalContext.current)
-    val paintedCap = when {
-        liquidCap -> Modifier.liquidGlassCap(cap, LocalKeyCornerRadius.current)
-        applyMaterial -> cap.visualMaterial(VisualStyles.current, LocalKeyCornerRadius.current, materialLevel)
+    val cornerRadius = LocalKeyCornerRadius.current
+    val baseCap = when {
+        liquidCap -> Modifier.liquidGlassCap(cap, cornerRadius)
+        applyMaterial -> cap.visualMaterial(VisualStyles.current, cornerRadius, materialLevel)
         else -> cap
     }
+    val borderOpacity = preferences.keyBorderOpacity
+    val paintedCap = if (applyMaterial && !LocalHoneycombKeys.current && borderOpacity > 0.001f) {
+        val palette = com.kingzcheung.xime.ui.theme.LocalMaterialPalette.current
+        val darkSurface = (palette?.surface?.let { it.red * 0.2126f + it.green * 0.7152f + it.blue * 0.0722f } ?: 0.5f) < 0.5f
+        val borderTint = when {
+            VisualStyles.current == com.kingzcheung.xime.ui.theme.VisualStyle.NEON && palette != null -> palette.accent
+            darkSurface -> Color.White
+            else -> Color.Black
+        }.copy(alpha = borderOpacity)
+        baseCap.drawWithCache {
+            val strokePx = density
+            val inset = strokePx / 2f
+            val r = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f).coerceAtLeast(0f)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = strokePx)
+            onDrawWithContent {
+                drawContent()
+                val w = (size.width - strokePx).coerceAtLeast(0f)
+                val h = (size.height - strokePx).coerceAtLeast(0f)
+                if (w > 0f && h > 0f) {
+                    drawRoundRect(
+                        color = borderTint,
+                        topLeft = Offset(inset, inset),
+                        size = Size(w, h),
+                        cornerRadius = CornerRadius(r, r),
+                        style = stroke,
+                    )
+                }
+            }
+        }
+    } else baseCap
     val glowEnabled = preferences.keyGlowEnabled
     val motionEnabled = preferences.keyAnimationEnabled && animateCap
     // 键缝动效：在键帽上登记位置、旁观按下；没开时是空的。放在键帽缩放之前，登记的是不缩放的位置。

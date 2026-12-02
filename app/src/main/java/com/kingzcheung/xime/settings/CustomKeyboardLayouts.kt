@@ -23,18 +23,20 @@ data class CustomKeyboardLayout(
     val widths: Map<String, Float> = emptyMap(),
 ) {
     /** Precomputed for the per-key preedit path; copies rebuild it with the new rows. */
-    val mergedGroups: List<String> = rows.flatten().filter { it.length > 1 }
+    val mergedGroups: List<String> = rows.flatten().filter { isLetterKey(it) && it.length > 1 }
     /** Four staggered rows of single letters (6/7/6/7, Typewise): a honeycomb, not the ten-unit frame. */
     val honeycomb: Boolean get() = rows.map { it.size } == HONEYCOMB_ROWS
 
-    /** 这个键占几格：用户调过就按调过的，否则按字母数。 */
-    fun widthOf(key: String): Float = widths[key] ?: key.length.toFloat()
+    fun nominalSpan(key: String): Float = if (isLetterKey(key)) key.length.toFloat() else 1f
+
+    /** 这个键占几格：用户调过就按调过的，否则按字母数（扩展符号键默认 1 格）。 */
+    fun widthOf(key: String): Float = widths[key] ?: nominalSpan(key)
     /**
-     * 一排按键按原本的格数（10/9/7）等比缩放后的宽度：调宽一个键，同排其它键按比例让出，
+     * 一排按键按原本的格数等比缩放后的宽度：调宽一个键，同排其它键按比例让出，
      * 整排仍占原来那么多格。键盘、编辑器和缩略预览共用这一份算法，三者看到的宽窄一致。
      */
     fun rowWidths(row: List<String>): List<Float> {
-        val nominal = row.sumOf { it.length }.toFloat().coerceAtLeast(0.001f)
+        val nominal = row.sumOf { nominalSpan(it).toDouble() }.toFloat().coerceAtLeast(0.001f)
         val total = row.sumOf { widthOf(it).toDouble() }.toFloat().coerceAtLeast(0.001f)
         return row.map { widthOf(it) * nominal / total }
     }
@@ -42,7 +44,7 @@ data class CustomKeyboardLayout(
     fun withWidth(key: String, width: Float): CustomKeyboardLayout {
         if (rows.none { key in it }) return this
         val rounded = (width.coerceIn(MIN_WIDTH, MAX_WIDTH) * 10f).roundToInt() / 10f
-        return copy(widths = if (rounded == key.length.toFloat()) widths - key else widths + (key to rounded))
+        return copy(widths = if (rounded == nominalSpan(key)) widths - key else widths + (key to rounded))
     }
 
     fun valid(): Boolean {
@@ -50,12 +52,15 @@ data class CustomKeyboardLayout(
         if (honeycomb) return (id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}"))) &&
             rows.flatten().all { it.length == 1 && it[0] in 'a'..'z' } &&
             rows.flatten().joinToString("").toSet() == ('a'..'z').toSet()
-        // 内置排列（QWJRTK、Cyletix10、Colemak）是起点，按键可以像自定义布局一样调整（方案由当前排列生成）。
-        return (id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}"))) &&
-            rows.map { row -> row.sumOf { it.length } } == (if (hasExtraSlot()) listOf(10, 10, 7) else listOf(10, 9, 7)) &&
-            rows.flatten().count { it == EMPTY_SLOT || it == ";" } <= 1 &&
-            rows.flatten().all { it == EMPTY_SLOT || it == ";" || it.length in 1..2 && it.all { c -> c in 'a'..'z' } } &&
-            rows.flatten().joinToString("").toSet() == (('a'..'z').toSet() + (if (hasSemicolon()) setOf(';') else emptySet()) + (if (EMPTY_SLOT in rows.flatten()) setOf('_') else emptySet()))
+        // 内置排列（QWJRTK、Cyletix10、Colemak）是起点，按键可以像自定义布局一样调整，也支持按排增减扩展按键。
+        if (!(id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}")))) return false
+        if (rows.size != 3 || rows.any { it.isEmpty() || it.size > MAX_KEYS_PER_ROW }) return false
+        val flat = rows.flatten()
+        if (flat.count { it == EMPTY_SLOT } > 1) return false
+        if (flat.distinct().size != flat.size) return false
+        if (!flat.all { it == EMPTY_SLOT || isLetterKey(it) || isExtraKey(it) }) return false
+        val letterChars = flat.filter(::isLetterKey).joinToString("")
+        return letterChars.length == 26 && letterChars.toSet() == ('a'..'z').toSet()
     }
     fun representative(c: Char): Char = rows.flatten().firstOrNull { c in it }?.first() ?: c
     fun encode(text: String) = text.map(::representative).joinToString("")
@@ -111,7 +116,7 @@ data class CustomKeyboardLayout(
         )
     }
     fun split(key: String): CustomKeyboardLayout {
-        if (rows.none { key in it }) return this
+        if (rows.none { key in it } || !isLetterKey(key) || key.length <= 1) return this
         // 拆开的两格平分原来那一格的宽度；默认 2 格的合并键拆完各 1 格。
         val each = widthOf(key) / key.length
         val kept = widths - key
@@ -120,6 +125,64 @@ data class CustomKeyboardLayout(
             widths = if (each == 1f) kept else kept + key.map { it.toString() to each },
         )
     }
+
+    /** 在指定排增加一个自定义扩展按键（如符号键 `'`, `-`, `/`, `,`, `.`, `?` 等）。 */
+    fun addKey(rowIndex: Int, rawKey: String, afterKey: String? = null): CustomKeyboardLayout {
+        if (honeycomb || rowIndex !in rows.indices) return this
+        val key = rawKey.trim()
+        if (!isExtraKey(key)) return this
+        if (rows.any { key in it }) return this
+        val targetRow = rows[rowIndex]
+        if (targetRow.size >= MAX_KEYS_PER_ROW) return this
+        val insertAt = afterKey?.let { targetRow.indexOf(it) }?.takeIf { it >= 0 }?.plus(1)
+            ?: if (targetRow.lastOrNull() == EMPTY_SLOT) targetRow.lastIndex else targetRow.size
+        val nextRows = rows.mapIndexed { i, r ->
+            if (i == rowIndex) r.take(insertAt) + key + r.drop(insertAt) else r
+        }
+        return copy(rows = nextRows)
+    }
+
+    /** 减少按键：扩展按键直接删除；单字母键则与同排相邻单字母键合并以减少键数同时保留 26 字母完整。 */
+    fun removeKey(key: String): CustomKeyboardLayout {
+        if (honeycomb || key == EMPTY_SLOT) return this
+        val rowIndex = rows.indexOfFirst { key in it }
+        if (rowIndex < 0) return this
+        val row = rows[rowIndex]
+        if (isExtraKey(key)) {
+            if (row.count { it != EMPTY_SLOT } <= 1) return this
+            val nextRows = rows.mapIndexed { i, r -> if (i == rowIndex) r - key else r }
+            return copy(rows = nextRows, widths = widths - key)
+        }
+        if (isLetterKey(key) && key.length == 1) {
+            val mergedRight = merge(key)
+            if (mergedRight != this) return mergedRight
+            val index = row.indexOf(key)
+            val left = row.getOrNull(index - 1)
+            if (left != null) return merge(left)
+        }
+        return this
+    }
+
+    /** 将选中按键跨排移动至上一排或下一排，自由调整每排键数。 */
+    fun moveToRow(key: String, targetRow: Int): CustomKeyboardLayout {
+        if (honeycomb || key == EMPTY_SLOT || targetRow !in rows.indices) return this
+        val sourceRow = rows.indexOfFirst { key in it }
+        if (sourceRow < 0 || sourceRow == targetRow) return this
+        if (rows[sourceRow].count { it != EMPTY_SLOT } <= 1) return this
+        if (rows[targetRow].size >= MAX_KEYS_PER_ROW) return this
+        val dest = rows[targetRow]
+        val insertAt = if (dest.lastOrNull() == EMPTY_SLOT) dest.lastIndex else dest.size
+        val nextRows = rows.mapIndexed { i, r ->
+            when (i) {
+                sourceRow -> r - key
+                targetRow -> r.take(insertAt) + key + r.drop(insertAt)
+                else -> r
+            }
+        }
+        return copy(rows = nextRows)
+    }
+
+    fun canRemoveKey(key: String): Boolean = removeKey(key) != this
     /**
      * 这个单字母键在 26 键上占的那一格的字母（和 [gestures] 同一套位置），角标按这一格出；
      * 蜂窝没有对应的 26 键位置，按字母自己。分号键挪进字母区时（Cyletix10），被挤到多出来那一格的字母
@@ -146,13 +209,21 @@ data class CustomKeyboardLayout(
     }
     fun gestures(base: Map<String, KeyGestureConfig>): Map<String, KeyGestureConfig> {
         val result = base.toMutableMap()
+        val ref = referenceRows()
         rows.forEachIndexed { rowIndex, row ->
             var column = 0
             row.forEach { key ->
                 if (key == EMPTY_SLOT) { column++; return@forEach }
+                if (isExtraKey(key)) {
+                    val source = base[key] ?: KeyGestureConfig()
+                    result[key] = source.copy(tap = GestureDef(label = key, value = key))
+                    column += 1
+                    return@forEach
+                }
                 val source = base[key.first().toString()] ?: KeyGestureConfig()
                 // Swipes keep their physical position; a honeycomb has none to keep, so each letter keeps its own.
-                val hint = if (honeycomb) source.swipeUp else base[referenceRows()[rowIndex][column].toString()]?.swipeUp
+                val refChar = ref.getOrNull(rowIndex)?.getOrNull(column)?.toString()
+                val hint = if (honeycomb) source.swipeUp else refChar?.let { base[it]?.swipeUp }
                 result[key] = source.copy(
                     tap = GestureDef(label = key, value = key.first().toString()), swipeUp = hint,
                     longPress = if (key.length == 1) source.longPress else mergedLongPress(key, base)
@@ -198,9 +269,14 @@ data class CustomKeyboardLayout(
 
     companion object {
         const val EMPTY_SLOT = "_"
+        const val MAX_KEYS_PER_ROW = 12
         /** 单键可调的最窄/最宽格数；再宽会挤压同排其它键的可点区域。 */
         const val MIN_WIDTH = 0.5f
         const val MAX_WIDTH = 3f
+        fun isLetterKey(key: String): Boolean = key.length in 1..2 && key.all { it in 'a'..'z' }
+        fun isExtraKey(key: String): Boolean =
+            key.length in 1..3 && key != EMPTY_SLOT &&
+                key.none { it == ',' || it == '/' || it.isWhitespace() || it in 'a'..'z' }
         /** 1.15.19 及以前生成的整表替换规则（字母表 → 代表字母），初始化时换成 [mergedRules]。 */
         fun legacyRule(layout: CustomKeyboardLayout) = "    - xlit/abcdefghijklmnopqrstuvwxyz/${layout.encode("abcdefghijklmnopqrstuvwxyz")}/\n"
         val HONEYCOMB_ROWS = listOf(6, 7, 6, 7)

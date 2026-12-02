@@ -114,6 +114,9 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var message by remember { mutableStateOf("") }
     var deleteId by remember { mutableStateOf<String?>(null) }
     var discard by remember { mutableStateOf(false) }
+    var showAddKeyDialog by remember { mutableStateOf(false) }
+    var addKeyRow by remember { mutableIntStateOf(1) }
+    var addKeyInput by remember { mutableStateOf("") }
     var symbols by rememberSaveable { mutableStateOf(editSymbols) }
     if (symbols) {
         com.kingzcheung.xime.ui.settings.QwertySymbolEditor(
@@ -213,10 +216,39 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                     colors = settingsSwitchColors())
             }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        addKeyRow = selected?.let { k -> layout.rows.indexOfFirst { k in it }.takeIf { it >= 0 } } ?: 1
+                        addKeyInput = ""
+                        showAddKeyDialog = true
+                    },
+                    enabled = !busy && !layout.honeycomb,
+                ) { Text("增加按键") }
+                OutlinedButton(
+                    onClick = {
+                        selected?.let { key ->
+                            val next = layout.removeKey(key)
+                            if (next != layout) {
+                                update(next)
+                                selected = null
+                            }
+                        }
+                    },
+                    enabled = !busy && selected != null && layout.canRemoveKey(selected!!),
+                ) { Text("减少按键") }
                 OutlinedButton(onClick = { selected?.let { update(layout.merge(it)) }; selected = null },
                     enabled = !busy && selected != null && layout.merge(selected!!) != layout) { Text("合并右侧") }
                 OutlinedButton(onClick = { selected?.let { update(layout.split(it)) }; selected = null },
-                    enabled = !busy && selected?.length == 2) { Text("拆分") }
+                    enabled = !busy && selected != null && CustomKeyboardLayout.isLetterKey(selected!!) && selected!!.length == 2) { Text("拆分") }
+                val selectedRow = selected?.let { k -> layout.rows.indexOfFirst { k in it }.takeIf { it >= 0 } } ?: -1
+                OutlinedButton(
+                    onClick = { selected?.let { update(layout.moveToRow(it, selectedRow - 1)) } },
+                    enabled = !busy && selected != null && selectedRow > 0 && layout.moveToRow(selected!!, selectedRow - 1) != layout,
+                ) { Text("移至上排") }
+                OutlinedButton(
+                    onClick = { selected?.let { update(layout.moveToRow(it, selectedRow + 1)) } },
+                    enabled = !busy && selected != null && selectedRow in 0..1 && layout.moveToRow(selected!!, selectedRow + 1) != layout,
+                ) { Text("移至下排") }
                 TextButton(onClick = { update(layout.copy(rows = listOf("qwertyuiop", "asdfghjkl_", "zxcvbnm").map { it.map(Char::toString) }, widths = emptyMap())); selected = null }, enabled = !busy) { Text("恢复原位") }
             }
             val adjusting = selected?.takeIf { key -> key != CustomKeyboardLayout.EMPTY_SLOT && layout.rows.any { key in it } }
@@ -234,8 +266,8 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                         steps = 24, enabled = !busy,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                     Text("宽", style = MaterialTheme.typography.labelSmall)
-                    TextButton(onClick = { update(layout.withWidth(adjusting, adjusting.length.toFloat())) },
-                        enabled = !busy && layout.widthOf(adjusting) != adjusting.length.toFloat()) { Text("默认") }
+                    TextButton(onClick = { update(layout.withWidth(adjusting, layout.nominalSpan(adjusting))) },
+                        enabled = !busy && layout.widthOf(adjusting) != layout.nominalSpan(adjusting)) { Text("默认") }
                 }
             }
             }
@@ -265,6 +297,62 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             if (message.isNotBlank()) SettingsNote(message)
         }
     }
+    }
+    if (showAddKeyDialog && id != null) {
+        val currentLayout = draft()
+        val presets = listOf("'", ";", ",", ".", "-", "/", "?", "!", ":", "@", "#", "~", "(", ")")
+            .filter { p -> currentLayout.rows.none { p in it } }
+        AlertDialog(
+            onDismissRequest = { showAddKeyDialog = false },
+            title = { Text("增加按键") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("第 1 排", "第 2 排", "第 3 排").forEachIndexed { idx, label ->
+                            FilterChip(
+                                selected = addKeyRow == idx,
+                                onClick = { addKeyRow = idx },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = addKeyInput,
+                        onValueChange = { addKeyInput = it.take(3) },
+                        label = { Text("符号或字符（1~3 位，不含字母与 , /）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (presets.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            presets.forEach { preset ->
+                                AssistChip(
+                                    onClick = { addKeyInput = preset },
+                                    label = { Text(preset) },
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                val candidate = currentLayout.addKey(addKeyRow, addKeyInput, selected)
+                TextButton(
+                    enabled = candidate != currentLayout,
+                    onClick = {
+                        update(candidate)
+                        selected = addKeyInput.trim()
+                        showAddKeyDialog = false
+                    },
+                ) { Text("添加") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddKeyDialog = false }) { Text("取消") }
+            },
+        )
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃未保存的修改？") },
         confirmButton = { TextButton(onClick = { discard = false; id = null }) { Text("放弃") } },
@@ -322,15 +410,19 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
     CompositionLocalProvider(LocalViewConfiguration provides dragConfig) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth().height(186.dp).onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-                val slot = (maxWidth - 27.dp) / 10
+                val maxUnits = maxOf(10f, layout.rows.maxOfOrNull { r -> r.sumOf { layout.nominalSpan(it).toDouble() }.toFloat() } ?: 10f)
+                val gap = 3.dp
+                val slot = (maxWidth - gap * (maxUnits - 1f)) / maxUnits
                 val positions = layout.rows.flatMapIndexed { rowIndex, row ->
                     val widths = layout.rowWidths(row)
-                    var column = (10 - row.sumOf { it.length }) / 2f
+                    val rowSpan = widths.sum()
+                    var column = (maxUnits - rowSpan) / 2f
                     row.mapIndexed { index, key ->
-                        val x = (slot + 3.dp) * column
-                        column += widths[index]
+                        val span = widths[index]
+                        val x = (slot + gap) * column
+                        column += span
                         LayoutKeyPlacement(key, x, 64.dp * rowIndex,
-                            slot * widths[index] + 3.dp * (key.length - 1))
+                            (slot * span + gap * (span - 1f)).coerceAtLeast(slot * 0.5f))
                     }
                 }
                 positions.forEach { placement ->

@@ -288,21 +288,6 @@ internal fun BoxScope.InlineQuickActionOverlay(
     accentColor: Color,
 ) {
     val density = LocalDensity.current
-    if (editor.active && showSaveHint && editor.saveBounds != Rect.Zero && editor.dragging == null) {
-        // 放在保存图标左侧同一行，避免盖住下方编辑控制条里的「显示标题」按钮。
-        val anchorLeft = editor.toLocal(Offset(editor.saveBounds.left, editor.saveBounds.center.y))
-        val rootWidth = editor.rootCoordinates?.size?.width ?: 0
-        val hintHalfH = with(density) { 14.dp.toPx() }
-        val gapPx = with(density) { 6.dp.toPx() }
-        Text("点此保存", color = if (textColor.luminance() > .5f) Color.Black else Color.White,
-            fontSize = 12.sp, modifier = Modifier
-                .align(AbsoluteAlignment.TopRight)
-                .absoluteOffset { IntOffset((anchorLeft.x - rootWidth - gapPx).roundToInt().coerceAtMost(-4),
-                    (anchorLeft.y - hintHalfH).roundToInt().coerceAtLeast(2)) }
-                .zIndex(20f).shadow(4.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp)).background(textColor.copy(alpha = .95f))
-                .padding(horizontal = 10.dp, vertical = 5.dp).testTag("quick-actions-save-hint"))
-    }
     val id = editor.dragging ?: return
     val action = actions.firstOrNull { it.item.id == id } ?: return
     val bounds = editor.dragBounds
