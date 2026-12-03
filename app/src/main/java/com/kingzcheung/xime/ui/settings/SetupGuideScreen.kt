@@ -481,107 +481,109 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
         )
     }
 
-    // 1. 输入方案：横向选择大类（全拼/双拼/五笔）及其子方案、布局，并在下方实时预览
+    // 1. 先选面板规格，再直接选具体输入方案（全拼 / 各双拼 / 五笔86 / 五笔98），实时预览
     GuideHeading("输入方案")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOfNotNull(
-            Triple(TypingWay.FULL_PINYIN, "全拼", "zhongguo"),
-            Triple(TypingWay.DOUBLE_PINYIN, "双拼", "两键一字"),
-            Triple(TypingWay.WUBI, "五笔", "按字形拆码"),
-            Triple(TypingWay.KEEP, "保持${facts.typingName}", "不改方案").takeIf { facts.typing == TypingWay.KEEP },
-        ).forEach { (way, title, sub) ->
-            HorizontalChoiceChip(
-                selected = answers.typing == way,
-                title = title,
+    val availableKeyboards = buildList {
+        add(KeyboardWay.QWERTY)
+        add(KeyboardWay.K14)
+        add(KeyboardWay.T9)
+        if (facts.keyboard == KeyboardWay.KEEP) add(KeyboardWay.KEEP)
+    }
+    val selectedKeyboard = if (answers.keyboard in availableKeyboards) answers.keyboard
+    else SetupGuidePlanner.keyboardOf(facts, answers)
+
+    HorizontalRadioRow(
+        options = availableKeyboards.map { way ->
+            val title = if (way == KeyboardWay.KEEP) "保持${facts.keyboardName.ifEmpty { "当前" }}" else way.title
+            val sub = when (way) {
+                KeyboardWay.QWERTY -> "标准全键盘"
+                KeyboardWay.K14 -> "双字母大键"
+                KeyboardWay.T9 -> "单手数字键"
+                KeyboardWay.KEEP -> "不换布局"
+            }
+            HorizontalRadioOption(
+                value = way,
+                label = title,
                 subtitle = sub,
-                tag = "setup-typing:$way",
-                onClick = { onAnswers(answers.copy(typing = way)) },
+                testTag = "setup-keyboard:$way",
             )
-        }
-    }
-    if (answers.typing == TypingWay.DOUBLE_PINYIN && facts.doublePinyinChoices.isNotEmpty()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            facts.doublePinyinChoices.forEach { choice ->
-                HorizontalChoiceChip(
-                    selected = answers.doublePinyin == choice.id,
-                    title = choice.name,
-                    subtitle = choice.example,
-                    tag = "setup-double-pinyin:${choice.id}",
-                    onClick = { onAnswers(answers.copy(doublePinyin = choice.id)) },
-                )
-            }
-        }
-    }
-    if (answers.typing == TypingWay.WUBI && facts.typing != TypingWay.WUBI) {
-        fun where(installed: Boolean, mb: Int) = if (installed) "已安装" else "需下载约 ${mb}MB"
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(
-                Triple(SetupGuidePlanner.WUBI, "五笔86", where(facts.wubiInstalled, 2)),
-                Triple(SetupGuidePlanner.WUBI98, "五笔98", where(facts.wubi98Installed, 1)),
-            ).forEach { (id, title, sub) ->
-                HorizontalChoiceChip(
-                    selected = answers.wubi == id,
-                    title = title,
-                    subtitle = sub,
-                    tag = "setup-wubi:$id",
-                    onClick = { onAnswers(answers.copy(wubi = id)) },
-                )
-            }
-        }
-    }
-    val keyboards = SetupGuidePlanner.keyboards(facts, answers)
-    val keyboard = SetupGuidePlanner.keyboardOf(facts, answers)
-    if (keyboards.isNotEmpty()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            keyboards.forEach { way ->
-                val title = if (way == KeyboardWay.KEEP) "保持${facts.keyboardName.ifEmpty { "当前" }}" else way.title
-                val sub = when (way) {
-                    KeyboardWay.QWERTY -> "标准全键盘"
-                    KeyboardWay.K14 -> "双字母大键"
-                    KeyboardWay.T9 -> "单手数字键"
-                    KeyboardWay.KEEP -> "不换布局"
+        },
+        selected = selectedKeyboard,
+        onSelect = { nextKeyboard ->
+            var nextTyping = answers.typing
+            var nextDp = answers.doublePinyin
+            if (nextKeyboard != KeyboardWay.QWERTY && nextKeyboard != KeyboardWay.KEEP) {
+                if (nextTyping == TypingWay.WUBI) {
+                    nextTyping = TypingWay.FULL_PINYIN
+                } else if (nextTyping == TypingWay.DOUBLE_PINYIN) {
+                    val currentChoice = facts.doublePinyinChoices.firstOrNull { it.id == nextDp }
+                    if (currentChoice?.lettersOnly == true) {
+                        val fallback = facts.doublePinyinChoices.firstOrNull { !it.lettersOnly }
+                        if (fallback != null) nextDp = fallback.id else nextTyping = TypingWay.FULL_PINYIN
+                    }
                 }
-                HorizontalChoiceChip(
-                    selected = keyboard == way,
-                    title = title,
-                    subtitle = sub,
-                    tag = "setup-keyboard:$way",
-                    onClick = { onAnswers(answers.copy(keyboard = way)) },
+            }
+            onAnswers(answers.copy(keyboard = nextKeyboard, typing = nextTyping, doublePinyin = nextDp))
+        },
+    )
+
+    val schemeOptions = buildList<HorizontalRadioOption<String>> {
+        add(HorizontalRadioOption("FULL_PINYIN", "全拼", "zhongguo", testTag = "setup-typing:FULL_PINYIN"))
+        facts.doublePinyinChoices
+            .filter { selectedKeyboard == KeyboardWay.QWERTY || !it.lettersOnly }
+            .forEach { choice ->
+                add(
+                    HorizontalRadioOption(
+                        value = "DP:${choice.id}",
+                        label = choice.name,
+                        subtitle = choice.example,
+                        testTag = "setup-double-pinyin:${choice.id}",
+                    )
                 )
             }
+        if (selectedKeyboard == KeyboardWay.QWERTY && facts.typing != TypingWay.WUBI) {
+            fun where(installed: Boolean, mb: Int) = if (installed) "已安装" else "需下载约 ${mb}MB"
+            add(HorizontalRadioOption("WUBI:${SetupGuidePlanner.WUBI}", "五笔86", where(facts.wubiInstalled, 2), testTag = "setup-wubi:${SetupGuidePlanner.WUBI}"))
+            add(HorizontalRadioOption("WUBI:${SetupGuidePlanner.WUBI98}", "五笔98", where(facts.wubi98Installed, 1), testTag = "setup-wubi:${SetupGuidePlanner.WUBI98}"))
+        }
+        if (facts.typing == TypingWay.KEEP) {
+            add(HorizontalRadioOption("KEEP", "保持${facts.typingName}", "不改方案", testTag = "setup-typing:KEEP"))
         }
     }
+    val selectedSchemeKey = when (answers.typing) {
+        TypingWay.FULL_PINYIN -> "FULL_PINYIN"
+        TypingWay.DOUBLE_PINYIN -> "DP:${answers.doublePinyin}"
+        TypingWay.WUBI -> "WUBI:${answers.wubi}"
+        TypingWay.KEEP -> "KEEP"
+    }.let { key -> if (schemeOptions.any { it.value == key }) key else "FULL_PINYIN" }
+
+    HorizontalRadioRow(
+        options = schemeOptions,
+        selected = selectedSchemeKey,
+        onSelect = { key ->
+            when {
+                key == "FULL_PINYIN" -> onAnswers(answers.copy(typing = TypingWay.FULL_PINYIN))
+                key == "KEEP" -> onAnswers(answers.copy(typing = TypingWay.KEEP))
+                key.startsWith("DP:") -> {
+                    val dpId = key.removePrefix("DP:")
+                    val dpChoice = facts.doublePinyinChoices.firstOrNull { it.id == dpId }
+                    val kb = if (dpChoice?.lettersOnly == true) KeyboardWay.QWERTY else selectedKeyboard
+                    onAnswers(answers.copy(typing = TypingWay.DOUBLE_PINYIN, doublePinyin = dpId, keyboard = kb))
+                }
+                key.startsWith("WUBI:") -> {
+                    val wubiId = key.removePrefix("WUBI:")
+                    onAnswers(answers.copy(typing = TypingWay.WUBI, wubi = wubiId, keyboard = KeyboardWay.QWERTY))
+                }
+            }
+        },
+    )
     SchemePreviewCard(
         typing = answers.typing,
         typingName = facts.typingName,
         doublePinyinId = answers.doublePinyin,
         doublePinyinChoices = facts.doublePinyinChoices,
         wubiId = answers.wubi,
-        keyboard = keyboard,
+        keyboard = selectedKeyboard,
     )
 
     // 2. 候选栏样式：横向选择候选栏按钮方案与拼音位置，下方实时预览
@@ -640,7 +642,7 @@ private fun AnswerSection(facts: SetupFacts, answers: SetupAnswers, onAnswers: (
         }
     }
     // 选了九键就不再问一遍。全拼、双拼不管用不用九键都要词组模型（26 键整句也用它，11-15），这题只定新下哪一档。
-    if (keyboard != KeyboardWay.T9) GuideQuestion("也用九键打字吗？", listOf(
+    if (selectedKeyboard != KeyboardWay.T9) GuideQuestion("也用九键打字吗？", listOf(
         Triple(true, "用九键", "九键按整句常用说法组词，长句更容易一次打对；需要整句组词模型"),
         Triple(false, "不用九键", if (SetupGuidePlanner.usesPinyin(facts, answers)) "只用 26 键、14 键或手写；拼音整句照样用整句组词模型，新下的用精简档"
             else "只用 26 键、14 键或手写，不留整句组词模型"),

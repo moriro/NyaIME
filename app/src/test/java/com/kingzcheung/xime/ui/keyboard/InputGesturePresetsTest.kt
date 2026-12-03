@@ -80,7 +80,7 @@ class InputGesturePresetsTest {
 
     @Test fun `keyboard swipe switch says why it cannot be turned on`() {
         assertNotNull(CursorChoices.keyboardSwipeLock(base))
-        assertEquals("已被「英文滑行」锁定", CursorChoices.keyboardSwipeLock(
+        assertEquals("与「英文滑行」冲突", CursorChoices.keyboardSwipeLock(
             base.copy(cursorGesture = CursorGestureMode.NONE, glideTyping = true)))
         assertNull(CursorChoices.keyboardSwipeLock(base.copy(cursorGesture = CursorGestureMode.NONE)))
         // 已经开着时不锁，关掉总行。
@@ -99,23 +99,23 @@ class InputGesturePresetsTest {
         }
         assertNotNull(InputGestureLocks.lockFor(base.copy(glideTyping = true),
             InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD))
-        assertEquals("已被「键盘面板滑动光标」锁定", InputGestureLocks.lockFor(base.copy(cursorGesture = CursorGestureMode.KEYBOARD),
+        assertEquals("与「键盘面板滑动光标」冲突", InputGestureLocks.lockFor(base.copy(cursorGesture = CursorGestureMode.KEYBOARD),
             InputGestureLock.Option.GLIDE_TYPING, true)?.message)
-        assertEquals("已被「按键角标的符号和数字：长按输入」锁定", InputGestureLocks.lockFor(everything,
+        assertEquals("与「按键角标的符号和数字：长按输入」冲突", InputGestureLocks.lockFor(everything,
             InputGestureLock.Option.T9_FLICK_LETTERS, false)?.message)
         // Shift：先开的锁住另一个。
-        assertEquals("已被「ing 放在 Shift 键上」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinSemicolonOnShift = true),
+        assertEquals("与「ing 放在 Shift 键上」冲突", InputGestureLocks.lockFor(base.copy(doublePinyinSemicolonOnShift = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
-        assertEquals("已被「Shift 键分词」锁定", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
+        assertEquals("与「Shift 键分词」冲突", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
             InputGestureLock.Option.SEMICOLON_ON_SHIFT, true)?.message)
         assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true))
         assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.SEMICOLON_ON_SHIFT, true))
         // 双拼辅助码打字时把 Shift 键变成「辅」，和 Shift 键分词互锁；辅助码开着时它说了算。
-        assertEquals("已被「双拼辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true),
+        assertEquals("与「双拼辅助码」冲突", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
-        assertEquals("已被「Shift 键分词」锁定", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
+        assertEquals("与「Shift 键分词」冲突", InputGestureLocks.lockFor(base.copy(shiftSyllableSplit = true),
             InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true)?.message)
-        assertEquals("已被「双拼辅助码」锁定", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
+        assertEquals("与「双拼辅助码」冲突", InputGestureLocks.lockFor(base.copy(doublePinyinAuxCode = true, shiftSyllableSplit = true),
             InputGestureLock.Option.SHIFT_SYLLABLE_SPLIT, true)?.message)
         assertNull(InputGestureLocks.lockFor(base, InputGestureLock.Option.DOUBLE_PINYIN_AUX_CODE, true))
     }
@@ -123,11 +123,11 @@ class InputGesturePresetsTest {
     @Test fun `twenty six key glide locks corner symbols to long press and says which glide`() {
         val glide = base.copy(glideTyping = true)
         assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(glide))
-        assertEquals("已被「英文滑行」锁定", InputGestureLocks.glideCornerLock(glide)?.message)
-        assertEquals("已被「中文滑行」锁定", InputGestureLocks.glideCornerLock(base.copy(chineseGlideTyping = true))?.message)
+        assertEquals("与「英文滑行」冲突", InputGestureLocks.glideCornerLock(glide)?.message)
+        assertEquals("与「中文滑行」冲突", InputGestureLocks.glideCornerLock(base.copy(chineseGlideTyping = true))?.message)
         // 用户 11-11「只有九键不会跳转」：九键滑行占了 2～9 键的滑动，同样锁成长按；整个键盘滑动移光标时九键不滑行，不锁。
         val nine = base.copy(t9GlideTyping = true)
-        assertEquals("已被「九键滑行」锁定", InputGestureLocks.glideCornerLock(nine)?.message)
+        assertEquals("与「九键滑行」冲突", InputGestureLocks.glideCornerLock(nine)?.message)
         assertEquals(CornerInputChoice.LONG_PRESS, CornerInputChoice.of(CornerInputChoice.SWIPE.applyTo(nine)))
         assertEquals("关掉九键滑行，存的选择照旧", CornerInputChoice.SWIPE, CornerInputChoice.of(nine.copy(t9GlideTyping = false)))
         assertNull(InputGestureLocks.glideCornerLock(nine.copy(cursorGesture = CursorGestureMode.KEYBOARD)))

@@ -1,8 +1,10 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -45,7 +52,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.keyboard.preeditTabOutline
 import androidx.compose.ui.unit.sp
@@ -155,6 +164,11 @@ fun SettingsItem(
     statusTone: SettingsStatusTone = SettingsStatusTone.NEUTRAL,
     /** 搜索定位和测试标签用的名字，见 [SettingsSection]。 */
     searchKey: String = title,
+    /** 与某项设置冲突时在下方显示可点击跳转的「与「...」冲突」。 */
+    conflictWith: String? = null,
+    conflictDetail: String? = null,
+    /** 设置存在已知限制或注意事项时在下方显示小字说明。 */
+    issueNote: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -191,6 +205,8 @@ fun SettingsItem(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (conflictWith != null) SettingsConflictNote(conflictWith, conflictDetail)
+            if (!issueNote.isNullOrBlank()) SettingsIssueNote(issueNote)
         }
         if (status != null) {
             Spacer(Modifier.width(12.dp))
@@ -239,8 +255,13 @@ fun SettingsToggleItem(
     costItem: com.kingzcheung.xime.settings.PerformanceCosts.Item? = null,
     /** [costItem] 下面再加的代价行（如同一组模糊音在九键上的代价）。 */
     extraCost: (@Composable () -> Unit)? = null,
+    /** 与某项设置冲突时置灰并显示「与「...」冲突」（点击跳过去）。 */
+    conflictWith: String? = null,
+    conflictDetail: String? = null,
+    /** 设置存在已知问题或限制时在下方显示小字说明。 */
+    issueNote: String? = null,
 ) {
-    val locked = lockMessage != null
+    val locked = lockMessage != null || conflictWith != null
     Row(
         modifier = Modifier
             .settingsSearchAnchor(searchKey)
@@ -281,7 +302,9 @@ fun SettingsToggleItem(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (conflictWith != null) SettingsConflictNote(conflictWith, conflictDetail)
             if (lockMessage != null) SettingsLockNote(lockMessage)
+            if (!issueNote.isNullOrBlank()) SettingsIssueNote(issueNote)
             costItem?.let { PerformanceCostNote(it) }
             extraCost?.invoke()
         }
@@ -325,11 +348,302 @@ internal fun settingsSwitchColors(): SwitchColors {
     )
 }
 
-/** 被锁住的设置下面那一行「已被…锁定」，各页统一样式。「」里写的那项设置点一下跳过去，在那边关掉就解锁。 */
+/** 被锁住的设置下面那一行「与…冲突 / 已被…锁定」，各页统一样式。「」里写的那项设置点一下跳过去，在那边关掉就解锁。 */
 @Composable
 fun SettingsLockNote(message: String, modifier: Modifier = Modifier) {
     Text(settingsJumpText(message, null, MaterialTheme.colorScheme.error), style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error, modifier = modifier.padding(top = 2.dp).testTag("settings-lock:$message"))
+}
+
+/** 标准化冲突提示：「与「conflictTarget」冲突」，点击「conflictTarget」可跳转并高亮目标设置。 */
+@Composable
+fun SettingsConflictNote(
+    conflictTarget: String,
+    detail: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val text = if (detail.isNullOrBlank()) "与「$conflictTarget」冲突" else "与「$conflictTarget」冲突：$detail"
+    Text(
+        text = settingsJumpText(text, null, MaterialTheme.colorScheme.error),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error,
+        modifier = modifier.padding(top = 2.dp).testTag("settings-conflict:$conflictTarget"),
+    )
+}
+
+/** 设置存在问题/已知局限或注意事项时的底下小字说明。 */
+@Composable
+fun SettingsIssueNote(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val tint = if (dark) Color(0xFFFFCA7A) else Color(0xFF9A5B00)
+    Text(
+        text = "⚠ $message",
+        style = MaterialTheme.typography.bodySmall,
+        color = tint,
+        modifier = modifier.padding(top = 2.dp),
+    )
+}
+
+internal data class HorizontalRadioOption<T>(
+    val value: T,
+    val label: String,
+    val subtitle: String? = null,
+    val enabled: Boolean = true,
+    val testTag: String? = null,
+    val searchAnchor: String? = null,
+)
+
+/**
+ * 横向单选控件（○ / ◉）：选项横向排列，选中项下方可直接在 [expandedContent] 中展开对应的细项设置（如透明度、强度等）。
+ */
+@Composable
+internal fun <T> HorizontalRadioRow(
+    options: List<HorizontalRadioOption<T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    expandedContent: (@Composable (T) -> Unit)? = null,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val outline = MaterialTheme.colorScheme.outline
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { opt ->
+                val isSelected = selected == opt.value
+                val bg = when {
+                    !opt.enabled -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.surface
+                }
+                val borderColor = when {
+                    isSelected -> primary
+                    !opt.enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                }
+                val fgColor = when {
+                    !opt.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = bg,
+                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
+                    modifier = Modifier
+                        .heightIn(min = if (opt.subtitle != null) 48.dp else 38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .let { m -> if (opt.searchAnchor != null) m.settingsSearchAnchor(opt.searchAnchor) else m }
+                        .selectable(
+                            selected = isSelected,
+                            enabled = opt.enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(opt.value) },
+                        )
+                        .let { m -> if (opt.testTag != null) m.testTag(opt.testTag) else m },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // 圆形单选框 ○ / ◉
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isSelected) primary else if (opt.enabled) outline else outline.copy(alpha = 0.4f),
+                                    shape = CircleShape,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(primary),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = fgColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!opt.subtitle.isNullOrEmpty()) {
+                                Text(
+                                    text = opt.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (expandedContent != null) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    expandedContent(selected)
+                }
+            }
+        }
+    }
+}
+
+internal data class HorizontalCheckboxOption<T>(
+    val value: T,
+    val label: String,
+    val checked: Boolean,
+    val subtitle: String? = null,
+    val enabled: Boolean = true,
+    val testTag: String? = null,
+    val searchAnchor: String? = null,
+)
+
+/**
+ * 横向多选控件（☐ / ☑）：选项横向排列，勾选后下方可直接在 [expandedContent] 中展开对应的细项设置。
+ */
+@Composable
+internal fun <T> HorizontalCheckboxRow(
+    options: List<HorizontalCheckboxOption<T>>,
+    onToggle: (T, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    expandedContent: (@Composable () -> Unit)? = null,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val outline = MaterialTheme.colorScheme.outline
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { opt ->
+                val bg = when {
+                    !opt.enabled -> MaterialTheme.colorScheme.surfaceContainerLowest
+                    opt.checked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    else -> MaterialTheme.colorScheme.surface
+                }
+                val borderColor = when {
+                    opt.checked -> primary
+                    !opt.enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    else -> MaterialTheme.colorScheme.outlineVariant
+                }
+                val fgColor = when {
+                    !opt.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    opt.checked -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = bg,
+                    border = BorderStroke(if (opt.checked) 1.5.dp else 1.dp, borderColor),
+                    modifier = Modifier
+                        .heightIn(min = if (opt.subtitle != null) 48.dp else 38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .let { m -> if (opt.searchAnchor != null) m.settingsSearchAnchor(opt.searchAnchor) else m }
+                        .toggleable(
+                            value = opt.checked,
+                            enabled = opt.enabled,
+                            role = Role.Checkbox,
+                            onValueChange = { onToggle(opt.value, it) },
+                        )
+                        .let { m -> if (opt.testTag != null) m.testTag(opt.testTag) else m },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // 方形多选框 ☐ / ☑
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(if (opt.checked) primary else Color.Transparent)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (opt.checked) primary else if (opt.enabled) outline else outline.copy(alpha = 0.4f),
+                                    shape = RoundedCornerShape(4.dp),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (opt.checked) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = onPrimary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Column {
+                            Text(
+                                text = opt.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (opt.checked) FontWeight.SemiBold else FontWeight.Medium,
+                                color = fgColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (!opt.subtitle.isNullOrEmpty()) {
+                                Text(
+                                    text = opt.subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (expandedContent != null) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    expandedContent()
+                }
+            }
+        }
+    }
 }
 
 @Composable

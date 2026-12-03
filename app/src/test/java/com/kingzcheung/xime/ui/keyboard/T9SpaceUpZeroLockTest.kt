@@ -31,13 +31,13 @@ class T9SpaceUpZeroLockTest {
 
     @Test fun zeroOnLocksSwipeCancel() {
         val p = voice.copy(t9SpaceSwipeUpZero = true)
-        assertEquals("已被「九键与 14 键 › 空格上滑输入 0」锁定", cancelLock(p)?.message)
+        assertEquals("与「九键与 14 键 › 空格上滑输入 0」冲突", cancelLock(p)?.message)
         assertNull(zeroLock(p))
     }
 
     @Test fun swipeCancelOnLocksZero() {
         val p = voice.copy(voiceSwipeCancel = true)
-        assertEquals("已被「长按空格 › 上滑取消」锁定", zeroLock(p)?.message)
+        assertEquals("与「长按空格 › 上滑取消」冲突", zeroLock(p)?.message)
         assertNull(cancelLock(p))
     }
 

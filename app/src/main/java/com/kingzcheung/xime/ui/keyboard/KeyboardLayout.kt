@@ -203,12 +203,17 @@ fun KeyboardLayout(
     } else null
     // 注音（大千）：11 列，下面三行 10 键缩进半键，没有 Shift，删除键在第四行末尾。
     val zhuyin = !isAsciiMode && uiState.inputProfile.layout.kind == com.kingzcheung.xime.settings.LayoutKind.ZHUYIN
-    // 数字行（默认关）：字母上方一排，键和顺序在「按键符号 → 数字行」里改；注音不加（见 [numberRowShown]）。
+    val isFullPanelCustom = letterLayout?.fullPanel == true
+    // 数字行（默认关）：全键盘自定义布局若带 numberRow 则按自定义布局显示；否则按全局数字行开关。
     val numberRowPrefs = LocalKeyboardInputPreferences.current
-    val numberKeys = remember(numberRowPrefs.numberRow, zhuyin, numberRowPrefs.sideSymbols) {
-        if (numberRowShown(numberRowPrefs.numberRow, zhuyin)) numberRowPrefs.numberRowKeys() else emptyList()
+    val numberKeys = remember(numberRowPrefs.numberRow, zhuyin, numberRowPrefs.sideSymbols, isFullPanelCustom, letterLayout?.numberRow) {
+        when {
+            isFullPanelCustom -> letterLayout?.numberRow.orEmpty()
+            numberRowShown(numberRowPrefs.numberRow, zhuyin) -> numberRowPrefs.numberRowKeys()
+            else -> emptyList()
+        }
     }
-    val numberRowWeight = if (numberKeys.isEmpty()) 0f else numberRowHeightWeight(numberRowPrefs.numberRowFullHeight)
+    val numberRowWeight = if (numberKeys.isEmpty()) 0f else if (isFullPanelCustom) 1f else numberRowHeightWeight(numberRowPrefs.numberRowFullHeight)
     val metricContext = LocalContext.current
     val metricDisplay = LocalView.current.display
     val metricConfiguration = LocalConfiguration.current
@@ -715,10 +720,41 @@ fun KeyboardLayout(
                             if (isVoiceMode && !isVoiceSticky) {
                                 DummyKeyboardRow(
                                     keys = numberKeys,
-                                    keySpans = numberRowSpans(numberKeys.size, numberSplitAt),
+                                    keySpans = if (isFullPanelCustom) letterLayout?.rowWidths(numberKeys) else numberRowSpans(numberKeys.size, numberSplitAt),
                                     weightedLetters = false,
                                     keyBackgroundColor = keyBackgroundColor.copy(alpha = 0.5f),
                                     keyboardBackgroundColor = keyboardBackgroundColor,
+                                    splitAt = numberSplitAt, splitGap = splitGapDp, splitRow = NUMBER_ROW_SPLIT_ROW,
+                                )
+                            } else if (isFullPanelCustom) {
+                                KeyboardRowWithConfig(
+                                    keys = numberKeys,
+                                    keySpans = letterLayout?.rowWidths(numberKeys),
+                                    onKeyPress = { keyStr ->
+                                        if (keyStr.length == 1 && keyStr[0] in '0'..'9') {
+                                            (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(keyStr)
+                                        } else {
+                                            onKeyPress(keyStr)
+                                        }
+                                    },
+                                    config = KeyboardRowConfig(
+                                        keyBackgroundColor = keyBackgroundColor,
+                                        keyTextColor = keyTextColor,
+                                        keyboardBackgroundColor = keyboardBackgroundColor,
+                                        shadowEnabled = shadowEnabled,
+                                        shadowElevation = shadowElevation,
+                                        shadowShapeRadius = shadowShapeRadius,
+                                    ),
+                                    isShifted = isShifted,
+                                    isAsciiMode = isAsciiMode,
+                                    onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                    onKeyPressDown = onKeyPressDown,
+                                    onKeyRelease = onKeyRelease,
+                                    swipeDownHintsEnabled = swipeDownHintsEnabled,
+                                    swipeUpHintsEnabled = swipeUpHintsEnabled,
+                                    onCommitText = onCommitText,
+                                    onGestureAction = onGestureAction,
+                                    configVersion = cfgVer,
                                     splitAt = numberSplitAt, splitGap = splitGapDp, splitRow = NUMBER_ROW_SPLIT_ROW,
                                 )
                             } else {
@@ -758,7 +794,7 @@ fun KeyboardLayout(
                             val row0 = renderRows.getOrElse(0) { listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p") }
                             KeyboardRowWithConfig(
                                 keys = row0,
-                                keySpans = renderSpans?.getOrNull(0),
+                                keySpans = renderSpans?.getOrNull(0) ?: if (isFullPanelCustom) letterLayout?.rowWidths(row0) else null,
                                 edgeInset = if (honeycomb) (splitCellDp / 2f).dp else 0.dp,
                                 onKeyPress = onKeyPress,
                                 config = KeyboardRowConfig(
@@ -816,7 +852,7 @@ fun KeyboardLayout(
                                 row1Inset.value, (standardRowEndInset ?: row1Inset).value)
                             KeyboardRowWithConfig(
                                 keys = row1,
-                                keySpans = renderSpans?.getOrNull(1),
+                                keySpans = renderSpans?.getOrNull(1) ?: if (isFullPanelCustom) letterLayout?.rowWidths(row1) else null,
                                 onKeyPress = onKeyPress,
                                 config = KeyboardRowConfig(
                                     keyBackgroundColor = keyBackgroundColor,
@@ -894,6 +930,92 @@ fun KeyboardLayout(
                                 onGestureAction = onGestureAction,
                                 configVersion = cfgVer,
                             )
+                        }
+                    } else if (isFullPanelCustom) {
+                        val row2Keys = renderRows.getOrElse(2) { emptyList() }
+                        val row2Widths = letterLayout?.rowWidths(row2Keys)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            val row2Actions = LocalKeyboardInputActions.current
+                            row2Keys.forEachIndexed { idx, key ->
+                                val w = (row2Widths?.getOrNull(idx) ?: letterLayout?.widthOf(key) ?: 1f).coerceAtLeast(0.1f)
+                                when (key) {
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.SHIFT.token -> {
+                                        SemicolonShiftKey(
+                                            ingActive = ingOnShift,
+                                            auxActive = auxOnShift,
+                                            onKeyPress = onKeyPress,
+                                            onKeyPressDown = onKeyPressDown,
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            textColor = specialKeyTextColor,
+                                            modifier = Modifier.weight(w).fillMaxHeight(),
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        ) {
+                                            ShiftCapsKeyButton(
+                                                viewModel = viewModel,
+                                                shiftMode = shiftMode,
+                                                onKeyPress = onKeyPress,
+                                                onKeyPressDown = onKeyPressDown,
+                                                backgroundColor = specialKeyBackgroundColor,
+                                                iconColor = specialKeyTextColor,
+                                                accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme),
+                                                panelColor = keyboardBackgroundColor,
+                                                modifier = Modifier.weight(w).fillMaxHeight(),
+                                                shadowEnabled = shadowEnabled,
+                                                shadowElevation = shadowElevation,
+                                                shadowShapeRadius = shadowShapeRadius,
+                                                composingSplit = shiftComposingSplit,
+                                                composingSplitLabel = if (shiftSplit) "分词" else SYLLABLE_SEPARATOR,
+                                                splitRedundant = if (shiftSplit && candidateState != null) {
+                                                    { candidateState.value.inputText.endsWith(SYLLABLE_SEPARATOR) }
+                                                } else null,
+                                                tapKey = CHOONPU_INPUT.takeIf { choonpuOnShift },
+                                                tapLabel = CHOONPU_KEY.takeIf { choonpuOnShift },
+                                            )
+                                        }
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.DELETE.token -> {
+                                        deleteKey(Modifier.weight(w))
+                                    }
+                                    else -> {
+                                        val fnKey = com.kingzcheung.xime.settings.CustomFunctionKey.fromToken(key)
+                                        val displayText = fnKey?.label ?: KeysConfigHelper.getKeyDisplayLabel(
+                                            key, isAsciiMode,
+                                            isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels
+                                        )
+                                        val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
+                                        val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
+                                            key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted
+                                        )
+                                        SwipeableKeyButton(
+                                            layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
+                                            followSymbolSwipeDirection = true,
+                                            text = displayText,
+                                            letterGroup = if (isShifted) key.uppercase() else key,
+                                            onLetterSelection = onKeyPress,
+                                            onClick = {
+                                                if (fnKey != null) row2Actions.onLetterSwipeAction?.invoke(fnKey.actionId)
+                                                else onKeyPress(commitValue)
+                                            },
+                                            backgroundColor = if (fnKey != null) specialKeyBackgroundColor else keyBackgroundColor,
+                                            textColor = if (fnKey != null) specialKeyTextColor else keyTextColor,
+                                            modifier = Modifier.weight(w).testTag("qwerty-key:$key"),
+                                            onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                            onPress = { onKeyPressDown?.invoke(key) },
+                                            onRelease = { onKeyRelease?.invoke(key) },
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     } else {
                         Row(
@@ -1182,7 +1304,7 @@ fun KeyboardLayout(
                     val commaLongPress = zhuyinCommaLongPressItems(zhuyin, isAsciiMode, KeysConfigHelper.getKeyGesture("'", isAsciiMode))
                     @Composable
                     fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false,
-                        longPress: List<String>? = null, configKey: String = ",") {
+                        longPress: List<String>? = null, configKey: String = ",", weight: Float = bottom.punctuation) {
                         val customItems = KeysConfigHelper.getCharKeySymbols(configKey, isAsciiMode)
                         val hasCustom = customItems.any { it.isNotEmpty() }
                         val upSymbol = if (hasCustom) customItems.getOrNull(0).orEmpty() else key.alternate
@@ -1199,7 +1321,7 @@ fun KeyboardLayout(
                             onClick = { commitPunctuation(key.primary) },
                             backgroundColor = keyBackgroundColor,
                             textColor = keyTextColor,
-                            modifier = Modifier.weight(bottom.punctuation).testTag(tag),
+                            modifier = Modifier.weight(weight).testTag(tag),
                             swipeText = upSymbol.ifEmpty { null },
                             symbolInputText = upSymbol.ifEmpty { null },
                             onSwipe = if (upSymbol.isEmpty()) null else { _ ->
@@ -1228,12 +1350,192 @@ fun KeyboardLayout(
                         }
                     }
                     // 第四行（控制行）
+                    val customBottomRow = if (isFullPanelCustom) letterLayout?.bottomRow?.takeIf { it.isNotEmpty() } else null
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f),
                     ) {
-                        if (isVoiceMode && !isVoiceSticky) {
+                        if (customBottomRow != null && !(isVoiceMode && !isVoiceSticky)) {
+                            val bottomWidths = letterLayout!!.rowWidths(customBottomRow)
+                            val bottomActions = LocalKeyboardInputActions.current
+                            customBottomRow.forEachIndexed { idx, key ->
+                                val w = (bottomWidths.getOrNull(idx) ?: letterLayout.widthOf(key)).coerceAtLeast(0.1f)
+                                when (key) {
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.SYMBOL.token -> {
+                                        KeyboardModeKey(
+                                            slot = 1,
+                                            onKeyPress = onKeyPress,
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            textColor = specialKeyTextColor,
+                                            modifier = Modifier.weight(w),
+                                            onKeyPressDown = onKeyPressDown,
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                            ctrlTargets = shiftSlideTargets,
+                                            onCtrlShortcut = { letter ->
+                                                onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter))
+                                            },
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.NUMBER.token -> {
+                                        KeyboardModeKey(
+                                            slot = 2,
+                                            onKeyPress = onKeyPress,
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            textColor = specialKeyTextColor,
+                                            modifier = Modifier.weight(w),
+                                            onKeyPressDown = onKeyPressDown,
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.COMMA.token -> {
+                                        val fallbackComma = SpacePunctuationKey(
+                                            primary = if (punctuationFull) "，" else ",",
+                                            alternate = if (punctuationFull) "、" else "`",
+                                        )
+                                        PunctuationKey(
+                                            key = leftPunctuation ?: fallbackComma,
+                                            tag = "qwerty-punctuation-key",
+                                            split = leftSplit,
+                                            longPress = commaLongPress,
+                                            configKey = ",",
+                                            weight = w,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.SPACE.token -> {
+                                        SpaceKey(
+                                            schemaName = schemaName,
+                                            isAsciiMode = isAsciiMode,
+                                            isSttEnabled = isSttEnabled,
+                                            isVoiceMode = isVoiceMode,
+                                            voiceSticky = isVoiceSticky,
+                                            keyBackgroundColor = keyBackgroundColor,
+                                            keyTextColor = keyTextColor,
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                            modifier = Modifier.weight(w),
+                                            onKeyPress = onKeyPress,
+                                            onKeyPressDown = onKeyPressDown,
+                                            onKeyRelease = onKeyRelease,
+                                            onVoiceModeChange = onVoiceModeChange,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.PERIOD.token -> {
+                                        val fallbackPeriod = SpacePunctuationKey(
+                                            primary = if (punctuationFull) "。" else ".",
+                                            alternate = if (punctuationFull) "·" else "",
+                                        )
+                                        PunctuationKey(
+                                            key = rightPunctuation ?: fallbackPeriod,
+                                            tag = "qwerty-period-key",
+                                            split = rightSplit,
+                                            configKey = ".",
+                                            weight = w,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.LANG.token -> {
+                                        LanguageKeyButton(
+                                            icon = rememberVectorPainter(Icons.Default.Language),
+                                            onClick = { onKeyPress("ime_switch") },
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            iconColor = specialKeyTextColor,
+                                            modifier = Modifier.weight(w),
+                                            onPress = { onKeyPressDown?.invoke("ime_switch") },
+                                            onRelease = { onKeyRelease?.invoke("ime_switch") },
+                                            onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.ENTER.token -> {
+                                        val enterTargetId = remember { Any() }
+                                        var enterBounds by remember { mutableStateOf(Rect.Zero) }
+                                        val shiftEnter: () -> Unit = {
+                                            onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.SHIFT_ENTER_COMMAND)
+                                        }
+                                        DisposableEffect(shiftSlideTargets) { onDispose { shiftSlideTargets.remove(enterTargetId) } }
+                                        androidx.compose.runtime.SideEffect {
+                                            if (enterBounds != Rect.Zero) shiftSlideTargets.putEnter(enterTargetId, enterBounds, shiftEnter)
+                                        }
+                                        ActionKeyButton(
+                                            text = heldEnterText(enterKeyText, shiftSlideTargets.ctrlFaces, shiftMode == ShiftMode.HELD),
+                                            onClick = {
+                                                if (!shiftSlideTargets.ctrlEnter()) {
+                                                    if (viewModel.shiftMode.value == ShiftMode.HELD) {
+                                                        viewModel.onCharacterTyped()
+                                                        shiftEnter()
+                                                    } else onKeyPress("enter")
+                                                }
+                                            },
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            textColor = specialKeyTextColor,
+                                            modifier = Modifier.weight(w).testTag("qwerty-enter-key")
+                                                .onGloballyPositioned { enterBounds = dragSpace.bounds(it) },
+                                            onPress = { onKeyPressDown?.invoke("enter") },
+                                            onRelease = { onKeyRelease?.invoke("enter") },
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                            onLongClick = enterLongPressNewline(enterKeyText) { if (!shiftSlideTargets.ctrlEnter()) shiftEnter() },
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.SHIFT.token -> {
+                                        ShiftCapsKeyButton(
+                                            viewModel = viewModel,
+                                            shiftMode = shiftMode,
+                                            onKeyPress = onKeyPress,
+                                            onKeyPressDown = onKeyPressDown,
+                                            backgroundColor = specialKeyBackgroundColor,
+                                            iconColor = specialKeyTextColor,
+                                            accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme),
+                                            panelColor = keyboardBackgroundColor,
+                                            modifier = Modifier.weight(w).fillMaxHeight(),
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        )
+                                    }
+                                    com.kingzcheung.xime.settings.CustomFunctionKey.DELETE.token -> {
+                                        deleteKey(Modifier.weight(w))
+                                    }
+                                    else -> {
+                                        val fnKey = com.kingzcheung.xime.settings.CustomFunctionKey.fromToken(key)
+                                        val displayText = fnKey?.label ?: KeysConfigHelper.getKeyDisplayLabel(
+                                            key, isAsciiMode,
+                                            isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels
+                                        )
+                                        val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
+                                        SwipeableKeyButton(
+                                            layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
+                                            followSymbolSwipeDirection = true,
+                                            text = displayText,
+                                            letterGroup = if (isShifted) key.uppercase() else key,
+                                            onLetterSelection = onKeyPress,
+                                            onClick = {
+                                                if (fnKey != null) bottomActions.onLetterSwipeAction?.invoke(fnKey.actionId)
+                                                else if (key.length == 1 && key[0] in '0'..'9') (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(key)
+                                                else onKeyPress(rawCommitValue)
+                                            },
+                                            backgroundColor = if (fnKey != null) specialKeyBackgroundColor else keyBackgroundColor,
+                                            textColor = if (fnKey != null) specialKeyTextColor else keyTextColor,
+                                            modifier = Modifier.weight(w).testTag("qwerty-key:$key"),
+                                            onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
+                                            onPress = { onKeyPressDown?.invoke(key) },
+                                            onRelease = { onKeyRelease?.invoke(key) },
+                                            shadowEnabled = shadowEnabled,
+                                            shadowElevation = shadowElevation,
+                                            shadowShapeRadius = shadowShapeRadius,
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (isVoiceMode && !isVoiceSticky) {
                             DummyKeyButton(
                                 backgroundColor = specialKeyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.mode * 2)

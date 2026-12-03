@@ -85,75 +85,72 @@ internal fun InputExperienceSettings(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("手势", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    if (glideActive) "当前已开启「滑行输入」，已自动切换为「长按气泡」；改选拂动时会自动关闭滑行输入。"
-                    else "开启「滑行输入」时会自动切换至「长按气泡」。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 val gestureOptions = listOf(
                     Triple(0, "上下拂动输入", "上下拂动输入角标，长按可弹出气泡"),
                     Triple(1, "十字拂动输入", "从 9 点钟方向顺时针（左、上、右、下）四向拂动并显示轮盘"),
                     Triple(2, "米字拂动输入", "从 9 点钟方向顺时针（左、左上、上、右上、右、右下、下、左下）八向拂动"),
                     Triple(3, "长按气泡", "长按弹出角标与扩展符号气泡"),
                 )
-                gestureOptions.forEach { (idx, label, desc) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                val next = when (idx) {
-                                    0 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
-                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(
-                                            cornerSymbolInput = true,
-                                            crossFlickInput = false,
-                                            octaFlickInput = false,
-                                            letterLongPressMenu = true,
-                                            glideTyping = false,
-                                            chineseGlideTyping = false,
-                                        )
-                                    1 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
-                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(
-                                            cornerSymbolInput = true,
-                                            crossFlickInput = true,
-                                            octaFlickInput = false,
-                                            letterLongPressMenu = false,
-                                            flickDirectionDisc = true,
-                                            glideTyping = false,
-                                            chineseGlideTyping = false,
-                                        )
-                                    2 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
-                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
-                                        .copy(
-                                            cornerSymbolInput = true,
-                                            crossFlickInput = false,
-                                            octaFlickInput = true,
-                                            letterLongPressMenu = false,
-                                            octaFlickDisc = true,
-                                            glideTyping = false,
-                                            chineseGlideTyping = false,
-                                        )
-                                    else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
-                                        .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
-                                        .copy(cornerSymbolInput = true, crossFlickInput = false, octaFlickInput = false, letterLongPressMenu = false)
-                                }
-                                settings = next
-                                settings.save(context)
-                            }
-                            .padding(vertical = 4.dp)
-                            .testTag("gesture-mode:$idx"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = selectedMode == idx, onClick = null)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                            Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HorizontalRadioRow(
+                    options = gestureOptions.map { (idx, label, _) ->
+                        HorizontalRadioOption(idx, label, testTag = "gesture-mode:$idx")
+                    },
+                    selected = selectedMode,
+                    onSelect = { idx ->
+                        val next = when (idx) {
+                            0 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                .copy(
+                                    cornerSymbolInput = true,
+                                    crossFlickInput = false,
+                                    octaFlickInput = false,
+                                    letterLongPressMenu = true,
+                                    glideTyping = false,
+                                    chineseGlideTyping = false,
+                                )
+                            1 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                .copy(
+                                    cornerSymbolInput = true,
+                                    crossFlickInput = true,
+                                    octaFlickInput = false,
+                                    letterLongPressMenu = false,
+                                    flickDirectionDisc = true,
+                                    glideTyping = false,
+                                    chineseGlideTyping = false,
+                                )
+                            2 -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.SWIPE_UP)
+                                .copy(
+                                    cornerSymbolInput = true,
+                                    crossFlickInput = false,
+                                    octaFlickInput = true,
+                                    letterLongPressMenu = false,
+                                    octaFlickDisc = true,
+                                    glideTyping = false,
+                                    chineseGlideTyping = false,
+                                )
+                            else -> com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+                                .withSymbolInputMode(settings, com.kingzcheung.xime.ui.keyboard.SymbolInputMode.LONG_PRESS)
+                                .copy(cornerSymbolInput = true, crossFlickInput = false, octaFlickInput = false, letterLongPressMenu = false)
                         }
-                    }
-                }
+                        settings = next
+                        settings.save(context)
+                    },
+                    expandedContent = { mode ->
+                        Text(
+                            gestureOptions.firstOrNull { it.first == mode }?.third.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (glideActive) {
+                            SettingsConflictNote(
+                                if (settings.glideTyping) "英文滑行" else "中文滑行",
+                                "滑行输入开启时默认使用「长按气泡」，改选拂动将自动关闭滑行",
+                            )
+                        }
+                    },
+                )
             }
             // 按键角标开关已统一归入「主题与外观 › 角标轮盘与气泡 › 角标」，不在此重复。
             }
@@ -269,6 +266,9 @@ internal fun InputExperienceSettings(
                         "打开后在键盘两边不能侧滑返回"
                         else "需要 Android 10 及以上",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (com.kingzcheung.xime.platform.AndroidPlatform.gestureExclusion && settings.edgeGestureExclusion) {
+                        SettingsIssueNote("开启后系统侧滑返回手势在键盘区域会失效")
+                    }
                 }
                 Switch(checked = settings.edgeGestureExclusion, enabled = com.kingzcheung.xime.platform.AndroidPlatform.gestureExclusion,
                     colors = settingsSwitchColors(), modifier = Modifier.testTag("edge-gesture-exclusion-switch"),
@@ -339,8 +339,8 @@ internal fun InputExperienceSettings(
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("底部留白滑动移动光标", style = MaterialTheme.typography.titleSmall)
-                    SettingsJumpText("在「键盘尺寸与位置」里拖出底部留白后，在留白处左右滑动移动光标",
-                        jumps = listOf("键盘尺寸与位置"), style = MaterialTheme.typography.bodySmall)
+                    SettingsJumpText("在「调节键盘尺寸位置 ↗」里拖出底部留白后，在留白处左右滑动移动光标",
+                        jumps = listOf("调节键盘尺寸位置 ↗"), style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = settings.bottomLiftCursor, modifier = Modifier.testTag("bottom-lift-cursor-switch"),
                     onCheckedChange = { settings = settings.copy(bottomLiftCursor = it); settings.save(context) })
@@ -383,18 +383,19 @@ internal fun InputExperienceSettings(
                 Text("公式上屏时两边加的标记", style = MaterialTheme.typography.bodySmall)
                 // 没装公式手写模型时手写板没有公式模式，这一项暂时不起作用：照常显示并写明。
                 val formulaReady = remember { com.kingzcheung.xime.handwriting.FormulaRecognizer.isAvailable(context) }
-                if (!formulaReady) SettingsJumpText("下载公式手写模型后可用，见「手写 › 已安装的手写模型」。",
-                    jumps = listOf("手写 › 已安装的手写模型"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                FormulaDelimiter.entries.forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { settings = settings.copy(formulaDelimiter = option); settings.save(context) }
-                        .padding(vertical = 4.dp).testTag("formula-delimiter:${option.name}"),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = settings.formulaDelimiter == option,
-                            onClick = { settings = settings.copy(formulaDelimiter = option); settings.save(context) })
-                        Text(option.label)
-                    }
+                if (!formulaReady) {
+                    SettingsJumpText("下载公式手写模型后可用，见「手写 › 已安装的手写模型」。",
+                        jumps = listOf("手写 › 已安装的手写模型"),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SettingsIssueNote("未安装公式手写模型时此选项暂不生效")
                 }
+                HorizontalRadioRow(
+                    options = FormulaDelimiter.entries.map { option ->
+                        HorizontalRadioOption(option, option.label, testTag = "formula-delimiter:${option.name}")
+                    },
+                    selected = settings.formulaDelimiter,
+                    onSelect = { option -> settings = settings.copy(formulaDelimiter = option); settings.save(context) },
+                )
             }
             }
             if (InputExperiencePart.KEY_TEXT in parts) {

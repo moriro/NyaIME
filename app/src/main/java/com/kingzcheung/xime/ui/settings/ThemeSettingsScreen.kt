@@ -240,97 +240,142 @@ private fun ThemeSettingsPage(
                 )
             }
             if (expandedGroup == "material_color") {
-                item(key = "mc-darkmode-title") {
-                    Text(
-                        text = "显示模式",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-                item(key = "mc-darkmode-cards") {
-                    val currentTheme = uiState.colorThemes.firstOrNull { it.id == uiState.colorTheme }
-                        ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme)
-                    Row(
-                        modifier = Modifier.settingsSearchAnchor("显示模式", bleed = 6.dp, bleedVertical = 6.dp).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        KeyboardThemeCard(
-                            theme = currentTheme,
-                            glass = glass,
-                            previewAspectRatio = 1.3f,
-                            isSelected = uiState.darkMode == 2,
-                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(2) } },
-                            modifier = Modifier.weight(1f),
-                            title = "跟随系统",
-                        )
-                        KeyboardThemeCard(
-                            theme = currentTheme,
-                            glass = glass,
-                            previewAspectRatio = 1.3f,
-                            title = "浅色",
-                            isSelected = uiState.darkMode == 0,
-                            previewDark = false,
-                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(0) } },
-                            modifier = Modifier.weight(1f),
-                        )
-                        KeyboardThemeCard(
-                            theme = currentTheme,
-                            glass = glass,
-                            previewAspectRatio = 1.3f,
-                            title = "深色",
-                            isSelected = uiState.darkMode == 1,
-                            previewDark = true,
-                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(1) } },
-                            modifier = Modifier.weight(1f),
-                        )
+                item(key = "mc-darkmode-section") {
+                    SettingsSection(title = "显示模式", searchKey = "显示模式") {
+                        Column(
+                            modifier = Modifier
+                                .settingsSearchAnchor("显示模式", bleed = 16.dp, bleedVertical = 6.dp)
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HorizontalRadioRow(
+                                options = listOf(
+                                    HorizontalRadioOption(2, "跟随系统", testTag = "dark-mode:system"),
+                                    HorizontalRadioOption(0, "浅色", testTag = "dark-mode:light"),
+                                    HorizontalRadioOption(1, "深色", testTag = "dark-mode:dark"),
+                                ),
+                                selected = uiState.darkMode,
+                                onSelect = { mode -> changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(mode) } },
+                                expandedContent = { mode ->
+                                    Text(
+                                        when (mode) {
+                                            0 -> "始终使用浅色键盘与界面主题"
+                                            1 -> "始终使用深色键盘与界面主题"
+                                            else -> "自动跟随系统深浅色外观切换"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
                 item(key = "mc-material") {
+                    val liquidOn = glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)
+                    val liquidStrength = com.kingzcheung.xime.ui.theme.LiquidGlass.strength(context)
                     SettingsSection(title = "材质效果") {
-                        SettingsToggleItem(
-                            icon = Icons.TwoTone.BlurOn,
-                            title = "玻璃效果",
-                            subtitle = "键盘变成半透明玻璃，换主题时保留",
-                            checked = glass.dark.enabled,
-                            onCheckedChange = { enabled ->
-                                changeAppearance(context, onThemeChanged) {
-                                    FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(enabled))
-                                    if (!enabled) SettingsPreferences.setGlassLiquid(context, false)
-                                }
-                            },
-                            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS,
-                        )
-                        if (glass.dark.enabled) {
-                            SettingsItem(
-                                icon = Icons.TwoTone.Opacity,
-                                title = "透明度与模糊",
-                                subtitle = "浅色、深色分开设置",
-                                showArrow = true,
-                                onClick = { showGlassSettings = true },
-                            )
-                        }
-                        SettingsToggleItem(
-                            icon = Icons.TwoTone.AutoAwesome,
-                            title = "液态玻璃",
-                            subtitle = "按键加亮边，按住时变亮",
-                            checked = glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context),
-                            onCheckedChange = { enabled ->
-                                changeAppearance(context, onThemeChanged) {
-                                    if (enabled && !glass.dark.enabled) {
-                                        FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(true))
+                        Column(
+                            modifier = Modifier
+                                .settingsSearchAnchor("液态玻璃强度", bleed = 16.dp, bleedVertical = 6.dp)
+                                .settingsSearchAnchor("透明度与模糊", bleed = 16.dp, bleedVertical = 6.dp)
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            HorizontalCheckboxRow(
+                                options = listOf(
+                                    HorizontalCheckboxOption(
+                                        value = "glass",
+                                        label = "玻璃效果",
+                                        subtitle = "半透明磨砂",
+                                        checked = glass.dark.enabled,
+                                        searchAnchor = "玻璃效果",
+                                        testTag = "material-glass-toggle",
+                                    ),
+                                    HorizontalCheckboxOption(
+                                        value = "liquid",
+                                        label = "液态玻璃",
+                                        subtitle = "高光亮边",
+                                        checked = liquidOn,
+                                        searchAnchor = "液态玻璃",
+                                        testTag = "material-liquid-toggle",
+                                    ),
+                                ),
+                                onToggle = { option, enabled ->
+                                    changeAppearance(context, onThemeChanged) {
+                                        when (option) {
+                                            "glass" -> {
+                                                FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(enabled))
+                                                if (!enabled) SettingsPreferences.setGlassLiquid(context, false)
+                                            }
+                                            "liquid" -> {
+                                                if (enabled && !glass.dark.enabled) {
+                                                    FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(true))
+                                                }
+                                                SettingsPreferences.setGlassLiquid(context, enabled)
+                                            }
+                                        }
                                     }
-                                    SettingsPreferences.setGlassLiquid(context, enabled)
-                                }
-                            },
-                            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS,
-                        )
-                        if (glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)) {
-                            LiquidGlassStrengthChoice(com.kingzcheung.xime.ui.theme.LiquidGlass.strength(context)) { level ->
-                                changeAppearance(context, onThemeChanged) {
-                                    SettingsPreferences.setGlassLiquidStrength(context, level.id)
-                                }
-                            }
+                                },
+                                expandedContent = if (glass.dark.enabled || liquidOn) {
+                                    {
+                                        if (glass.dark.enabled) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { showGlassSettings = true }
+                                                    .padding(vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text("透明度与模糊", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                                    Text("浅色、深色分开调节键盘与按键透明度", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                TextButton(onClick = { showGlassSettings = true }) { Text("调整") }
+                                            }
+                                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS)
+                                            SettingsIssueNote("部分低端机型或旧版系统开启实时模糊可能增加掉帧或耗电")
+                                        }
+                                        if (liquidOn) {
+                                            if (glass.dark.enabled) HorizontalDivider()
+                                            Text("液态玻璃强度", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                                            HorizontalRadioRow(
+                                                options = com.kingzcheung.xime.ui.theme.LiquidGlassStrength.entries.map { level ->
+                                                    HorizontalRadioOption(level, level.label, testTag = "liquid-glass-strength:${level.id}")
+                                                },
+                                                selected = liquidStrength,
+                                                onSelect = { level ->
+                                                    changeAppearance(context, onThemeChanged) {
+                                                        SettingsPreferences.setGlassLiquidStrength(context, level.id)
+                                                    }
+                                                },
+                                                expandedContent = { level ->
+                                                    Text(
+                                                        when (level) {
+                                                            com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STANDARD -> "按键边缘细亮边"
+                                                            com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONG -> "按键边缘带透镜高光与微弱彩虹色"
+                                                            com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONGEST -> "更宽透镜折射与高光反馈"
+                                                        },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    when (level) {
+                                                        com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONG ->
+                                                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONG)
+                                                        com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONGEST ->
+                                                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS_STRONGEST)
+                                                        else -> Unit
+                                                    }
+                                                },
+                                            )
+                                            PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS)
+                                        }
+                                    }
+                                } else null,
+                            )
                         }
                     }
                 }
@@ -436,55 +481,65 @@ private fun ThemeSettingsPage(
                 item(key = "ks-border") {
                     val borderPrefs = rememberKeyboardInputPreferences()
                     var borderOpacity by remember(borderPrefs.keyBorderOpacity) { mutableStateOf(borderPrefs.keyBorderOpacity) }
+                    val borderOn = borderOpacity > 0.001f
                     SettingsSection(title = "按键边框") {
-                        NumericSliderRow(
-                            title = "按键边框不透明度",
-                            subtitle = "为键帽绘制细边框，0% 为不显示（0~100%，间隔 5%）",
-                            value = borderOpacity,
-                            valueRange = 0f..1f,
-                            step = 0.05f,
-                            displayScale = 100f,
-                            unit = "%",
-                            defaultValue = 0f,
-                            sliderTag = "key-border-opacity-slider",
-                            onValueChange = { borderOpacity = com.kingzcheung.xime.ui.keyboard.normalizeKeyBorderOpacity(it) },
-                            onValueChangeFinished = {
-                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                    .copy(keyBorderOpacity = borderOpacity).save(context)
-                            },
+                        Column(
                             modifier = Modifier
                                 .settingsSearchAnchor("按键边框不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                                .settingsSearchAnchor("按键边框颜色", bleed = 16.dp, bleedVertical = 6.dp)
+                                .fillMaxWidth()
                                 .padding(16.dp),
-                        )
-                        if (borderOpacity > 0.001f) {
-                            HorizontalDivider(Modifier.padding(start = 16.dp))
-                            Column(
-                                modifier = Modifier
-                                    .settingsSearchAnchor("按键边框颜色", bleed = 16.dp, bleedVertical = 6.dp)
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text("按键边框颜色", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                Text(
-                                    "自动按深浅背景对比着色，或跟随当前主题强调色",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    com.kingzcheung.xime.ui.keyboard.KeyBorderColorMode.entries.forEach { mode ->
-                                        androidx.compose.material3.FilterChip(
-                                            selected = borderPrefs.keyBorderColorMode == mode,
-                                            onClick = {
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            HorizontalCheckboxRow(
+                                options = listOf(
+                                    HorizontalCheckboxOption(
+                                        value = "border",
+                                        label = "显示按键边框",
+                                        subtitle = "键帽细边框描边",
+                                        checked = borderOn,
+                                        testTag = "key-border-toggle",
+                                    ),
+                                ),
+                                onToggle = { _, checked ->
+                                    val next = if (checked) 0.25f else 0f
+                                    borderOpacity = next
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(keyBorderOpacity = next).save(context)
+                                },
+                                expandedContent = if (borderOn) {
+                                    {
+                                        NumericSliderRow(
+                                            title = "按键边框不透明度",
+                                            subtitle = "为键帽绘制细边框（0~100%，间隔 5%）",
+                                            value = borderOpacity,
+                                            valueRange = 0f..1f,
+                                            step = 0.05f,
+                                            displayScale = 100f,
+                                            unit = "%",
+                                            defaultValue = 0f,
+                                            sliderTag = "key-border-opacity-slider",
+                                            onValueChange = { borderOpacity = com.kingzcheung.xime.ui.keyboard.normalizeKeyBorderOpacity(it) },
+                                            onValueChangeFinished = {
+                                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                                    .copy(keyBorderOpacity = borderOpacity).save(context)
+                                            },
+                                        )
+                                        HorizontalDivider()
+                                        Text("按键边框颜色", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        HorizontalRadioRow(
+                                            options = com.kingzcheung.xime.ui.keyboard.KeyBorderColorMode.entries.map { mode ->
+                                                HorizontalRadioOption(mode, mode.label, testTag = "key-border-color:${mode.name}")
+                                            },
+                                            selected = borderPrefs.keyBorderColorMode,
+                                            onSelect = { mode ->
                                                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
                                                     .copy(keyBorderColorMode = mode).save(context)
                                             },
-                                            label = { Text(mode.label, maxLines = 1) },
-                                            modifier = Modifier.weight(1f).testTag("key-border-color:${mode.name}"),
                                         )
                                     }
-                                }
-                            }
+                                } else null,
+                            )
                         }
                     }
                 }
@@ -698,340 +753,213 @@ internal fun CornersWheelsAndBubblesSection() {
     val dpOn = keyPrefs.doublePinyinKeyHints
     val upOn = hints.up && !dpOn
     val downOn = hints.down && !dpOn
+    val crossHintsOn = keyPrefs.crossCornerHints && !dpOn
+    val octaHintsOn = keyPrefs.octaCornerHints && !dpOn
+    val anyCornerOn = upOn || downOn || crossHintsOn || octaHintsOn || keyPrefs.showLongPressDot || dpOn || keyPrefs.kanaDirectionHints
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SettingsSection(title = "角标") {
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示右上角标")
-                    .fillMaxWidth()
-                    .testTag("corner-hint-top-right")
-                    .toggleable(value = upOn, role = Role.Switch) { on ->
-                        if (on && dpOn) keyPrefs.copy(doublePinyinKeyHints = false).save(context)
-                        SettingsPreferences.setSwipeUpHintsEnabled(context, on)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示右上角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在按键右上角显示扩展符号（与双拼角标互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = upOn, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示左下角标")
-                    .fillMaxWidth()
-                    .testTag("corner-hint-bottom-left")
-                    .toggleable(value = downOn, role = Role.Switch) { on ->
-                        if (on && dpOn) keyPrefs.copy(doublePinyinKeyHints = false).save(context)
-                        SettingsPreferences.setSwipeDownHintsEnabled(context, on)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示左下角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在按键左下角显示扩展符号（与双拼角标互斥）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = downOn, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            val crossHintsOn = keyPrefs.crossCornerHints && !dpOn
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示十字轮盘角标")
-                    .fillMaxWidth()
-                    .testTag("corner-hint-cross")
-                    .toggleable(value = crossHintsOn, role = Role.Switch) { on ->
-                        keyPrefs.copy(
-                            crossCornerHints = on,
-                            octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
-                            doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
-                        ).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示十字轮盘角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在键面四周显示左/上/右/下四向拂动角标", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = crossHintsOn, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            val octaHintsOn = keyPrefs.octaCornerHints && !dpOn
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示米字轮盘角标")
-                    .fillMaxWidth()
-                    .testTag("corner-hint-octa")
-                    .toggleable(value = octaHintsOn, role = Role.Switch) { on ->
-                        keyPrefs.copy(
-                            octaCornerHints = on,
-                            crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
-                            doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
-                        ).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示米字轮盘角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("在键面八方位显示米字拂动角标", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = octaHintsOn, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示右下角圆点角标")
-                    .fillMaxWidth()
-                    .testTag("corner-hint-long-press-dot")
-                    .toggleable(value = keyPrefs.showLongPressDot, role = Role.Switch) { on ->
-                        keyPrefs.copy(showLongPressDot = on).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示右下角圆点角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("配置了更多扩展或长按符号的按键在右下角显示小圆点", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = keyPrefs.showLongPressDot, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示 中文-双拼 角标")
-                    .fillMaxWidth()
-                    .testTag("double-pinyin-key-hints")
-                    .toggleable(value = dpOn, role = Role.Switch) { on ->
-                        if (on) {
-                            SettingsPreferences.setSwipeUpHintsEnabled(context, false)
-                            SettingsPreferences.setSwipeDownHintsEnabled(context, false)
-                        }
-                        keyPrefs.copy(
-                            doublePinyinKeyHints = on,
-                            doublePinyinKeyHintsWithCorners = false,
-                            crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
-                            octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
-                        ).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示 中文-双拼 角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("使用双拼时按键显示声母与韵母（与上述角标互斥，主字母保持对齐）", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
-                }
-                Switch(checked = dpOn, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("显示 日语-假名 角标")
-                    .fillMaxWidth()
-                    .testTag("kana-direction-hints")
-                    .toggleable(value = keyPrefs.kanaDirectionHints, role = Role.Switch) { on ->
-                        keyPrefs.copy(kanaDirectionHints = on).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("显示 日语-假名 角标", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("日语 12 键假名在按键四周显示各方向的假名", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = keyPrefs.kanaDirectionHints, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
-            NumericSliderRow(
-                title = "角标不透明度",
-                subtitle = "调节所有键帽角标的透明度（0~100%，间隔 5%）",
-                value = cornerOpacity,
-                valueRange = 0f..1f,
-                step = 0.05f,
-                displayScale = 100f,
-                unit = "%",
-                defaultValue = 1f,
-                sliderTag = "corner-hint-opacity",
-                onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
-                onValueChangeFinished = {
-                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                        .copy(cornerHintOpacity = cornerOpacity).save(context)
-                },
+            Column(
                 modifier = Modifier
                     .settingsSearchAnchor("角标不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth()
                     .padding(16.dp),
-            )
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HorizontalCheckboxRow(
+                    options = listOf(
+                        HorizontalCheckboxOption("up", "右上角标", checked = upOn, searchAnchor = "显示右上角标", testTag = "corner-hint-top-right"),
+                        HorizontalCheckboxOption("down", "左下角标", checked = downOn, searchAnchor = "显示左下角标", testTag = "corner-hint-bottom-left"),
+                        HorizontalCheckboxOption("cross", "十字角标", checked = crossHintsOn, searchAnchor = "显示十字轮盘角标", testTag = "corner-hint-cross"),
+                        HorizontalCheckboxOption("octa", "米字角标", checked = octaHintsOn, searchAnchor = "显示米字轮盘角标", testTag = "corner-hint-octa"),
+                        HorizontalCheckboxOption("dot", "右下角圆点", checked = keyPrefs.showLongPressDot, searchAnchor = "显示右下角圆点角标", testTag = "corner-hint-long-press-dot"),
+                        HorizontalCheckboxOption("dp", "中文-双拼角标", checked = dpOn, searchAnchor = "显示 中文-双拼 角标", testTag = "double-pinyin-key-hints"),
+                        HorizontalCheckboxOption("kana", "日语-假名角标", checked = keyPrefs.kanaDirectionHints, searchAnchor = "显示 日语-假名 角标", testTag = "kana-direction-hints"),
+                    ),
+                    onToggle = { id, on ->
+                        when (id) {
+                            "up" -> {
+                                if (on && dpOn) keyPrefs.copy(doublePinyinKeyHints = false).save(context)
+                                SettingsPreferences.setSwipeUpHintsEnabled(context, on)
+                            }
+                            "down" -> {
+                                if (on && dpOn) keyPrefs.copy(doublePinyinKeyHints = false).save(context)
+                                SettingsPreferences.setSwipeDownHintsEnabled(context, on)
+                            }
+                            "cross" -> keyPrefs.copy(
+                                crossCornerHints = on,
+                                octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
+                                doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
+                            ).save(context)
+                            "octa" -> keyPrefs.copy(
+                                octaCornerHints = on,
+                                crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
+                                doublePinyinKeyHints = if (on) false else keyPrefs.doublePinyinKeyHints,
+                            ).save(context)
+                            "dot" -> keyPrefs.copy(showLongPressDot = on).save(context)
+                            "dp" -> {
+                                if (on) {
+                                    SettingsPreferences.setSwipeUpHintsEnabled(context, false)
+                                    SettingsPreferences.setSwipeDownHintsEnabled(context, false)
+                                }
+                                keyPrefs.copy(
+                                    doublePinyinKeyHints = on,
+                                    doublePinyinKeyHintsWithCorners = false,
+                                    crossCornerHints = if (on) false else keyPrefs.crossCornerHints,
+                                    octaCornerHints = if (on) false else keyPrefs.octaCornerHints,
+                                ).save(context)
+                            }
+                            "kana" -> keyPrefs.copy(kanaDirectionHints = on).save(context)
+                        }
+                    },
+                    expandedContent = if (anyCornerOn) {
+                        {
+                            if (dpOn) {
+                                SettingsConflictNote("显示右上角标", "开启双拼角标时会暂时隐藏扩展符号角标")
+                                PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
+                            }
+                            var cornerOpacity by remember(keyPrefs.cornerHintOpacity) { mutableStateOf(keyPrefs.cornerHintOpacity) }
+                            NumericSliderRow(
+                                title = "角标不透明度",
+                                subtitle = "调节所有键帽角标的透明度（0~100%，间隔 5%）",
+                                value = cornerOpacity,
+                                valueRange = 0f..1f,
+                                step = 0.05f,
+                                displayScale = 100f,
+                                unit = "%",
+                                defaultValue = 1f,
+                                sliderTag = "corner-hint-opacity",
+                                onValueChange = { cornerOpacity = com.kingzcheung.xime.ui.keyboard.normalizeCornerHintOpacity(it) },
+                                onValueChangeFinished = {
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(cornerHintOpacity = cornerOpacity).save(context)
+                                },
+                            )
+                        }
+                    } else null,
+                )
+            }
         }
 
         SettingsSection(title = "轮盘") {
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("十字拂动轮盘显示")
-                    .fillMaxWidth()
-                    .testTag("cross-flick-disc-toggle")
-                    .toggleable(value = keyPrefs.flickDirectionDisc, role = Role.Switch) { on ->
-                        keyPrefs.copy(flickDirectionDisc = on).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("十字拂动轮盘显示", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("十字拂动、12键假名与九键拂动时在键上方显示方向轮盘", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = keyPrefs.flickDirectionDisc, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            Row(
-                modifier = Modifier
-                    .settingsSearchAnchor("米字拂动轮盘显示")
-                    .fillMaxWidth()
-                    .testTag("octa-flick-disc-toggle")
-                    .toggleable(value = keyPrefs.octaFlickDisc, role = Role.Switch) { on ->
-                        keyPrefs.copy(octaFlickDisc = on).save(context)
-                    }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("米字拂动轮盘显示", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("米字（八向）拂动时在键上方显示 8 方位轮盘", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = keyPrefs.octaFlickDisc, onCheckedChange = null)
-            }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
+            val anyWheel = keyPrefs.flickDirectionDisc || keyPrefs.octaFlickDisc
             Column(
                 modifier = Modifier
                     .settingsSearchAnchor("拂动效果", bleed = 16.dp, bleedVertical = 6.dp)
+                    .settingsSearchAnchor("拂动轮盘大小", bleed = 16.dp, bleedVertical = 6.dp)
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("拂动效果", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(
-                    "选择拂动按键时的键面反馈：扇形方向高亮或目标字符渐出",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.kingzcheung.xime.ui.keyboard.FlickVisualEffect.entries.forEach { effect ->
-                        androidx.compose.material3.FilterChip(
-                            selected = keyPrefs.flickVisualEffect == effect,
-                            onClick = {
-                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                    .copy(flickVisualEffect = effect).save(context)
-                            },
-                            label = { Text(effect.label, maxLines = 1) },
-                            modifier = Modifier.weight(1f).testTag("flick-visual-effect:${effect.name}"),
-                        )
-                    }
-                }
-            }
-            if (keyPrefs.flickDirectionDisc || keyPrefs.octaFlickDisc) {
-                HorizontalDivider(Modifier.padding(start = 16.dp))
-                var wheelScale by remember(keyPrefs.flickWheelScale) { mutableStateOf(keyPrefs.flickWheelScale) }
-                NumericSliderRow(
-                    title = "拂动轮盘大小",
-                    subtitle = "缩放十字/米字与假名拂动方向轮盘（80%~130%，间隔 5%）",
-                    value = wheelScale,
-                    valueRange = 0.8f..1.3f,
-                    step = 0.05f,
-                    displayScale = 100f,
-                    unit = "%",
-                    defaultValue = 1.0f,
-                    sliderTag = "flick-wheel-scale-slider",
-                    onValueChange = { wheelScale = com.kingzcheung.xime.ui.keyboard.normalizeFlickWheelScale(it) },
-                    onValueChangeFinished = {
-                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                            .copy(flickWheelScale = wheelScale).save(context)
+                HorizontalCheckboxRow(
+                    options = listOf(
+                        HorizontalCheckboxOption("cross", "十字拂动轮盘", checked = keyPrefs.flickDirectionDisc, searchAnchor = "十字拂动轮盘显示", testTag = "cross-flick-disc-toggle"),
+                        HorizontalCheckboxOption("octa", "米字拂动轮盘", checked = keyPrefs.octaFlickDisc, searchAnchor = "米字拂动轮盘显示", testTag = "octa-flick-disc-toggle"),
+                    ),
+                    onToggle = { id, on ->
+                        when (id) {
+                            "cross" -> keyPrefs.copy(flickDirectionDisc = on).save(context)
+                            "octa" -> keyPrefs.copy(octaFlickDisc = on).save(context)
+                        }
                     },
-                    modifier = Modifier
-                        .settingsSearchAnchor("拂动轮盘大小", bleed = 16.dp, bleedVertical = 6.dp)
-                        .padding(16.dp),
+                    expandedContent = if (anyWheel) {
+                        {
+                            Text("拂动效果", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            HorizontalRadioRow(
+                                options = com.kingzcheung.xime.ui.keyboard.FlickVisualEffect.entries.map { effect ->
+                                    HorizontalRadioOption(effect, effect.label, testTag = "flick-visual-effect:${effect.name}")
+                                },
+                                selected = keyPrefs.flickVisualEffect,
+                                onSelect = { effect ->
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(flickVisualEffect = effect).save(context)
+                                },
+                            )
+                            var wheelScale by remember(keyPrefs.flickWheelScale) { mutableStateOf(keyPrefs.flickWheelScale) }
+                            NumericSliderRow(
+                                title = "拂动轮盘大小",
+                                subtitle = "缩放十字/米字与假名拂动方向轮盘（80%~130%，间隔 5%）",
+                                value = wheelScale,
+                                valueRange = 0.8f..1.3f,
+                                step = 0.05f,
+                                displayScale = 100f,
+                                unit = "%",
+                                defaultValue = 1.0f,
+                                sliderTag = "flick-wheel-scale-slider",
+                                onValueChange = { wheelScale = com.kingzcheung.xime.ui.keyboard.normalizeFlickWheelScale(it) },
+                                onValueChangeFinished = {
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(flickWheelScale = wheelScale).save(context)
+                                },
+                            )
+                        }
+                    } else null,
                 )
             }
         }
 
         SettingsSection(title = "气泡") {
-            Row(
+            Column(
                 modifier = Modifier
                     .settingsSearchAnchor("点按气泡")
                     .settingsSearchAnchor("点按弹出气泡")
                     .fillMaxWidth()
-                    .testTag("press-bubble-toggle")
-                    .toggleable(value = keyPrefs.showPressBubble, role = Role.Switch) { on ->
-                        SettingsPreferences.setShowPressBubble(context, on)
-                    }
                     .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("点按气泡", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text("按下时在键上方显示放大的字符气泡", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PRESS_BUBBLE)
-                }
-                Switch(checked = keyPrefs.showPressBubble, onCheckedChange = null)
+                HorizontalCheckboxRow(
+                    options = listOf(
+                        HorizontalCheckboxOption("bubble", "点按气泡", subtitle = "按下按键弹出放大字符", checked = keyPrefs.showPressBubble, testTag = "press-bubble-toggle"),
+                    ),
+                    onToggle = { _, on -> SettingsPreferences.setShowPressBubble(context, on) },
+                    expandedContent = if (keyPrefs.showPressBubble) {
+                        { PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.PRESS_BUBBLE) }
+                    } else null,
+                )
             }
         }
 
         SettingsSection(title = "全角字符区分") {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier
-                        .settingsSearchAnchor("角标轮盘与气泡的全角字符显示包裹方块", bleed = 16.dp, bleedVertical = 6.dp)
-                        .fillMaxWidth()
-                        .testTag("full-width-char-box-toggle")
-                        .toggleable(value = keyPrefs.fullWidthCharBox, role = Role.Switch) { on ->
-                            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                .copy(fullWidthCharBox = on).save(context)
+            Column(
+                modifier = Modifier
+                    .settingsSearchAnchor("角标轮盘与气泡的全角字符显示包裹方块", bleed = 16.dp, bleedVertical = 6.dp)
+                    .settingsSearchAnchor("全角包裹方块不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HorizontalCheckboxRow(
+                    options = listOf(
+                        HorizontalCheckboxOption("box", "全角包裹方块", subtitle = "区分全角与半角标点符号", checked = keyPrefs.fullWidthCharBox, testTag = "full-width-char-box-toggle"),
+                    ),
+                    onToggle = { _, on ->
+                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                            .copy(fullWidthCharBox = on).save(context)
+                    },
+                    expandedContent = if (keyPrefs.fullWidthCharBox) {
+                        {
+                            var boxOpacity by remember(keyPrefs.fullWidthCharBoxOpacity) {
+                                mutableStateOf(keyPrefs.fullWidthCharBoxOpacity)
+                            }
+                            NumericSliderRow(
+                                title = "全角包裹方块不透明度",
+                                subtitle = "0~100%，间隔 5%",
+                                value = boxOpacity,
+                                valueRange = 0f..1f,
+                                step = 0.05f,
+                                displayScale = 100f,
+                                unit = "%",
+                                defaultValue = 0.55f,
+                                sliderTag = "full-width-char-box-opacity-slider",
+                                onValueChange = { boxOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
+                                onValueChangeFinished = {
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(fullWidthCharBoxOpacity = boxOpacity).save(context)
+                                },
+                            )
                         }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text(
-                            "角标轮盘与气泡的全角字符显示包裹方块",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            "给全角标点与全角符号绘制细方框，便于与半角字符区分",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Switch(checked = keyPrefs.fullWidthCharBox, onCheckedChange = null)
-                }
-                if (keyPrefs.fullWidthCharBox) {
-                    var boxOpacity by remember(keyPrefs.fullWidthCharBoxOpacity) {
-                        mutableStateOf(keyPrefs.fullWidthCharBoxOpacity)
-                    }
-                    NumericSliderRow(
-                        title = "全角包裹方块不透明度",
-                        subtitle = "0~100%，间隔 5%",
-                        value = boxOpacity,
-                        valueRange = 0f..1f,
-                        step = 0.05f,
-                        displayScale = 100f,
-                        unit = "%",
-                        defaultValue = 0.55f,
-                        sliderTag = "full-width-char-box-opacity-slider",
-                        onValueChange = { boxOpacity = (kotlin.math.round(it * 20f) / 20f).coerceIn(0f, 1f) },
-                        onValueChangeFinished = {
-                            com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                .copy(fullWidthCharBoxOpacity = boxOpacity).save(context)
-                        },
-                        modifier = Modifier.settingsSearchAnchor("全角包裹方块不透明度", bleed = 16.dp, bleedVertical = 6.dp),
-                    )
-                }
+                    } else null,
+                )
             }
         }
     }
@@ -1050,34 +978,29 @@ private fun KeyboardTopAndBottomStyleSection() {
                 Modifier.settingsSearchAnchor("键盘顶部样式").fillMaxWidth().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.fillMaxWidth().choiceCardRowHeight(110.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.entries.forEach { style ->
+                HorizontalRadioRow(
+                    options = com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.entries.map { style ->
                         val enabled = style != com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT || glassOn
-                        IllustratedChoiceCard(
-                            style.label,
-                            topStyle == style,
-                            enabled = enabled,
-                            onClick = {
-                                SettingsPreferences.setRoundedKeyboardTop(context, style.roundedTop)
-                                SettingsPreferences.setGlassSoftTopEdge(context, style.softTopEdge)
-                            },
-                            modifier = Modifier.weight(1f),
-                            tag = "keyboard-top-style:${style.name}",
-                        ) {
-                            KeyboardTopStyleIllustration(style)
-                        }
-                    }
-                }
-                Text(
-                    when (topStyle) {
-                        com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.ROUNDED -> "固定键盘顶部两角是圆角。"
-                        com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SQUARE -> "固定键盘顶部是直角。"
-                        com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT -> "固定键盘上沿渐变过渡。"
-                    } + "悬浮键盘不受影响。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        HorizontalRadioOption(style, style.label, enabled = enabled, testTag = "keyboard-top-style:${style.name}")
+                    },
+                    selected = topStyle,
+                    onSelect = { style ->
+                        SettingsPreferences.setRoundedKeyboardTop(context, style.roundedTop)
+                        SettingsPreferences.setGlassSoftTopEdge(context, style.softTopEdge)
+                    },
+                    expandedContent = { style ->
+                        Text(
+                            when (style) {
+                                com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.ROUNDED -> "固定键盘顶部两角是圆角。"
+                                com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SQUARE -> "固定键盘顶部是直角。"
+                                com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle.SOFT -> "固定键盘上沿渐变过渡。"
+                            } + "悬浮键盘不受影响。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (!glassOn) SettingsConflictNote("玻璃效果", "选择「柔化」需先开启")
+                    },
                 )
-                if (!glassOn) SettingsNote("「柔化」要先打开「材质效果 › 玻璃效果」", jumps = listOf("材质效果 › 玻璃效果"))
             }
         }
         SettingsSection(title = "键盘底部样式") {
@@ -1378,23 +1301,19 @@ private fun FontAndSizeSettingsSection(onChanged: () -> Unit) {
                     com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SERIF to "衬线",
                     com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_MONOSPACE to "等宽",
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    presets.forEach { (id, label) ->
-                        val selected = fontChoice == id
-                        androidx.compose.material3.FilterChip(
-                            selected = selected,
-                            onClick = {
-                                fontChoice = id
-                                changeAppearance(context, onChanged) {
-                                    SettingsPreferences.setKeyboardFontChoice(context, id)
-                                    com.kingzcheung.xime.ui.keyboard.AppFonts.applyUserFont(context)
-                                }
-                            },
-                            label = { Text(label, maxLines = 1) },
-                            modifier = Modifier.weight(1f).testTag("font-choice:$id"),
-                        )
-                    }
-                }
+                HorizontalRadioRow(
+                    options = presets.map { (id, label) ->
+                        HorizontalRadioOption(id, label, testTag = "font-choice:$id")
+                    },
+                    selected = fontChoice,
+                    onSelect = { id ->
+                        fontChoice = id
+                        changeAppearance(context, onChanged) {
+                            SettingsPreferences.setKeyboardFontChoice(context, id)
+                            com.kingzcheung.xime.ui.keyboard.AppFonts.applyUserFont(context)
+                        }
+                    },
+                )
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

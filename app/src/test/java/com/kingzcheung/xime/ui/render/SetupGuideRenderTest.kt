@@ -176,9 +176,9 @@ class SetupGuideRenderTest {
         rule.onNodeWithTag("setup-memory-saver:false").performScrollTo().performClick()
         rule.waitForIdle()
         if (!out.isNullOrEmpty()) shot(out, "full-pinyin-fuzzy")
-        // 选双拼：先滚回顶部输入方案区，再点横向芯片；模糊音那题收起。
+        // 选双拼：先滚回顶部输入方案区，直接点击具体双拼方案（去掉冗余的大类行）；模糊音那题收起。
         rule.onNodeWithText("输入方案").performScrollTo()
-        rule.onNodeWithTag("setup-typing:DOUBLE_PINYIN").performScrollTo().performClick()
+        rule.onNodeWithTag("setup-double-pinyin:double_pinyin_flypy").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("setup-double-pinyin:double_pinyin_flypy").assertIsSelected()
         rule.onNodeWithTag("setup-fuzzy:NL").assertDoesNotExist()
@@ -186,11 +186,13 @@ class SetupGuideRenderTest {
         rule.waitForIdle()
         rule.onNodeWithTag("setup-double-pinyin:double_pinyin_ziranma").assertIsSelected()
         if (!out.isNullOrEmpty()) shot(out, "double-pinyin")
-        // 微软双拼只有 26 键：14 键、九键两张卡不出现，说明为什么。
+        // 微软双拼只有 26 键：切换到 14 键后方案列表自动过滤掉微软双拼。
         rule.onNodeWithTag("setup-double-pinyin:double_pinyin_microsoft").performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("setup-keyboard:QWERTY").assertIsSelected()
-        rule.onNodeWithTag("setup-keyboard:K14").assertDoesNotExist()
+        rule.onNodeWithTag("setup-keyboard:K14").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("setup-double-pinyin:double_pinyin_microsoft").assertDoesNotExist()
         if (out.isNullOrEmpty()) return
         File(out).mkdirs()
         // 出图：停住时钟再点回第一张，存一张颜色、打勾按 CyMotion.GUIDE 变到一半的，再存一张变完的。

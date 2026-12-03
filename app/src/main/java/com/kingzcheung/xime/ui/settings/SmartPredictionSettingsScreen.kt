@@ -190,7 +190,8 @@ fun SmartPredictionSettingsContent(
                             unlearnRejected = it
                             SettingsPreferences.setUnlearnRejectedCommit(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
+                        conflictWith = if (toggles.incognito) "无痕模式" else null,
+                        conflictDetail = "开启后已不记录输入轨迹",
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),
@@ -207,7 +208,8 @@ fun SmartPredictionSettingsContent(
                             minLearnEnabled = it
                             SettingsPreferences.setMinLearnCountEnabled(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
+                        conflictWith = if (toggles.incognito) "无痕模式" else null,
+                        conflictDetail = "开启后不记录任何新词",
                     )
                     if (minLearnEnabled && !toggles.incognito) {
                         NumericSliderRow(
@@ -237,7 +239,8 @@ fun SmartPredictionSettingsContent(
                             lockWordOrder = it
                             SettingsPreferences.setLockWordOrder(context, it)
                         },
-                        lockMessage = if (toggles.incognito) "无痕模式开着时不需要" else null,
+                        conflictWith = if (toggles.incognito) "无痕模式" else null,
+                        conflictDetail = "开启后不会调整词序或记新词",
                     )
                     HorizontalDivider(
                         modifier = Modifier.padding(start = 16.dp),

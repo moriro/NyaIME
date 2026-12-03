@@ -305,4 +305,47 @@ class CustomKeyboardLayoutTest {
         assertTrue(CustomFunctionKey.ESC.token in replaced.rows[0])
         assertEquals(1.5f, replaced.widthOf(CustomFunctionKey.ESC.token), 0.01f)
     }
+
+    @Test fun fullPanelLayoutEditsAllFiveRowsAndPersistsV4() {
+        val dir = tmp.newFolder()
+        val context = mock<Context>(); whenever(context.filesDir).thenReturn(dir)
+        val full = CustomKeyboardLayout.freshFullPanel(includeNumberRow = true)
+        assertTrue(full.valid())
+        assertTrue(full.fullPanel)
+        assertEquals(5, full.allEditableRows().size)
+        assertEquals(emptySet<Char>(), full.movedLetters())
+        // 编辑数字行、第三排 Shift/Delete 与底栏按键
+        val edited = full
+            .removeKey("0")
+            .replaceKey(CustomFunctionKey.COMMA.token, ";")
+            .swap(CustomFunctionKey.SYMBOL.token, CustomFunctionKey.NUMBER.token)
+            .withWidth(CustomFunctionKey.SPACE.token, 4.2f)
+            .addKeyInVisualRow(0, "esc")
+        assertTrue(edited.valid())
+        assertFalse("0" in edited.numberRow.orEmpty())
+        assertTrue(CustomFunctionKey.ESC.token in edited.numberRow.orEmpty())
+        assertTrue(";" in edited.bottomRow.orEmpty())
+        assertEquals(CustomFunctionKey.NUMBER.token, edited.bottomRow!!.first())
+        assertEquals(4.2f, edited.widthOf(CustomFunctionKey.SPACE.token), 0.01f)
+        // JSON v4 往返持久化不丢失
+        val saveJson = org.json.JSONArray().put(
+            org.json.JSONObject()
+                .put("formatVersion", 4)
+                .put("id", edited.id)
+                .put("name", edited.name)
+                .put("rows", edited.rows.joinToString("/") { it.joinToString(",") })
+                .put("redVowels", edited.redVowels)
+                .put("redMoved", edited.redMoved)
+                .put("widths", org.json.JSONObject().apply { edited.widths.forEach { (k, v) -> put(k, v.toDouble()) } })
+                .put("fullPanel", true)
+                .put("numberRow", org.json.JSONArray(edited.numberRow))
+                .put("bottomRow", org.json.JSONArray(edited.bottomRow))
+        ).toString()
+        File(dir, "custom-keyboard-layouts.json").writeText(saveJson)
+        val reloaded = CustomKeyboardLayouts.load(context).single()
+        assertTrue(reloaded.fullPanel)
+        assertEquals(edited.numberRow, reloaded.numberRow)
+        assertEquals(edited.bottomRow, reloaded.bottomRow)
+        assertEquals(4.2f, reloaded.widthOf(CustomFunctionKey.SPACE.token), 0.01f)
+    }
 }

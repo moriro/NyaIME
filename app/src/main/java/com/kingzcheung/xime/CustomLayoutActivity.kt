@@ -28,6 +28,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import com.kingzcheung.xime.ui.settings.DictionaryEmptyLine
+import com.kingzcheung.xime.ui.settings.HorizontalCheckboxOption
+import com.kingzcheung.xime.ui.settings.HorizontalCheckboxRow
+import com.kingzcheung.xime.ui.settings.SettingsIssueNote
 import com.kingzcheung.xime.ui.settings.SettingsListRow
 import com.kingzcheung.xime.ui.settings.SettingsNote
 import com.kingzcheung.xime.ui.settings.SettingsRowDivider
@@ -106,6 +109,9 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     var name by rememberSaveable { mutableStateOf("") }
     var rowText by rememberSaveable { mutableStateOf("") }
+    var fullPanel by rememberSaveable { mutableStateOf(false) }
+    var numberRowJson by rememberSaveable { mutableStateOf("") }
+    var bottomRowJson by rememberSaveable { mutableStateOf("") }
     var widthText by rememberSaveable { mutableStateOf("") }
     var red by rememberSaveable { mutableStateOf(false) }
     var redMoved by rememberSaveable { mutableStateOf(true) }
@@ -124,22 +130,46 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             onBack = { if (editSymbols) close() else symbols = false }, initialTarget = symbolTarget)
         return
     }
+    fun encodeRowJson(row: List<String>?): String =
+        if (row == null) "" else org.json.JSONArray(row).toString()
+    fun decodeRowJson(raw: String): List<String>? = if (raw.isBlank()) null else runCatching {
+        val arr = org.json.JSONArray(raw)
+        (0 until arr.length()).map { arr.getString(it) }
+    }.getOrNull()
     fun edit(layout: CustomKeyboardLayout) {
-        id = layout.id; name = layout.name; rowText = layout.withSpareSlot().rows.joinToString("/") { it.joinToString(",") }
-        widthText = encodeWidths(layout.widths)
-        red = layout.redVowels; redMoved = layout.redMoved; selected = null; message = ""
+        val prepared = if (layout.fullPanel) layout else layout.withSpareSlot()
+        id = prepared.id
+        name = prepared.name
+        rowText = prepared.rows.joinToString("/") { it.joinToString(",") }
+        fullPanel = prepared.fullPanel
+        numberRowJson = encodeRowJson(prepared.numberRow)
+        bottomRowJson = encodeRowJson(prepared.bottomRow)
+        widthText = encodeWidths(prepared.widths)
+        red = prepared.redVowels; redMoved = prepared.redMoved; selected = null; message = ""
     }
-    fun draft() = CustomKeyboardLayout(id.orEmpty(), name.trim(), rowText.split('/').map { it.split(',') }, red, redMoved,
-        decodeWidths(widthText))
+    fun draft() = CustomKeyboardLayout(
+        id = id.orEmpty(),
+        name = name.trim(),
+        rows = rowText.split('/').map { it.split(',') },
+        redVowels = red,
+        redMoved = redMoved,
+        widths = decodeWidths(widthText),
+        fullPanel = fullPanel,
+        numberRow = if (fullPanel) decodeRowJson(numberRowJson) else null,
+        bottomRow = if (fullPanel) decodeRowJson(bottomRowJson) else null,
+    )
     fun update(layout: CustomKeyboardLayout) {
         rowText = layout.rows.joinToString("/") { it.joinToString(",") }
+        fullPanel = layout.fullPanel
+        numberRowJson = encodeRowJson(layout.numberRow)
+        bottomRowJson = encodeRowJson(layout.bottomRow)
         widthText = encodeWidths(layout.widths)
     }
     fun back() { if (id != null) discard = true else close() }
     BackHandler { back() }
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { CustomKeyboardLayouts.load(context) } }
-            .onSuccess { layouts = it; if (createNew) edit(CustomKeyboardLayout.fresh()) }.onFailure { message = "无法读取布局：${it.message}" }
+            .onSuccess { layouts = it; if (createNew) edit(CustomKeyboardLayout.freshFullPanel()) }.onFailure { message = "无法读取布局：${it.message}" }
     }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
@@ -165,7 +195,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             )
         },
         floatingActionButton = {
-            if (id == null) FloatingActionButton(onClick = { if (!busy) edit(CustomKeyboardLayout.fresh()) },
+            if (id == null) FloatingActionButton(onClick = { if (!busy) edit(CustomKeyboardLayout.freshFullPanel()) },
                 containerColor = MaterialTheme.colorScheme.primary) {
                 Icon(Icons.Default.Add, contentDescription = "新建布局", tint = MaterialTheme.colorScheme.onPrimary)
             }
@@ -201,26 +231,36 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             val layout = draft()
             SettingsSection(title = "按键排列") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("长按0.3秒，拖到另一按键后松手交换。点选一个单键，可与右侧单键合并；合并键可拆回。", style = MaterialTheme.typography.bodySmall)
+            Text("长按0.3秒，拖到另一按键后松手交换；点选任意按键可修改、调整宽度、增减或跨排移动。", style = MaterialTheme.typography.bodySmall)
             if (layout.mergedGroups.isNotEmpty()) Text("左滑输入合并键的前一个字母，右滑输入后一个字母，可在「按键与手势」里关闭。",
                 style = MaterialTheme.typography.bodySmall)
-            Text("点选按键后可以调整宽度。单字母键默认为 1 格，合并键默认为 2 格，调宽后同排其他按键会相应缩窄。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalCheckboxRow(
+                options = buildList {
+                    if (!layout.honeycomb) add(HorizontalCheckboxOption("fullPanel", "全键盘编辑（含数字行/Shift/退格/底栏）", layout.fullPanel, testTag = "custom-layout-full-panel"))
+                    if (layout.fullPanel) add(HorizontalCheckboxOption("numberRow", "数字行 (1~0)", !layout.numberRow.isNullOrEmpty(), testTag = "custom-layout-number-row"))
+                    if (!layout.fullPanel && !layout.honeycomb) add(HorizontalCheckboxOption("semicolon", "独立分号键", layout.hasSemicolon(), testTag = "custom-layout-semicolon"))
+                },
+                onToggle = { key, checked ->
+                    when (key) {
+                        "fullPanel" -> { update(layout.withFullPanel(checked)); selected = null }
+                        "numberRow" -> { update(layout.withNumberRowEnabled(checked)); selected = null }
+                        "semicolon" -> { update(layout.setSemicolonEnabled(checked)); selected = null }
+                    }
+                },
+            )
             CustomLayoutGrid(layout, selected, !busy, themeId, dark, { selected = it }, { from, to ->
                 val changed = layout.swap(from, to)
                 if (changed == layout && from != to) message = "跨行交换需要相同宽度；请先拆分合并键。"
                 update(changed)
             })
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("独立分号键", modifier = Modifier.weight(1f))
-                Switch(checked = layout.hasSemicolon(), onCheckedChange = { update(layout.setSemicolonEnabled(it)); selected = null }, enabled = !busy,
-                    colors = settingsSwitchColors())
-            }
+            val editableRows = layout.allEditableRows()
+            val selectedVisualRow = selected?.let { layout.visualRowOf(it) } ?: -1
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
                         editingKeyTarget = null
-                        addKeyRow = selected?.let { k -> layout.rows.indexOfFirst { k in it }.takeIf { it >= 0 } } ?: 1
+                        addKeyRow = selectedVisualRow.takeIf { it in editableRows.indices }
+                            ?: editableRows.indexOfFirst { it.first == "第 2 排" }.coerceAtLeast(0)
                         addKeyInput = ""
                         showAddKeyDialog = true
                     },
@@ -230,7 +270,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                     onClick = {
                         selected?.takeIf { it != CustomKeyboardLayout.EMPTY_SLOT }?.let { key ->
                             editingKeyTarget = key
-                            addKeyRow = layout.rows.indexOfFirst { key in it }.coerceIn(0, 2)
+                            addKeyRow = layout.visualRowOf(key).coerceIn(0, editableRows.lastIndex.coerceAtLeast(0))
                             addKeyInput = CustomKeyboardLayout.displayLabel(key, uppercaseLetters = false)
                             showAddKeyDialog = true
                         }
@@ -253,18 +293,31 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                     enabled = !busy && selected != null && layout.merge(selected!!) != layout) { Text("合并右侧") }
                 OutlinedButton(onClick = { selected?.let { update(layout.split(it)) }; selected = null },
                     enabled = !busy && selected != null && CustomKeyboardLayout.isLetterKey(selected!!) && selected!!.length == 2) { Text("拆分") }
-                val selectedRow = selected?.let { k -> layout.rows.indexOfFirst { k in it }.takeIf { it >= 0 } } ?: -1
                 OutlinedButton(
-                    onClick = { selected?.let { update(layout.moveToRow(it, selectedRow - 1)) } },
-                    enabled = !busy && selected != null && selectedRow > 0 && layout.moveToRow(selected!!, selectedRow - 1) != layout,
+                    onClick = { selected?.let { update(layout.moveToVisualRow(it, selectedVisualRow - 1)) } },
+                    enabled = !busy && selected != null && selectedVisualRow > 0 && layout.moveToVisualRow(selected!!, selectedVisualRow - 1) != layout,
                 ) { Text("移至上排") }
                 OutlinedButton(
-                    onClick = { selected?.let { update(layout.moveToRow(it, selectedRow + 1)) } },
-                    enabled = !busy && selected != null && selectedRow in 0..1 && layout.moveToRow(selected!!, selectedRow + 1) != layout,
+                    onClick = { selected?.let { update(layout.moveToVisualRow(it, selectedVisualRow + 1)) } },
+                    enabled = !busy && selected != null && selectedVisualRow in 0 until editableRows.lastIndex && layout.moveToVisualRow(selected!!, selectedVisualRow + 1) != layout,
                 ) { Text("移至下排") }
-                TextButton(onClick = { update(layout.copy(rows = listOf("qwertyuiop", "asdfghjkl_", "zxcvbnm").map { it.map(Char::toString) }, widths = emptyMap())); selected = null }, enabled = !busy) { Text("恢复原位") }
+                TextButton(
+                    onClick = {
+                        val restored = if (layout.fullPanel) {
+                            CustomKeyboardLayout.freshFullPanel(includeNumberRow = layout.numberRow != null).copy(
+                                id = layout.id, name = layout.name, redVowels = layout.redVowels, redMoved = layout.redMoved,
+                            )
+                        } else {
+                            layout.copy(rows = listOf("qwertyuiop", "asdfghjkl_", "zxcvbnm").map { it.map(Char::toString) }, widths = emptyMap())
+                        }
+                        update(restored)
+                        selected = null
+                    },
+                    enabled = !busy,
+                ) { Text("恢复原位") }
             }
-            val adjusting = selected?.takeIf { key -> key != CustomKeyboardLayout.EMPTY_SLOT && layout.rows.any { key in it } }
+            SettingsIssueNote("删减字母或功能键后可能影响对应拼音或控制操作，可随时点选「增加按键」或「恢复原位」找回。")
+            val adjusting = selected?.takeIf { key -> key != CustomKeyboardLayout.EMPTY_SLOT && key in layout.allKeys() }
             if (adjusting != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("「${CustomKeyboardLayout.displayLabel(adjusting)}」键宽", modifier = Modifier.weight(1f))
@@ -276,7 +329,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                         value = layout.widthOf(adjusting).coerceIn(CustomKeyboardLayout.MIN_WIDTH, CustomKeyboardLayout.MAX_WIDTH),
                         onValueChange = { update(layout.withWidth(adjusting, it)) },
                         valueRange = CustomKeyboardLayout.MIN_WIDTH..CustomKeyboardLayout.MAX_WIDTH,
-                        steps = 24, enabled = !busy,
+                        steps = 44, enabled = !busy,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
                     Text("宽", style = MaterialTheme.typography.labelSmall)
                     TextButton(onClick = { update(layout.withWidth(adjusting, layout.nominalSpan(adjusting))) },
@@ -314,10 +367,13 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     if (showAddKeyDialog && id != null) {
         val currentLayout = draft()
         val isEditing = editingKeyTarget != null
-        val used = currentLayout.rows.flatten().toSet()
+        val editableRowLabels = currentLayout.allEditableRows().map { it.first }
+        val used = currentLayout.allKeys().toSet()
         val fnPresets = com.kingzcheung.xime.settings.CustomFunctionKey.entries
             .filter { it.token !in used || it.token == editingKeyTarget }
         val letterPresets = ('a'..'z').map(Char::toString)
+            .filter { it !in used || it == editingKeyTarget }
+        val digitPresets = ('0'..'9').map(Char::toString)
             .filter { it !in used || it == editingKeyTarget }
         val symbolPresets = listOf("'", ";", ",", ".", "-", "/", "?", "!", ":", "@", "#", "~", "(", ")", "[", "]", "_", "+")
             .filter { it !in used || it == editingKeyTarget }
@@ -327,8 +383,11 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (!isEditing) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("第 1 排", "第 2 排", "第 3 排").forEachIndexed { idx, label ->
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            editableRowLabels.forEachIndexed { idx, label ->
                                 FilterChip(
                                     selected = addKeyRow == idx,
                                     onClick = { addKeyRow = idx },
@@ -340,7 +399,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                     OutlinedTextField(
                         value = addKeyInput,
                         onValueChange = { addKeyInput = it.take(12) },
-                        label = { Text("输入字母、功能键（如 a / shift / tab / esc）或符号") },
+                        label = { Text("输入字母、数字、功能键（如 shift / space / tab）或符号") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -354,6 +413,20 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                                 AssistChip(
                                     onClick = { addKeyInput = fn.token },
                                     label = { Text(fn.label) },
+                                )
+                            }
+                        }
+                    }
+                    if (digitPresets.isNotEmpty()) {
+                        Text("数字键", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            digitPresets.forEach { d ->
+                                AssistChip(
+                                    onClick = { addKeyInput = d },
+                                    label = { Text(d) },
                                 )
                             }
                         }
@@ -394,7 +467,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                 val candidate = if (targetEdit != null) {
                     currentLayout.replaceKey(targetEdit, addKeyInput)
                 } else {
-                    currentLayout.addKey(addKeyRow, addKeyInput, selected)
+                    currentLayout.addKeyInVisualRow(addKeyRow.coerceIn(0, editableRowLabels.lastIndex), addKeyInput, selected)
                 }
                 TextButton(
                     enabled = candidate != currentLayout && normalized != null,
@@ -431,7 +504,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
 private fun CustomLayoutRow(layout: CustomKeyboardLayout, enabled: Boolean,
     onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    SettingsListRow(layout.name, "${layout.typingRows().sumOf { it.size }}个按键 · ${layout.movedLetters().size}个字母改位",
+    SettingsListRow(layout.name, "${layout.allKeys().count { it != CustomKeyboardLayout.EMPTY_SLOT }}个按键 · ${layout.movedLetters().size}个字母改位",
         Modifier.clickable(enabled = enabled, onClick = onEdit)) {
         Box {
             IconButton(onClick = { menu = true }, enabled = enabled) { Icon(Icons.Default.MoreVert, "更多") }
@@ -464,13 +537,18 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
     val config = LocalViewConfiguration.current
     val density = LocalDensity.current
     val dragConfig = remember(config) { object : ViewConfiguration by config { override val longPressTimeoutMillis = 300L } }
+    val visualRows = layout.allEditableRows().map { it.second }
+    val allGridKeys = visualRows.flatten()
+    val keyHeight = if (visualRows.size >= 5) 48.dp else 58.dp
+    val rowStep = keyHeight + 6.dp
+    val gridHeight = rowStep * visualRows.size.coerceAtLeast(1) - 6.dp
     CompositionLocalProvider(LocalViewConfiguration provides dragConfig) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().height(186.dp).onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
-                val maxUnits = maxOf(10f, layout.rows.maxOfOrNull { r -> r.sumOf { layout.nominalSpan(it).toDouble() }.toFloat() } ?: 10f)
+            BoxWithConstraints(Modifier.fillMaxWidth().height(gridHeight).onGloballyPositioned { origin = it.boundsInRoot().topLeft }) {
+                val maxUnits = maxOf(10f, visualRows.maxOfOrNull { r -> r.sumOf { layout.nominalSpan(it).toDouble() }.toFloat() } ?: 10f)
                 val gap = 3.dp
                 val slot = (maxWidth - gap * (maxUnits - 1f)) / maxUnits
-                val positions = layout.rows.flatMapIndexed { rowIndex, row ->
+                val positions = visualRows.flatMapIndexed { rowIndex, row ->
                     val widths = layout.rowWidths(row)
                     val rowSpan = widths.sum()
                     var column = (maxUnits - rowSpan) / 2f
@@ -478,12 +556,13 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                         val span = widths[index]
                         val x = (slot + gap) * column
                         column += span
-                        LayoutKeyPlacement(key, x, 64.dp * rowIndex,
+                        LayoutKeyPlacement(key, x, rowStep * rowIndex,
                             (slot * span + gap * (span - 1f)).coerceAtLeast(slot * 0.5f))
                     }
                 }
                 positions.forEach { placement ->
                     val letter = placement.key
+                    val isFn = CustomKeyboardLayout.isFunctionKey(letter)
                     key(letter) {
                         val isDragging = dragging == letter
                         val position by animateOffsetAsState(
@@ -491,7 +570,11 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                             animationSpec = if (isDragging) snap() else tween(180), label = "layout-key-position")
                         val scale by animateFloatAsState(if (isDragging) 1.06f else 1f, tween(120), label = "layout-key-lift")
                         val emptyOutline = if (target == letter || selected == letter) accent else MaterialTheme.colorScheme.outlineVariant
-                        val colors = customLayoutKeyColors(layout, letter, keyBackground, keyForeground, accent)
+                        val colors = if (isFn) {
+                            MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurface
+                        } else {
+                            customLayoutKeyColors(layout, letter, keyBackground, keyForeground, accent)
+                        }
                         Surface(color = if (letter == CustomKeyboardLayout.EMPTY_SLOT) androidx.compose.ui.graphics.Color.Transparent else colors.first, contentColor = colors.second, shape = RoundedCornerShape(9.dp),
                             shadowElevation = if (isDragging) 6.dp else 0.dp,
                             border = if (letter == CustomKeyboardLayout.EMPTY_SLOT) null else BorderStroke(if (target == letter || selected == letter) 2.dp else 1.dp,
@@ -503,25 +586,25 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                                         style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(),
                                             pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
                                 }
-                                .width(placement.width).height(58.dp)
+                                .width(placement.width).height(keyHeight)
                                 .zIndex(if (isDragging) 1f else 0f).graphicsLayer { scaleX = scale; scaleY = scale }
-                                .semantics { contentDescription = if (letter == CustomKeyboardLayout.EMPTY_SLOT) "备用空位，长按拖动" else "按键${letter.uppercase()}，长按拖动" }
+                                .semantics { contentDescription = if (letter == CustomKeyboardLayout.EMPTY_SLOT) "备用空位，长按拖动" else "按键${CustomKeyboardLayout.displayLabel(letter)}，长按拖动" }
                                 .onGloballyPositioned { bounds[letter] = it.boundsInRoot() }
                                 .clickable(enabled) { onSelect(letter) }
-                                .pointerInput(letter, enabled, layout.rows) {
+                                .pointerInput(letter, enabled, allGridKeys) {
                                     if (enabled) detectDragGesturesAfterLongPress(
                                         onDragStart = { local -> anchor = local; pointer = (bounds[letter]?.topLeft ?: Offset.Zero) + local; dragging = letter },
                                         onDragEnd = { target?.let { currentSwap(letter, it) }; dragging = null; target = null },
                                         onDragCancel = { dragging = null; target = null },
                                         onDrag = { change, delta -> change.consume(); pointer += delta
-                                            target = bounds.entries.firstOrNull { it.key != letter && it.key in layout.rows.flatten() && it.value.contains(pointer) }?.key })
+                                            target = bounds.entries.firstOrNull { it.key != letter && it.key in allGridKeys && it.value.contains(pointer) }?.key })
                                 }) {
                             Box(contentAlignment = Alignment.Center) {
                                 val shownCap = CustomKeyboardLayout.displayLabel(letter)
                                 Text(com.kingzcheung.xime.ui.keyboard.customLayoutLabel(layout, shownCap, colors.first, accent, keyForeground),
                                     fontSize = when {
-                                        shownCap.length <= 1 -> 19.sp
-                                        shownCap.length == 2 -> 15.sp
+                                        shownCap.length <= 1 -> if (visualRows.size >= 5) 16.sp else 19.sp
+                                        shownCap.length == 2 -> 14.sp
                                         else -> 11.sp
                                     }, modifier = Modifier.padding(2.dp), maxLines = 1)
                             }

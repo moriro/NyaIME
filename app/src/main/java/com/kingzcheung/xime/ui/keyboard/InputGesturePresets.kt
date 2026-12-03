@@ -69,10 +69,10 @@ object CursorChoices {
 
     fun keyboardSwipe(settings: KeyboardInputPreferences): Boolean = settings.cursorGesture == CursorGestureMode.KEYBOARD
 
-    /** 开关不能开的原因：长按空格正在移动光标，或被滑行输入锁住。 */
+    /** 开关不能开的原因：长按空格正在移动光标，或与滑行输入冲突。 */
     fun keyboardSwipeLock(settings: KeyboardInputPreferences): String? = when {
         keyboardSwipe(settings) -> null
-        settings.cursorGesture == CursorGestureMode.SPACE -> "长按空格已经用来移动光标，上面换成连续空格或语音才能开"
+        settings.cursorGesture == CursorGestureMode.SPACE -> "与「长按空格」冲突：当前用于移动光标"
         else -> InputGestureLocks.lockFor(settings, InputGestureLock.Option.CURSOR_GESTURE, CursorGestureMode.KEYBOARD)?.message
     }
 
@@ -94,8 +94,8 @@ data class InputGestureLock(val option: Option, val lockedValue: Any, val by: St
         VOICE_SWIPE_CANCEL, T9_SPACE_UP_ZERO,
     }
 
-    /** 设置页在被锁的那一项下面显示这句。 */
-    val message: String get() = "已被「$by」锁定"
+    /** 设置页在冲突项下面显示这句。 */
+    val message: String get() = "与「$by」冲突"
 }
 
 /**

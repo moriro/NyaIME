@@ -22,6 +22,11 @@ enum class CustomFunctionKey(
     DELETE("#delete", "⌫", "delete", setOf("delete", "backspace", "del", "退格")),
     ENTER("#enter", "↵", "enter", setOf("enter", "return", "回车")),
     SPACE("#space", "␣", "space", setOf("space", "空格")),
+    SYMBOL("#symbol", "!@#", "symbol", setOf("symbol", "!@#", "符号")),
+    NUMBER("#number", "123", "number", setOf("number", "123", "数字")),
+    LANG("#lang", "🌐", "switch_language", setOf("lang", "language", "globe", "earth", "🌐", "语言", "中英")),
+    COMMA("#comma", ",", "comma", setOf(",", "，", "comma", "逗号")),
+    PERIOD("#period", ".", "period", setOf(".", "。", "period", "句号")),
     ESC("#esc", "Esc", "esc", setOf("esc", "escape")),
     LEFT("#left", "←", "cursor_left", setOf("left", "←")),
     RIGHT("#right", "→", "cursor_right", setOf("right", "→")),
@@ -63,15 +68,55 @@ data class CustomKeyboardLayout(
      * 只存差异，旧布局和内置排列读出来仍是空的，行为和以前完全一样。
      */
     val widths: Map<String, Float> = emptyMap(),
+    /** 是否启用全键盘面板编辑（包含数字行、Shift、退格及底栏功能键）。 */
+    val fullPanel: Boolean = false,
+    /** 全键盘模式下顶部的数字行（null 表示不显示）。 */
+    val numberRow: List<String>? = null,
+    /** 全键盘模式下底栏按键（!@# / 123 / 逗号 / 空格 / 句号 / 🌐 / 回车）。 */
+    val bottomRow: List<String>? = null,
 ) {
     /** Precomputed for the per-key preedit path; copies rebuild it with the new rows. */
     val mergedGroups: List<String> = rows.flatten().filter { isLetterKey(it) && it.length > 1 }
     /** Four staggered rows of single letters (6/7/6/7, Typewise): a honeycomb, not the ten-unit frame. */
-    val honeycomb: Boolean get() = rows.map { it.size } == HONEYCOMB_ROWS
+    val honeycomb: Boolean get() = !fullPanel && rows.map { it.size } == HONEYCOMB_ROWS
 
-    fun nominalSpan(key: String): Float = if (isLetterKey(key)) key.length.toFloat() else 1f
+    /** 按物理顺序返回当前可编辑的所有排（标题 + 按键列表）。 */
+    fun allEditableRows(): List<Pair<String, List<String>>> = if (!fullPanel) {
+        listOf(
+            "第 1 排" to rows.getOrElse(0) { emptyList() },
+            "第 2 排" to rows.getOrElse(1) { emptyList() },
+            "第 3 排" to rows.getOrElse(2) { emptyList() },
+        )
+    } else buildList {
+        numberRow?.takeIf { it.isNotEmpty() }?.let { add("数字行" to it) }
+        add("第 1 排" to rows.getOrElse(0) { emptyList() })
+        add("第 2 排" to rows.getOrElse(1) { emptyList() })
+        add("第 3 排" to rows.getOrElse(2) { emptyList() })
+        bottomRow?.takeIf { it.isNotEmpty() }?.let { add("底栏" to it) }
+    }
 
-    /** 这个键占几格：用户调过就按调过的，否则按字母数（扩展符号键默认 1 格）。 */
+    /** 当前布局内包含的所有按键（含数字行与底栏）。 */
+    fun allKeys(): List<String> = numberRow.orEmpty() + rows.flatten() + bottomRow.orEmpty()
+
+    fun visualRowOf(key: String): Int = allEditableRows().indexOfFirst { (_, r) -> key in r }
+
+    fun nominalSpan(key: String): Float = when {
+        fullPanel && key == CustomFunctionKey.SPACE.token -> 3.5f
+        fullPanel && key in setOf(
+            CustomFunctionKey.SHIFT.token,
+            CustomFunctionKey.DELETE.token,
+            CustomFunctionKey.ENTER.token,
+        ) -> 1.5f
+        fullPanel && key in setOf(
+            CustomFunctionKey.SYMBOL.token,
+            CustomFunctionKey.NUMBER.token,
+        ) -> 1.2f
+        fullPanel && key == CustomFunctionKey.LANG.token -> 1.1f
+        isLetterKey(key) -> key.length.toFloat()
+        else -> 1f
+    }
+
+    /** 这个键占几格：用户调过就按调过的，否则按默认格数。 */
     fun widthOf(key: String): Float = widths[key] ?: nominalSpan(key)
     /**
      * 一排按键按原本的格数等比缩放后的宽度：调宽一个键，同排其它键按比例让出，
@@ -84,7 +129,7 @@ data class CustomKeyboardLayout(
     }
     /** 调宽一个键，按 0.1 格取整并限制在可用的范围；调回默认宽度就删掉条目。 */
     fun withWidth(key: String, width: Float): CustomKeyboardLayout {
-        if (rows.none { key in it }) return this
+        if (key !in allKeys()) return this
         val rounded = (width.coerceIn(MIN_WIDTH, MAX_WIDTH) * 10f).roundToInt() / 10f
         return copy(widths = if (rounded == nominalSpan(key)) widths - key else widths + (key to rounded))
     }
@@ -97,11 +142,16 @@ data class CustomKeyboardLayout(
         // 内置排列（QWJRTK、Cyletix10、Colemak）是起点；自定义布局支持自由增删字母、符号与功能键（如 a / shift / tab）。
         if (!(id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}")))) return false
         if (rows.size != 3 || rows.any { it.isEmpty() || it.size > MAX_KEYS_PER_ROW }) return false
-        val flat = rows.flatten()
+        if (fullPanel) {
+            if (numberRow != null && (numberRow.isEmpty() || numberRow.size > MAX_KEYS_PER_ROW)) return false
+            if (bottomRow != null && (bottomRow.isEmpty() || bottomRow.size > MAX_KEYS_PER_ROW)) return false
+        }
+        val flat = if (fullPanel) allKeys() else rows.flatten()
+        val nonEmpty = flat.filter { it != EMPTY_SLOT }
         if (flat.count { it == EMPTY_SLOT } > 1) return false
-        if (flat.distinct().size != flat.size) return false
+        if (nonEmpty.distinct().size != nonEmpty.size) return false
         if (!flat.all { it == EMPTY_SLOT || isFreeKey(it) }) return false
-        return flat.any { it != EMPTY_SLOT }
+        return nonEmpty.isNotEmpty()
     }
     fun representative(c: Char): Char = rows.flatten().firstOrNull { c in it }?.first() ?: c
     fun encode(text: String) = text.map(::representative).joinToString("")
@@ -128,18 +178,29 @@ data class CustomKeyboardLayout(
         hasExtraSlot() -> listOf(BASE[0], BASE[1] + ";", BASE[2])
         else -> BASE
     }
+    private fun letterComparisonRow(row: List<String>): List<String> =
+        if (!fullPanel) row else row.filter { !isFunctionKey(it) }
+
     /** A honeycomb has no QWERTY position to compare with, so no letter counts as moved. */
     fun movedLetters(): Set<Char> = if (honeycomb) emptySet() else rows.zip(referenceRows()).flatMap { (row, original) ->
-        row.joinToString("").zip(original).filter { (letter, base) -> letter != base && letter in 'a'..'z' }.map { it.first }
+        letterComparisonRow(row).joinToString("").zip(original)
+            .filter { (letter, base) -> letter != base && letter in 'a'..'z' }
+            .map { it.first }
     }.toSet()
     fun isRed(letter: Char): Boolean = letter.lowercaseChar().let {
         it in 'a'..'z' && ((redVowels && it in "aeiou") || (redMoved && it in movedLetters()))
     }
     fun swap(first: String, second: String): CustomKeyboardLayout {
-        // Different-size keys cannot cross rows without changing physical row widths.
-        val a = rows.indexOfFirst { first in it }; val b = rows.indexOfFirst { second in it }
-        if (a < 0 || b < 0 || (a != b && nominalSpan(first) != nominalSpan(second))) return this
-        return copy(rows = rows.map { row -> row.map { when(it) { first -> second; second -> first; else -> it } } })
+        if (first == second) return this
+        val vrA = visualRowOf(first); val vrB = visualRowOf(second)
+        if (vrA < 0 || vrB < 0) return this
+        if (!fullPanel && vrA != vrB && nominalSpan(first) != nominalSpan(second)) return this
+        fun swapInRow(row: List<String>) = row.map { when (it) { first -> second; second -> first; else -> it } }
+        return copy(
+            rows = rows.map(::swapInRow),
+            numberRow = numberRow?.let(::swapInRow),
+            bottomRow = bottomRow?.let(::swapInRow),
+        )
     }
     fun merge(left: String): CustomKeyboardLayout {
         val rowIndex = rows.indexOfFirst { left in it }
@@ -167,11 +228,11 @@ data class CustomKeyboardLayout(
         )
     }
 
-    /** 在指定排增加一个按键：支持字母（a~z）、功能键（shift/tab/esc/方向键等）及任意符号。 */
+    /** 在指定排（含字母排）增加一个按键：支持字母（a~z）、功能键（shift/tab/esc/方向键等）及任意符号。 */
     fun addKey(rowIndex: Int, rawKey: String, afterKey: String? = null): CustomKeyboardLayout {
         if (honeycomb || rowIndex !in rows.indices) return this
         val key = normalizeKeyToken(rawKey) ?: return this
-        if (rows.any { key in it }) return this
+        if (key in allKeys()) return this
         val targetRow = rows[rowIndex]
         if (targetRow.size >= MAX_KEYS_PER_ROW) return this
         val insertAt = afterKey?.let { targetRow.indexOf(it) }?.takeIf { it >= 0 }?.plus(1)
@@ -182,45 +243,129 @@ data class CustomKeyboardLayout(
         return copy(rows = nextRows)
     }
 
-    /** 自由删除选中按键（字母、功能键或符号），仅保留每排至少 1 个非空按键。 */
-    fun removeKey(key: String): CustomKeyboardLayout {
-        if (honeycomb || key == EMPTY_SLOT) return this
-        val rowIndex = rows.indexOfFirst { key in it }
-        if (rowIndex < 0) return this
-        val row = rows[rowIndex]
-        if (row.count { it != EMPTY_SLOT } <= 1) return this
-        val nextRows = rows.mapIndexed { i, r -> if (i == rowIndex) r - key else r }
-        return copy(rows = nextRows, widths = widths - key)
+    /** 按可视排索引增加一个按键（支持数字行、第 1~3 排与底栏）。 */
+    fun addKeyInVisualRow(visualRow: Int, rawKey: String, afterKey: String? = null): CustomKeyboardLayout {
+        if (honeycomb) return this
+        val editable = allEditableRows()
+        if (visualRow !in editable.indices) return this
+        val key = normalizeKeyToken(rawKey) ?: return this
+        if (key in allKeys()) return this
+        val label = editable[visualRow].first
+        val targetRow = editable[visualRow].second
+        if (targetRow.size >= MAX_KEYS_PER_ROW) return this
+        val insertAt = afterKey?.let { targetRow.indexOf(it) }?.takeIf { it >= 0 }?.plus(1)
+            ?: if (targetRow.lastOrNull() == EMPTY_SLOT) targetRow.lastIndex else targetRow.size
+        val updatedRow = targetRow.take(insertAt) + key + targetRow.drop(insertAt)
+        return replaceVisualRowList(label, updatedRow)
     }
 
-    /** 将选中的按键原位修改为另一按键（字母、功能键或符号），保留位置与自定义宽度。 */
+    /** 自由删除选中按键（含数字行、字母排、底栏的功能键或符号），每排至少保留 1 个非空按键。 */
+    fun removeKey(key: String): CustomKeyboardLayout {
+        if (honeycomb || key == EMPTY_SLOT) return this
+        val editable = allEditableRows()
+        val vr = visualRowOf(key)
+        if (vr < 0) return this
+        val (label, row) = editable[vr]
+        if (row.count { it != EMPTY_SLOT } <= 1) return this
+        return replaceVisualRowList(label, row - key).copy(widths = widths - key)
+    }
+
+    /** 将选中的按键原位修改为另一按键（支持全键盘所有排），保留位置与自定义宽度。 */
     fun replaceKey(oldKey: String, rawNewKey: String): CustomKeyboardLayout {
         if (honeycomb || oldKey == EMPTY_SLOT) return this
         val newKey = normalizeKeyToken(rawNewKey) ?: return this
-        if (oldKey == newKey || rows.any { newKey in it }) return this
-        if (rows.none { oldKey in it }) return this
-        val nextRows = rows.map { row -> row.map { if (it == oldKey) newKey else it } }
+        if (oldKey == newKey || newKey in allKeys()) return this
+        if (oldKey !in allKeys()) return this
+        fun repl(row: List<String>) = row.map { if (it == oldKey) newKey else it }
         val nextWidths = widths[oldKey]?.let { widths - oldKey + (newKey to it) } ?: widths
-        return copy(rows = nextRows, widths = nextWidths)
+        return copy(
+            rows = rows.map(::repl),
+            numberRow = numberRow?.let(::repl),
+            bottomRow = bottomRow?.let(::repl),
+            widths = nextWidths,
+        )
     }
 
-    /** 将选中按键跨排移动至上一排或下一排，自由调整每排键数。 */
+    /** 将选中按键跨排移动至另一字母排（[targetRow] 0..2）。 */
     fun moveToRow(key: String, targetRow: Int): CustomKeyboardLayout {
-        if (honeycomb || key == EMPTY_SLOT || targetRow !in rows.indices) return this
-        val sourceRow = rows.indexOfFirst { key in it }
-        if (sourceRow < 0 || sourceRow == targetRow) return this
-        if (rows[sourceRow].count { it != EMPTY_SLOT } <= 1) return this
-        if (rows[targetRow].size >= MAX_KEYS_PER_ROW) return this
-        val dest = rows[targetRow]
-        val insertAt = if (dest.lastOrNull() == EMPTY_SLOT) dest.lastIndex else dest.size
-        val nextRows = rows.mapIndexed { i, r ->
-            when (i) {
-                sourceRow -> r - key
-                targetRow -> r.take(insertAt) + key + r.drop(insertAt)
-                else -> r
+        val offset = if (fullPanel && !numberRow.isNullOrEmpty()) 1 else 0
+        return moveToVisualRow(key, targetRow + offset)
+    }
+
+    /** 按可视排索引跨排移动任意按键（支持数字行、第 1~3 排与底栏之间互移）。 */
+    fun moveToVisualRow(key: String, targetVisualRow: Int): CustomKeyboardLayout {
+        if (honeycomb || key == EMPTY_SLOT) return this
+        val editable = allEditableRows()
+        val sourceVr = visualRowOf(key)
+        if (sourceVr < 0 || targetVisualRow !in editable.indices || sourceVr == targetVisualRow) return this
+        val (srcLabel, srcRow) = editable[sourceVr]
+        val (dstLabel, dstRow) = editable[targetVisualRow]
+        if (srcRow.count { it != EMPTY_SLOT } <= 1 || dstRow.size >= MAX_KEYS_PER_ROW) return this
+        val insertAt = if (dstRow.lastOrNull() == EMPTY_SLOT) dstRow.lastIndex else dstRow.size
+        return replaceVisualRowList(srcLabel, srcRow - key)
+            .replaceVisualRowList(dstLabel, dstRow.take(insertAt) + key + dstRow.drop(insertAt))
+    }
+
+    private fun replaceVisualRowList(label: String, nextRow: List<String>): CustomKeyboardLayout = when (label) {
+        "数字行" -> copy(numberRow = nextRow)
+        "底栏" -> copy(bottomRow = nextRow)
+        "第 1 排" -> copy(rows = listOf(nextRow, rows[1], rows[2]))
+        "第 2 排" -> copy(rows = listOf(rows[0], nextRow, rows[2]))
+        "第 3 排" -> copy(rows = listOf(rows[0], rows[1], nextRow))
+        else -> this
+    }
+
+    /** 切换全键盘编辑模式，自动迁移或清理 Shift/退格/数字行/底栏。 */
+    fun withFullPanel(enabled: Boolean, includeNumberRow: Boolean = true): CustomKeyboardLayout {
+        if (enabled == fullPanel) return this
+        return if (enabled) {
+            val used = rows.flatten().toMutableSet()
+            val row2 = buildList {
+                if (CustomFunctionKey.SHIFT.token !in used) {
+                    add(CustomFunctionKey.SHIFT.token); used.add(CustomFunctionKey.SHIFT.token)
+                }
+                addAll(rows.getOrElse(2) { emptyList() })
+                if (CustomFunctionKey.DELETE.token !in used) {
+                    add(CustomFunctionKey.DELETE.token); used.add(CustomFunctionKey.DELETE.token)
+                }
+            }.take(MAX_KEYS_PER_ROW)
+            val num = if (includeNumberRow) DEFAULT_NUMBER_ROW.filter { it !in used }.also { used.addAll(it) } else null
+            val bot = DEFAULT_BOTTOM_ROW.filter { it !in used }
+            copy(
+                fullPanel = true,
+                rows = listOf(rows[0], rows[1].filterNot { it == EMPTY_SLOT }.ifEmpty { rows[1] }, row2),
+                numberRow = num?.takeIf { it.isNotEmpty() },
+                bottomRow = bot.takeIf { it.isNotEmpty() },
+            )
+        } else {
+            val cleanRows = rows.mapIndexed { idx, row ->
+                if (idx == 2) row.filterNot { it == CustomFunctionKey.SHIFT.token || it == CustomFunctionKey.DELETE.token }.ifEmpty { row }
+                else row
             }
+            val cleanKeys = cleanRows.flatten().toSet()
+            copy(
+                fullPanel = false,
+                rows = cleanRows,
+                numberRow = null,
+                bottomRow = null,
+                widths = widths.filterKeys { it in cleanKeys },
+            )
         }
-        return copy(rows = nextRows)
+    }
+
+    /** 在全键盘编辑下开关顶部的 1~0 数字行。 */
+    fun withNumberRowEnabled(enabled: Boolean): CustomKeyboardLayout {
+        if (!fullPanel) return this
+        if (enabled) {
+            if (!numberRow.isNullOrEmpty()) return this
+            val used = (rows.flatten() + bottomRow.orEmpty()).toSet()
+            val num = DEFAULT_NUMBER_ROW.filter { it !in used }.takeIf { it.isNotEmpty() } ?: return this
+            return copy(numberRow = num)
+        } else {
+            if (numberRow == null) return this
+            val removed = numberRow.toSet()
+            return copy(numberRow = null, widths = widths - removed)
+        }
     }
 
     fun canRemoveKey(key: String): Boolean = removeKey(key) != this
@@ -231,11 +376,12 @@ data class CustomKeyboardLayout(
      */
     fun positionLetter(key: String): String? {
         if (honeycomb) return key.takeIf { it.length == 1 && rows.any { row -> key in row } }
+        if (isFunctionKey(key) || isExtraKey(key)) return null
         val reference = referenceRows()
         val slots = buildMap<String, Char> {
             rows.forEachIndexed { rowIndex, row ->
                 var column = 0
-                row.forEach { cell ->
+                letterComparisonRow(row).forEach { cell ->
                     reference.getOrNull(rowIndex)?.getOrNull(column)?.let { put(cell, it) }
                     column += if (cell == EMPTY_SLOT) 1 else cell.length
                 }
@@ -251,20 +397,24 @@ data class CustomKeyboardLayout(
     fun gestures(base: Map<String, KeyGestureConfig>): Map<String, KeyGestureConfig> {
         val result = base.toMutableMap()
         val ref = referenceRows()
+        fun registerExtraOrFn(key: String) {
+            if (isFunctionKey(key)) {
+                val fn = CustomFunctionKey.fromToken(key)!!
+                result[key] = KeyGestureConfig(tap = GestureDef(label = fn.label, value = fn.token))
+            } else if (isExtraKey(key)) {
+                val source = base[key] ?: KeyGestureConfig()
+                result[key] = source.copy(tap = GestureDef(label = key, value = key))
+            }
+        }
+        numberRow?.forEach { registerExtraOrFn(it) }
+        bottomRow?.forEach { registerExtraOrFn(it) }
         rows.forEachIndexed { rowIndex, row ->
             var column = 0
             row.forEach { key ->
                 if (key == EMPTY_SLOT) { column++; return@forEach }
-                if (isFunctionKey(key)) {
-                    val fn = CustomFunctionKey.fromToken(key)!!
-                    result[key] = KeyGestureConfig(tap = GestureDef(label = fn.label, value = fn.token))
-                    column += 1
-                    return@forEach
-                }
-                if (isExtraKey(key)) {
-                    val source = base[key] ?: KeyGestureConfig()
-                    result[key] = source.copy(tap = GestureDef(label = key, value = key))
-                    column += 1
+                if (isFunctionKey(key) || isExtraKey(key)) {
+                    registerExtraOrFn(key)
+                    if (!fullPanel || !isFunctionKey(key)) column += 1
                     return@forEach
                 }
                 val source = base[key.first().toString()] ?: KeyGestureConfig()
@@ -334,7 +484,7 @@ data class CustomKeyboardLayout(
         internal const val TYPO_RULES_AFTER = "- abbrev/^(.*[A-Z].*)\$/\\L\$1/"
         /** 单键可调的最窄/最宽格数；再宽会挤压同排其它键的可点区域。 */
         const val MIN_WIDTH = 0.5f
-        const val MAX_WIDTH = 3f
+        const val MAX_WIDTH = 5f
         fun isLetterKey(key: String): Boolean = key.length in 1..2 && key.all { it in 'a'..'z' }
         fun isFunctionKey(key: String): Boolean = CustomFunctionKey.fromToken(key) != null
         fun isExtraKey(key: String): Boolean =
@@ -365,7 +515,29 @@ data class CustomKeyboardLayout(
         fun legacyRule(layout: CustomKeyboardLayout) = "    - xlit/abcdefghijklmnopqrstuvwxyz/${layout.encode("abcdefghijklmnopqrstuvwxyz")}/\n"
         val HONEYCOMB_ROWS = listOf(6, 7, 6, 7)
         val BASE = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
+        val DEFAULT_NUMBER_ROW = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+        val DEFAULT_BOTTOM_ROW = listOf(
+            CustomFunctionKey.SYMBOL.token,
+            CustomFunctionKey.NUMBER.token,
+            CustomFunctionKey.COMMA.token,
+            CustomFunctionKey.SPACE.token,
+            CustomFunctionKey.PERIOD.token,
+            CustomFunctionKey.LANG.token,
+            CustomFunctionKey.ENTER.token,
+        )
         fun fresh() = CustomKeyboardLayout("custom_pinyin_" + UUID.randomUUID().toString().replace("-", ""), "我的布局", BASE.map { it.map(Char::toString) })
+        fun freshFullPanel(includeNumberRow: Boolean = true) = CustomKeyboardLayout(
+            id = "custom_pinyin_" + UUID.randomUUID().toString().replace("-", ""),
+            name = "我的布局",
+            rows = listOf(
+                BASE[0].map(Char::toString),
+                BASE[1].map(Char::toString),
+                listOf(CustomFunctionKey.SHIFT.token) + BASE[2].map(Char::toString) + listOf(CustomFunctionKey.DELETE.token),
+            ),
+            fullPanel = true,
+            numberRow = if (includeNumberRow) DEFAULT_NUMBER_ROW else null,
+            bottomRow = DEFAULT_BOTTOM_ROW,
+        )
     }
 }
 
@@ -392,9 +564,16 @@ object CustomKeyboardLayouts {
                 val migratedRows = if (version < 2 && savedRows.getOrNull(1)?.lastOrNull() == ";")
                     savedRows.mapIndexed { index, row -> if (index == 1) row.dropLast(1) + CustomKeyboardLayout.EMPTY_SLOT else row }
                 else savedRows
-                // 版本 3 才有键宽；旧布局按字母数占位，读出来和以前一样。
+                val fullPanel = version >= 4 && o.optBoolean("fullPanel", false)
+                val numberRow = if (fullPanel && o.has("numberRow") && !o.isNull("numberRow")) {
+                    o.optJSONArray("numberRow")?.let { arr -> (0 until arr.length()).map { idx -> arr.getString(idx) } }
+                } else null
+                val bottomRow = if (fullPanel && o.has("bottomRow") && !o.isNull("bottomRow")) {
+                    o.optJSONArray("bottomRow")?.let { arr -> (0 until arr.length()).map { idx -> arr.getString(idx) } }
+                } else null
+                // 版本 3 才有键宽；版本 4 增加全键盘数字行与底栏键宽。
                 val widths = if (version >= 3) {
-                    val cells = migratedRows.flatten()
+                    val cells = migratedRows.flatten() + numberRow.orEmpty() + bottomRow.orEmpty()
                     val saved = o.optJSONObject("widths")
                     buildMap {
                         saved?.keys()?.forEach { key ->
@@ -404,18 +583,39 @@ object CustomKeyboardLayouts {
                         }
                     }
                 } else emptyMap()
-                CustomKeyboardLayout(o.getString("id"), o.getString("name"),
-                    migratedRows, o.optBoolean("redVowels"), o.optBoolean("redMoved", true), widths)
+                CustomKeyboardLayout(
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    rows = migratedRows,
+                    redVowels = o.optBoolean("redVowels"),
+                    redMoved = o.optBoolean("redMoved", true),
+                    widths = widths,
+                    fullPanel = fullPanel,
+                    numberRow = numberRow,
+                    bottomRow = bottomRow,
+                )
             }.also { list -> require(list.all { it.valid() } && list.map { it.id }.distinct().size == list.size) }
         }
         return cached
     }
     private fun persist(context: Context, layouts: List<CustomKeyboardLayout>) {
         val array = JSONArray()
-        layouts.forEach { layout -> array.put(JSONObject().put("formatVersion", 3).put("id", layout.id).put("name", layout.name)
-            .put("rows", layout.rows.joinToString("/") { it.joinToString(",") }).put("redVowels", layout.redVowels)
-            .put("redMoved", layout.redMoved)
-            .put("widths", JSONObject().apply { layout.widths.forEach { (key, width) -> put(key, width.toDouble()) } })) }
+        layouts.forEach { layout ->
+            val obj = JSONObject()
+                .put("formatVersion", 4)
+                .put("id", layout.id)
+                .put("name", layout.name)
+                .put("rows", layout.rows.joinToString("/") { it.joinToString(",") })
+                .put("redVowels", layout.redVowels)
+                .put("redMoved", layout.redMoved)
+                .put("widths", JSONObject().apply { layout.widths.forEach { (key, width) -> put(key, width.toDouble()) } })
+                .put("fullPanel", layout.fullPanel)
+            if (layout.fullPanel) {
+                layout.numberRow?.let { obj.put("numberRow", JSONArray(it)) }
+                layout.bottomRow?.let { obj.put("bottomRow", JSONArray(it)) }
+            }
+            array.put(obj)
+        }
         writeAtomically(File(context.filesDir, "custom-keyboard-layouts.json"), array.toString())
     }
     private fun writeAtomically(file: File, content: String) {
@@ -428,7 +628,7 @@ object CustomKeyboardLayouts {
     }
 
     fun save(context: Context, layout: CustomKeyboardLayout) {
-        require(layout.valid()) { "布局必须完整包含26个字母，名称为1至32字" }
+        require(layout.valid()) { "布局名称需为 1 至 32 字，且每排至少保留 1 个有效按键" }
         // Never call schema migration while holding the layout lock: migration loads layouts too.
         synchronized(this) {
             val old = load(context)
