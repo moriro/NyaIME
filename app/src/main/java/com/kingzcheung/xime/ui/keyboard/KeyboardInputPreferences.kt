@@ -64,6 +64,10 @@ enum class KeyBorderColorMode(val label: String) {
 internal fun normalizeFlickWheelScale(value: Float): Float =
     if (!value.isFinite()) 1f else (kotlin.math.round(value.coerceIn(0.8f, 1.3f) * 20f) / 20f)
 
+/** 符号面板长按变体气泡时长：200ms~1000ms，按 50ms 一档；默认 450ms（略长于普通按键长按，避免与左右切换标签冲突）。 */
+internal fun normalizeSymbolPanelLongPressMs(value: Int): Int =
+    ((value.coerceIn(200, 1000) + 25) / 50) * 50
+
 /** 拂动时的键面反馈效果：扇形方向高亮或目标字符渐出。 */
 enum class FlickVisualEffect(val label: String) {
     SECTOR("扇形方向"),
@@ -354,6 +358,8 @@ data class KeyboardInputPreferences(
     val flickVisualEffect: FlickVisualEffect = FlickVisualEffect.SECTOR,
     /** 拂动轮盘缩放比例（0.8~1.3，按 5% 一档，默认 1.0）。 */
     val flickWheelScale: Float = 1f,
+    /** 符号面板长按弹出变体气泡时长（毫秒，200~1000ms，步进 50ms，默认 450ms）。 */
+    val symbolPanelLongPressMs: Int = 450,
 ) {
     internal val showCodeInCandidateBar: Boolean get() = showPreeditPreview &&
         com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { inputTextLocation } == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR
@@ -497,7 +503,7 @@ data class KeyboardInputPreferences(
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
                 "full_width_char_box", "full_width_char_box_opacity", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
-                "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale",
+                "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale", "symbol_panel_long_press_ms",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -583,6 +589,7 @@ data class KeyboardInputPreferences(
                 keyBorderColorMode = KeyBorderColorMode.fromName(prefs.getString("key_border_color_mode", null)),
                 flickVisualEffect = FlickVisualEffect.fromName(prefs.getString("flick_visual_effect", null)),
                 flickWheelScale = normalizeFlickWheelScale(prefs.getFloat("flick_wheel_scale", 1f)),
+                symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(prefs.getInt("symbol_panel_long_press_ms", 450)),
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
@@ -767,6 +774,7 @@ data class KeyboardInputPreferences(
             .putString("key_border_color_mode", keyBorderColorMode.name)
             .putString("flick_visual_effect", flickVisualEffect.name)
             .putFloat("flick_wheel_scale", normalizeFlickWheelScale(flickWheelScale))
+            .putInt("symbol_panel_long_press_ms", normalizeSymbolPanelLongPressMs(symbolPanelLongPressMs))
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

@@ -115,6 +115,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var deleteId by remember { mutableStateOf<String?>(null) }
     var discard by remember { mutableStateOf(false) }
     var showAddKeyDialog by remember { mutableStateOf(false) }
+    var editingKeyTarget by remember { mutableStateOf<String?>(null) }
     var addKeyRow by remember { mutableIntStateOf(1) }
     var addKeyInput by remember { mutableStateOf("") }
     var symbols by rememberSaveable { mutableStateOf(editSymbols) }
@@ -218,12 +219,24 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
+                        editingKeyTarget = null
                         addKeyRow = selected?.let { k -> layout.rows.indexOfFirst { k in it }.takeIf { it >= 0 } } ?: 1
                         addKeyInput = ""
                         showAddKeyDialog = true
                     },
                     enabled = !busy && !layout.honeycomb,
                 ) { Text("增加按键") }
+                OutlinedButton(
+                    onClick = {
+                        selected?.takeIf { it != CustomKeyboardLayout.EMPTY_SLOT }?.let { key ->
+                            editingKeyTarget = key
+                            addKeyRow = layout.rows.indexOfFirst { key in it }.coerceIn(0, 2)
+                            addKeyInput = CustomKeyboardLayout.displayLabel(key, uppercaseLetters = false)
+                            showAddKeyDialog = true
+                        }
+                    },
+                    enabled = !busy && !layout.honeycomb && selected != null && selected != CustomKeyboardLayout.EMPTY_SLOT,
+                ) { Text("编辑按键") }
                 OutlinedButton(
                     onClick = {
                         selected?.let { key ->
@@ -254,7 +267,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
             val adjusting = selected?.takeIf { key -> key != CustomKeyboardLayout.EMPTY_SLOT && layout.rows.any { key in it } }
             if (adjusting != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("「${adjusting.uppercase()}」键宽", modifier = Modifier.weight(1f))
+                    Text("「${CustomKeyboardLayout.displayLabel(adjusting)}」键宽", modifier = Modifier.weight(1f))
                     Text("${"%.1f".format(layout.widthOf(adjusting))} 格", style = MaterialTheme.typography.labelLarge)
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -300,35 +313,72 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     }
     if (showAddKeyDialog && id != null) {
         val currentLayout = draft()
-        val presets = listOf("'", ";", ",", ".", "-", "/", "?", "!", ":", "@", "#", "~", "(", ")")
-            .filter { p -> currentLayout.rows.none { p in it } }
+        val isEditing = editingKeyTarget != null
+        val used = currentLayout.rows.flatten().toSet()
+        val fnPresets = com.kingzcheung.xime.settings.CustomFunctionKey.entries
+            .filter { it.token !in used || it.token == editingKeyTarget }
+        val letterPresets = ('a'..'z').map(Char::toString)
+            .filter { it !in used || it == editingKeyTarget }
+        val symbolPresets = listOf("'", ";", ",", ".", "-", "/", "?", "!", ":", "@", "#", "~", "(", ")", "[", "]", "_", "+")
+            .filter { it !in used || it == editingKeyTarget }
         AlertDialog(
-            onDismissRequest = { showAddKeyDialog = false },
-            title = { Text("增加按键") },
+            onDismissRequest = { showAddKeyDialog = false; editingKeyTarget = null },
+            title = { Text(if (isEditing) "编辑按键" else "增加按键") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("第 1 排", "第 2 排", "第 3 排").forEachIndexed { idx, label ->
-                            FilterChip(
-                                selected = addKeyRow == idx,
-                                onClick = { addKeyRow = idx },
-                                label = { Text(label) },
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!isEditing) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("第 1 排", "第 2 排", "第 3 排").forEachIndexed { idx, label ->
+                                FilterChip(
+                                    selected = addKeyRow == idx,
+                                    onClick = { addKeyRow = idx },
+                                    label = { Text(label) },
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(
                         value = addKeyInput,
-                        onValueChange = { addKeyInput = it.take(3) },
-                        label = { Text("符号或字符（1~3 位，不含字母与 , /）") },
+                        onValueChange = { addKeyInput = it.take(12) },
+                        label = { Text("输入字母、功能键（如 a / shift / tab / esc）或符号") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (presets.isNotEmpty()) {
+                    if (fnPresets.isNotEmpty()) {
+                        Text("功能键", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            presets.forEach { preset ->
+                            fnPresets.forEach { fn ->
+                                AssistChip(
+                                    onClick = { addKeyInput = fn.token },
+                                    label = { Text(fn.label) },
+                                )
+                            }
+                        }
+                    }
+                    if (letterPresets.isNotEmpty()) {
+                        Text("字母键", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            letterPresets.forEach { ch ->
+                                AssistChip(
+                                    onClick = { addKeyInput = ch },
+                                    label = { Text(ch.uppercase()) },
+                                )
+                            }
+                        }
+                    }
+                    if (symbolPresets.isNotEmpty()) {
+                        Text("常用符号", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            symbolPresets.forEach { preset ->
                                 AssistChip(
                                     onClick = { addKeyInput = preset },
                                     label = { Text(preset) },
@@ -339,18 +389,25 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                 }
             },
             confirmButton = {
-                val candidate = currentLayout.addKey(addKeyRow, addKeyInput, selected)
+                val targetEdit = editingKeyTarget
+                val normalized = CustomKeyboardLayout.normalizeKeyToken(addKeyInput)
+                val candidate = if (targetEdit != null) {
+                    currentLayout.replaceKey(targetEdit, addKeyInput)
+                } else {
+                    currentLayout.addKey(addKeyRow, addKeyInput, selected)
+                }
                 TextButton(
-                    enabled = candidate != currentLayout,
+                    enabled = candidate != currentLayout && normalized != null,
                     onClick = {
                         update(candidate)
-                        selected = addKeyInput.trim()
+                        selected = normalized
                         showAddKeyDialog = false
+                        editingKeyTarget = null
                     },
-                ) { Text("添加") }
+                ) { Text(if (isEditing) "确定" else "添加") }
             },
             dismissButton = {
-                TextButton(onClick = { showAddKeyDialog = false }) { Text("取消") }
+                TextButton(onClick = { showAddKeyDialog = false; editingKeyTarget = null }) { Text("取消") }
             },
         )
     }
@@ -460,14 +517,19 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                                             target = bounds.entries.firstOrNull { it.key != letter && it.key in layout.rows.flatten() && it.value.contains(pointer) }?.key })
                                 }) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(com.kingzcheung.xime.ui.keyboard.customLayoutLabel(layout, if (letter == CustomKeyboardLayout.EMPTY_SLOT) "空位" else letter.uppercase(), colors.first, accent, keyForeground),
-                                    fontSize = if (letter.length == 1) 19.sp else 17.sp, modifier = Modifier.padding(2.dp), maxLines = 1)
+                                val shownCap = CustomKeyboardLayout.displayLabel(letter)
+                                Text(com.kingzcheung.xime.ui.keyboard.customLayoutLabel(layout, shownCap, colors.first, accent, keyForeground),
+                                    fontSize = when {
+                                        shownCap.length <= 1 -> 19.sp
+                                        shownCap.length == 2 -> 15.sp
+                                        else -> 11.sp
+                                    }, modifier = Modifier.padding(2.dp), maxLines = 1)
                             }
                         }
                     }
                 }
             }
-            if (dragging != null) Text("${dragging!!.uppercase()} → ${target?.uppercase() ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
+            if (dragging != null) Text("${CustomKeyboardLayout.displayLabel(dragging!!)} → ${target?.let { CustomKeyboardLayout.displayLabel(it) } ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

@@ -13,8 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.twotone.Apps
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.twotone.AutoAwesome
 import androidx.compose.material.icons.twotone.BlurOn
 import androidx.compose.material.icons.twotone.BubbleChart
@@ -76,46 +84,109 @@ fun ThemeSettingsContent(
     onOpenToolbarArrange: () -> Unit = {},
     onOpenBottomGap: () -> Unit = {},
 ) {
-    var subPage by rememberSaveable { mutableStateOf<String?>(null) }
+    var openIcons by rememberSaveable { mutableStateOf(false) }
+    var expandedGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val searchRequest = SettingsSearchFocus.request
     LaunchedEffect(searchRequest) {
-        if (searchRequest == null || subPage != null) return@LaunchedEffect
+        if (searchRequest == null) return@LaunchedEffect
         val keys = searchRequest.keys
-        val targetSub = when {
-            keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "透明度") } -> "material_color"
-            keys.any { it in setOf("视觉样式", "按键形状", "按键边框不透明度", "按键边框颜色", "键帽字母大小写", "功能键不显示提示字") } -> "key_style"
-            keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> "key_visual"
-            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "字体与字号") } -> "font_style"
-            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "拂动效果", "拂动轮盘大小", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> "corners_wheels_bubbles"
-            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "调节键盘尺寸位置 ↗", "编辑工具栏 ↗", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> "keyboard_shape"
-            keys.any { it in setOf("应用图标", "图标设置") } -> "icons"
-            else -> null
+        when {
+            keys.any { it in setOf("应用图标", "图标设置") } -> openIcons = true
+            keys.any { it in setOf("显示模式", "材质效果", "玻璃效果", "液态玻璃", "液态玻璃强度", "透明度与模糊", "配色方案", "背景图片", "自定义图片", "用自己的图片", "浅色遮罩", "深色遮罩", "动态背景", "轮播图片", "键盘不透明度", "透明度") } -> {
+                openIcons = false; expandedGroup = "material_color"
+            }
+            keys.any { it in setOf("视觉样式", "按键形状", "按键边框不透明度", "按键边框颜色", "键帽字母大小写", "功能键不显示提示字") } -> {
+                openIcons = false; expandedGroup = "key_style"
+            }
+            keys.any { it in setOf("按键动效", "键内炫光", "键缝动效") } -> {
+                openIcons = false; expandedGroup = "key_visual"
+            }
+            keys.any { it in setOf("键盘字体", "按键字号", "候选字大小", "字体与字号") } -> {
+                openIcons = false; expandedGroup = "font_style"
+            }
+            keys.any { it in setOf("显示右上角标", "显示左下角标", "显示十字轮盘角标", "显示米字轮盘角标", "显示右下角圆点角标", "显示 中文-双拼 角标", "显示 日语-假名 角标", "角标不透明度", "十字拂动轮盘显示", "米字拂动轮盘显示", "拂动效果", "拂动轮盘大小", "点按气泡", "点按弹出气泡", "角标轮盘与气泡的全角字符显示包裹方块", "全角包裹方块不透明度", "角标", "轮盘", "气泡", "角标轮盘与气泡") } -> {
+                openIcons = false; expandedGroup = "corners_wheels_bubbles"
+            }
+            keys.any { it in setOf("键盘顶部样式", "键盘底部样式", "底部圆角与透明导航栏", "调节键盘尺寸位置 ↗", "编辑工具栏 ↗", "键盘尺寸编辑", "工具栏编辑", "锁定悬浮键盘位置和大小", "底部留白校准") } -> {
+                openIcons = false; expandedGroup = "keyboard_shape"
+            }
         }
-        if (targetSub != null) subPage = targetSub
     }
-    SettingsSubPages(subPage, onBack = { subPage = null }) { shown ->
-        ThemeSettingsPage(
-            subPage = shown,
-            onBack = onBack,
-            onThemeChanged = onThemeChanged,
-            onOpenSubPage = { subPage = it },
-            closeSubPage = { subPage = null },
-            onOpenCandidateStyle = onOpenCandidateStyle,
-            onOpenResize = onOpenResize,
-            onOpenToolbarArrange = onOpenToolbarArrange,
-            onOpenBottomGap = onOpenBottomGap,
-        )
+    SettingsSubPages(if (openIcons) "icons" else null, onBack = { openIcons = false }) { shown ->
+        if (shown == "icons") {
+            IconSettingsContent(onBack = { openIcons = false }, onChanged = onThemeChanged)
+        } else {
+            ThemeSettingsPage(
+                expandedGroup = expandedGroup,
+                onToggleGroup = { id -> expandedGroup = if (expandedGroup == id) null else id },
+                onBack = onBack,
+                onThemeChanged = onThemeChanged,
+                onOpenIcons = { openIcons = true },
+                onOpenCandidateStyle = onOpenCandidateStyle,
+                onOpenResize = onOpenResize,
+                onOpenToolbarArrange = onOpenToolbarArrange,
+                onOpenBottomGap = onOpenBottomGap,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppearanceGroupHeader(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (expanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+            else MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ThemeSettingsPage(
-    subPage: String?,
+    expandedGroup: String?,
+    onToggleGroup: (String) -> Unit,
     onBack: () -> Unit,
     onThemeChanged: () -> Unit,
-    onOpenSubPage: (String) -> Unit,
-    closeSubPage: () -> Unit,
+    onOpenIcons: () -> Unit,
     onOpenCandidateStyle: () -> Unit,
     onOpenResize: () -> Unit,
     onOpenToolbarArrange: () -> Unit,
@@ -128,11 +199,6 @@ private fun ThemeSettingsPage(
         rememberKeyboardInputPreferences(false).frostedGlass,
         rememberKeyboardInputPreferences(true).frostedGlass,
     )
-
-    if (subPage == "icons") {
-        IconSettingsContent(onBack = closeSubPage, onChanged = onThemeChanged)
-        return
-    }
 
     var previewTheme by remember { mutableStateOf<KeyboardColorScheme?>(null) }
     var showGlassSettings by remember { mutableStateOf(false) }
@@ -150,305 +216,247 @@ private fun ThemeSettingsPage(
         } else viewModel.setColorTheme(theme.id)
     }
 
-    val pageTitle = when (subPage) {
-        "material_color" -> "材质配色"
-        "key_style" -> "按键样式"
-        "key_visual" -> "按键视效"
-        "font_style" -> "字体样式"
-        "corners_wheels_bubbles" -> "角标轮盘与气泡"
-        "keyboard_shape" -> "键盘外形样式"
-        else -> "主题与外观"
-    }
-
     KeyboardSettingsScaffold(
-        title = pageTitle,
-        onBack = if (subPage != null) closeSubPage else onBack,
+        title = "主题与外观",
+        onBack = onBack,
         preview = previewTheme == null && !showGlassSettings,
     ) { modifier ->
         val listState = rememberSettingsSearchListState()
         LazyColumn(
             state = listState,
             modifier = modifier.settingsGutterScroll(listState).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = keyboardPreviewContentPadding(top = 8.dp, bottom = 16.dp),
         ) {
-            when (subPage) {
-                null -> {
-                    item {
-                        SettingsSection(title = "外观") {
+            // 1. 材质配色（点击在正下方展开）
+            item(key = "hdr-material_color") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.Palette,
+                    title = "材质配色",
+                    subtitle = "显示模式、玻璃材质、配色方案、自定义图片与透明度",
+                    expanded = expandedGroup == "material_color",
+                    onClick = { onToggleGroup("material_color") },
+                    testTag = "appearance-group:material_color",
+                )
+            }
+            if (expandedGroup == "material_color") {
+                item(key = "mc-darkmode-title") {
+                    Text(
+                        text = "显示模式",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                item(key = "mc-darkmode-cards") {
+                    val currentTheme = uiState.colorThemes.firstOrNull { it.id == uiState.colorTheme }
+                        ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme)
+                    Row(
+                        modifier = Modifier.settingsSearchAnchor("显示模式", bleed = 6.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        KeyboardThemeCard(
+                            theme = currentTheme,
+                            glass = glass,
+                            previewAspectRatio = 1.3f,
+                            isSelected = uiState.darkMode == 2,
+                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(2) } },
+                            modifier = Modifier.weight(1f),
+                            title = "跟随系统",
+                        )
+                        KeyboardThemeCard(
+                            theme = currentTheme,
+                            glass = glass,
+                            previewAspectRatio = 1.3f,
+                            title = "浅色",
+                            isSelected = uiState.darkMode == 0,
+                            previewDark = false,
+                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(0) } },
+                            modifier = Modifier.weight(1f),
+                        )
+                        KeyboardThemeCard(
+                            theme = currentTheme,
+                            glass = glass,
+                            previewAspectRatio = 1.3f,
+                            title = "深色",
+                            isSelected = uiState.darkMode == 1,
+                            previewDark = true,
+                            onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(1) } },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                item(key = "mc-material") {
+                    SettingsSection(title = "材质效果") {
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.BlurOn,
+                            title = "玻璃效果",
+                            subtitle = "键盘变成半透明玻璃，换主题时保留",
+                            checked = glass.dark.enabled,
+                            onCheckedChange = { enabled ->
+                                changeAppearance(context, onThemeChanged) {
+                                    FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(enabled))
+                                    if (!enabled) SettingsPreferences.setGlassLiquid(context, false)
+                                }
+                            },
+                            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS,
+                        )
+                        if (glass.dark.enabled) {
                             SettingsItem(
-                                icon = Icons.TwoTone.Palette,
-                                title = "材质配色",
-                                subtitle = "显示模式、玻璃材质、配色方案、自定义图片与透明度",
-                                onClick = { onOpenSubPage("material_color") },
+                                icon = Icons.TwoTone.Opacity,
+                                title = "透明度与模糊",
+                                subtitle = "浅色、深色分开设置",
                                 showArrow = true,
+                                onClick = { showGlassSettings = true },
                             )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.Style,
-                                title = "按键样式",
-                                subtitle = "视觉样式、按键形状、字母大小写与提示字",
-                                onClick = { onOpenSubPage("key_style") },
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.AutoAwesome,
-                                title = "按键视效",
-                                subtitle = "按键动效、键内炫光与键缝动效",
-                                onClick = { onOpenSubPage("key_visual") },
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.ViewAgenda,
-                                title = "候选框样式",
-                                subtitle = "候选栏间距、按钮、注释、编码与拼音位置",
-                                onClick = onOpenCandidateStyle,
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.FormatSize,
-                                title = "字体样式",
-                                subtitle = "键盘字体、导入字体、按键/候选/拼音字号",
-                                onClick = { onOpenSubPage("font_style") },
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.BubbleChart,
-                                title = "角标轮盘与气泡",
-                                subtitle = "右上/左下角标、双拼键位、十字/米字轮盘与点按气泡",
-                                onClick = { onOpenSubPage("corners_wheels_bubbles") },
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.ViewQuilt,
-                                title = "键盘外形样式",
-                                subtitle = "键盘顶部与底部样式、调节键盘尺寸位置、编辑工具栏",
-                                onClick = { onOpenSubPage("keyboard_shape") },
-                                showArrow = true,
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.Apps,
-                                title = "应用图标",
-                                subtitle = if (com.kingzcheung.xime.ui.theme.IconAppearance.linked) "与视觉样式同步" else "独立选择",
-                                onClick = { onOpenSubPage("icons") },
-                                showArrow = true,
-                            )
+                        }
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.AutoAwesome,
+                            title = "液态玻璃",
+                            subtitle = "按键加亮边，按住时变亮",
+                            checked = glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context),
+                            onCheckedChange = { enabled ->
+                                changeAppearance(context, onThemeChanged) {
+                                    if (enabled && !glass.dark.enabled) {
+                                        FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(true))
+                                    }
+                                    SettingsPreferences.setGlassLiquid(context, enabled)
+                                }
+                            },
+                            costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS,
+                        )
+                        if (glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)) {
+                            LiquidGlassStrengthChoice(com.kingzcheung.xime.ui.theme.LiquidGlass.strength(context)) { level ->
+                                changeAppearance(context, onThemeChanged) {
+                                    SettingsPreferences.setGlassLiquidStrength(context, level.id)
+                                }
+                            }
                         }
                     }
                 }
-
-                "material_color" -> {
-                    item {
-                        Text(
-                            text = "显示模式",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                    }
-                    item {
-                        val currentTheme = uiState.colorThemes.firstOrNull { it.id == uiState.colorTheme }
-                            ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme)
+                item(key = "mc-schemes-title") {
+                    Text(
+                        text = "配色方案",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.settingsSearchAnchor("配色方案", bleed = 6.dp, bleedVertical = 4.dp).fillMaxWidth(),
+                    )
+                }
+                item(key = "mc-schemes-note") {
+                    val shownTheme = schemes.firstOrNull { it.id == schemeId }
+                        ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(schemeId)
+                    Text(
+                        text = if (shownTheme.isDynamic) "${shownTheme.name}跟随系统壁纸取色。点击可预览。"
+                        else "${shownTheme.name}在各设备上颜色相同。点击可预览。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                schemes.chunked(3).forEachIndexed { rowIdx, rowThemes ->
+                    item(key = "mc-schemes-row-$rowIdx") {
                         Row(
-                            modifier = Modifier.settingsSearchAnchor("显示模式", bleed = 6.dp, bleedVertical = 6.dp).fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            KeyboardThemeCard(
-                                theme = currentTheme,
-                                glass = glass,
-                                previewAspectRatio = 1.3f,
-                                isSelected = uiState.darkMode == 2,
-                                onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(2) } },
-                                modifier = Modifier.weight(1f),
-                                title = "跟随系统",
-                            )
-                            KeyboardThemeCard(
-                                theme = currentTheme,
-                                glass = glass,
-                                previewAspectRatio = 1.3f,
-                                title = "浅色",
-                                isSelected = uiState.darkMode == 0,
-                                previewDark = false,
-                                onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(0) } },
-                                modifier = Modifier.weight(1f),
-                            )
-                            KeyboardThemeCard(
-                                theme = currentTheme,
-                                glass = glass,
-                                previewAspectRatio = 1.3f,
-                                title = "深色",
-                                isSelected = uiState.darkMode == 1,
-                                previewDark = true,
-                                onClick = { changeAppearance(context, onThemeChanged) { viewModel.setDarkMode(1) } },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    item {
-                        SettingsSection(title = "材质效果") {
-                            SettingsToggleItem(
-                                icon = Icons.TwoTone.BlurOn,
-                                title = "玻璃效果",
-                                subtitle = "键盘变成半透明玻璃，换主题时保留",
-                                checked = glass.dark.enabled,
-                                onCheckedChange = { enabled ->
-                                    changeAppearance(context, onThemeChanged) {
-                                        FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(enabled))
-                                        if (!enabled) SettingsPreferences.setGlassLiquid(context, false)
-                                    }
-                                },
-                                costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.GLASS,
-                            )
-                            SettingsToggleItem(
-                                icon = Icons.TwoTone.AutoAwesome,
-                                title = "液态玻璃",
-                                subtitle = "按键加亮边，按住时变亮",
-                                checked = glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context),
-                                onCheckedChange = { enabled ->
-                                    changeAppearance(context, onThemeChanged) {
-                                        if (enabled && !glass.dark.enabled) {
-                                            FrostedGlassPreferences.saveProfiles(context, glass.withEnabled(true))
-                                        }
-                                        SettingsPreferences.setGlassLiquid(context, enabled)
-                                    }
-                                },
-                                costItem = com.kingzcheung.xime.settings.PerformanceCosts.Item.LIQUID_GLASS,
-                            )
-                            if (glass.dark.enabled && com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context)) {
-                                LiquidGlassStrengthChoice(com.kingzcheung.xime.ui.theme.LiquidGlass.strength(context)) { level ->
-                                    changeAppearance(context, onThemeChanged) {
-                                        SettingsPreferences.setGlassLiquidStrength(context, level.id)
-                                    }
-                                }
-                            }
-                            if (glass.dark.enabled) {
-                                SettingsItem(
-                                    icon = Icons.TwoTone.Opacity,
-                                    title = "透明度与模糊",
-                                    subtitle = "浅色、深色分开设置",
-                                    showArrow = true,
-                                    onClick = { showGlassSettings = true },
+                            rowThemes.forEach { theme ->
+                                KeyboardThemeCard(
+                                    theme = theme,
+                                    glass = glass,
+                                    isSelected = schemeId == theme.id,
+                                    onClick = { previewTheme = theme },
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
+                            repeat(3 - rowThemes.size) { Spacer(modifier = Modifier.weight(1f)) }
                         }
                     }
-                    item {
-                        Text(
-                            text = "配色方案",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.settingsSearchAnchor("配色方案", bleed = 6.dp, bleedVertical = 4.dp).fillMaxWidth(),
-                        )
-                    }
-                    item {
-                        val shownTheme = schemes.firstOrNull { it.id == schemeId }
-                            ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(schemeId)
-                        Text(
-                            text = if (shownTheme.isDynamic) "${shownTheme.name}跟随系统壁纸取色。点击可预览。"
-                            else "${shownTheme.name}在各设备上颜色相同。点击可预览。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    schemes.chunked(3).forEach { rowThemes ->
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                rowThemes.forEach { theme ->
-                                    KeyboardThemeCard(
-                                        theme = theme,
-                                        glass = glass,
-                                        isSelected = schemeId == theme.id,
-                                        onClick = { previewTheme = theme },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                repeat(3 - rowThemes.size) { Spacer(modifier = Modifier.weight(1f)) }
-                            }
-                        }
-                    }
-                    item {
-                        val imageTheme = (uiState.colorThemes.firstOrNull { it.id == uiState.colorTheme }
-                            ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme))
-                            .keyboardBackground?.type == "image"
-                        CustomImageThemeSection(
-                            currentThemeId = uiState.colorTheme,
-                            imageTheme = imageTheme,
-                            onUseImage = { on ->
-                                changeAppearance(context, onThemeChanged) {
-                                    if (on) {
-                                        schemes.firstOrNull { it.id == schemeId }
-                                            ?.takeIf(com.kingzcheung.xime.ui.theme.CustomImageTheme::canUnderlay)
-                                            ?.let { com.kingzcheung.xime.ui.theme.CustomImageTheme.setBase(context, it.id) }
-                                        com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
-                                        viewModel.refreshThemes()
-                                        viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
-                                    } else viewModel.setColorTheme(schemeId)
-                                }
-                            },
-                            onSaved = {
-                                viewModel.refreshThemes()
-                                changeAppearance(context, onThemeChanged) {
-                                    viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
-                                }
-                            },
-                            onDeleted = { baseThemeId ->
-                                viewModel.refreshThemes()
-                                if (uiState.colorTheme == com.kingzcheung.xime.ui.theme.CustomImageTheme.ID) {
-                                    changeAppearance(context, onThemeChanged) { viewModel.setColorTheme(baseThemeId) }
-                                } else onThemeChanged()
-                            },
-                            onImageChanged = {
-                                viewModel.refreshThemes()
-                                onThemeChanged()
-                            },
-                        )
-                    }
-                    item { OpacitySettingsSection(onChanged = onThemeChanged) }
                 }
+                item(key = "mc-custom-image") {
+                    val imageTheme = (uiState.colorThemes.firstOrNull { it.id == uiState.colorTheme }
+                        ?: com.kingzcheung.xime.ui.theme.KeyboardThemes.getThemeById(uiState.colorTheme))
+                        .keyboardBackground?.type == "image"
+                    CustomImageThemeSection(
+                        currentThemeId = uiState.colorTheme,
+                        imageTheme = imageTheme,
+                        onUseImage = { on ->
+                            changeAppearance(context, onThemeChanged) {
+                                if (on) {
+                                    schemes.firstOrNull { it.id == schemeId }
+                                        ?.takeIf(com.kingzcheung.xime.ui.theme.CustomImageTheme::canUnderlay)
+                                        ?.let { com.kingzcheung.xime.ui.theme.CustomImageTheme.setBase(context, it.id) }
+                                    com.kingzcheung.xime.ui.theme.KeyboardThemes.reload(context)
+                                    viewModel.refreshThemes()
+                                    viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
+                                } else viewModel.setColorTheme(schemeId)
+                            }
+                        },
+                        onSaved = {
+                            viewModel.refreshThemes()
+                            changeAppearance(context, onThemeChanged) {
+                                viewModel.setColorTheme(com.kingzcheung.xime.ui.theme.CustomImageTheme.ID)
+                            }
+                        },
+                        onDeleted = { baseThemeId ->
+                            viewModel.refreshThemes()
+                            if (uiState.colorTheme == com.kingzcheung.xime.ui.theme.CustomImageTheme.ID) {
+                                changeAppearance(context, onThemeChanged) { viewModel.setColorTheme(baseThemeId) }
+                            } else onThemeChanged()
+                        },
+                        onImageChanged = {
+                            viewModel.refreshThemes()
+                            onThemeChanged()
+                        },
+                    )
+                }
+                item(key = "mc-opacity") { OpacitySettingsSection(onChanged = onThemeChanged) }
+            }
 
-                "key_style" -> {
-                    item {
-                        VisualStylePicker(VisualStyles.current) { style ->
-                            changeAppearance(context, onThemeChanged) { SettingsPreferences.setVisualStyle(context, style) }
-                        }
+            // 2. 按键样式（点击在正下方展开）
+            item(key = "hdr-key_style") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.Style,
+                    title = "按键样式",
+                    subtitle = "视觉样式、按键形状、按键边框、字母大小写与提示字",
+                    expanded = expandedGroup == "key_style",
+                    onClick = { onToggleGroup("key_style") },
+                    testTag = "appearance-group:key_style",
+                )
+            }
+            if (expandedGroup == "key_style") {
+                item(key = "ks-visual") {
+                    VisualStylePicker(VisualStyles.current) { style ->
+                        changeAppearance(context, onThemeChanged) { SettingsPreferences.setVisualStyle(context, style) }
                     }
-                    item {
-                        KeyShapePicker(com.kingzcheung.xime.ui.theme.KeyShapes.current) { shape ->
-                            changeAppearance(context, onThemeChanged) { SettingsPreferences.setKeyShape(context, shape) }
-                        }
+                }
+                item(key = "ks-shape") {
+                    KeyShapePicker(com.kingzcheung.xime.ui.theme.KeyShapes.current) { shape ->
+                        changeAppearance(context, onThemeChanged) { SettingsPreferences.setKeyShape(context, shape) }
                     }
-                    item {
-                        val borderPrefs = rememberKeyboardInputPreferences()
-                        var borderOpacity by remember(borderPrefs.keyBorderOpacity) { mutableStateOf(borderPrefs.keyBorderOpacity) }
-                        SettingsSection(title = "按键边框") {
-                            NumericSliderRow(
-                                title = "按键边框不透明度",
-                                subtitle = "为键帽绘制细边框，0% 为不显示（0~100%，间隔 5%）",
-                                value = borderOpacity,
-                                valueRange = 0f..1f,
-                                step = 0.05f,
-                                displayScale = 100f,
-                                unit = "%",
-                                defaultValue = 0f,
-                                sliderTag = "key-border-opacity-slider",
-                                onValueChange = { borderOpacity = com.kingzcheung.xime.ui.keyboard.normalizeKeyBorderOpacity(it) },
-                                onValueChangeFinished = {
-                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                        .copy(keyBorderOpacity = borderOpacity).save(context)
-                                },
-                                modifier = Modifier
-                                    .settingsSearchAnchor("按键边框不透明度", bleed = 16.dp, bleedVertical = 6.dp)
-                                    .padding(16.dp),
-                            )
+                }
+                item(key = "ks-border") {
+                    val borderPrefs = rememberKeyboardInputPreferences()
+                    var borderOpacity by remember(borderPrefs.keyBorderOpacity) { mutableStateOf(borderPrefs.keyBorderOpacity) }
+                    SettingsSection(title = "按键边框") {
+                        NumericSliderRow(
+                            title = "按键边框不透明度",
+                            subtitle = "为键帽绘制细边框，0% 为不显示（0~100%，间隔 5%）",
+                            value = borderOpacity,
+                            valueRange = 0f..1f,
+                            step = 0.05f,
+                            displayScale = 100f,
+                            unit = "%",
+                            defaultValue = 0f,
+                            sliderTag = "key-border-opacity-slider",
+                            onValueChange = { borderOpacity = com.kingzcheung.xime.ui.keyboard.normalizeKeyBorderOpacity(it) },
+                            onValueChangeFinished = {
+                                com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                    .copy(keyBorderOpacity = borderOpacity).save(context)
+                            },
+                            modifier = Modifier
+                                .settingsSearchAnchor("按键边框不透明度", bleed = 16.dp, bleedVertical = 6.dp)
+                                .padding(16.dp),
+                        )
+                        if (borderOpacity > 0.001f) {
                             HorizontalDivider(Modifier.padding(start = 16.dp))
                             Column(
                                 modifier = Modifier
@@ -479,106 +487,171 @@ private fun ThemeSettingsPage(
                             }
                         }
                     }
-                    item { InputExperienceSettings(setOf(InputExperiencePart.KEY_TEXT), "键盘上显示的字") }
-                    item {
-                        val keyPrefs = rememberKeyboardInputPreferences()
-                        SettingsSection(title = "键面文字") {
-                            Row(
-                                modifier = Modifier
-                                    .settingsSearchAnchor("功能键不显示提示字")
-                                    .fillMaxWidth()
-                                    .testTag("hide-function-key-hints")
-                                    .toggleable(value = keyPrefs.hideFunctionKeyHints, role = Role.Switch) {
-                                        keyPrefs.copy(hideFunctionKeyHints = it).save(context)
-                                    }
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("功能键不显示提示字", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        "空格、删除、重输键上不显示提示字",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.HIDE_FUNCTION_KEY_HINTS)
+                }
+                item(key = "ks-text") { InputExperienceSettings(setOf(InputExperiencePart.KEY_TEXT), "键盘上显示的字") }
+                item(key = "ks-hints") {
+                    val keyPrefs = rememberKeyboardInputPreferences()
+                    SettingsSection(title = "键面文字") {
+                        Row(
+                            modifier = Modifier
+                                .settingsSearchAnchor("功能键不显示提示字")
+                                .fillMaxWidth()
+                                .testTag("hide-function-key-hints")
+                                .toggleable(value = keyPrefs.hideFunctionKeyHints, role = Role.Switch) {
+                                    keyPrefs.copy(hideFunctionKeyHints = it).save(context)
                                 }
-                                Switch(checked = keyPrefs.hideFunctionKeyHints, onCheckedChange = null)
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("功能键不显示提示字", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                Text(
+                                    "空格、删除、重输键上不显示提示字",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.HIDE_FUNCTION_KEY_HINTS)
                             }
+                            Switch(checked = keyPrefs.hideFunctionKeyHints, onCheckedChange = null)
                         }
                     }
                 }
+            }
 
-                "key_visual" -> {
-                    item {
-                        val effectViewModel: KeyEffectSettingsViewModel = viewModel()
-                        val effectState by effectViewModel.uiState.collectAsStateWithLifecycle()
-                        KeyVisualEffectSettings(
-                            glowEnabled = effectState.keyGlowEnabled,
-                            animationEnabled = effectState.keyAnimationEnabled,
-                            onGlowChange = effectViewModel::setKeyGlowEnabled,
-                            onAnimationChange = effectViewModel::setKeyAnimationEnabled,
-                            gapLight = effectState.gapLight,
-                            onGapLightChange = effectViewModel::setGapLightEnabled,
-                            onGapLightConfigChange = effectViewModel::setGapLight,
+            // 3. 按键视效（点击在正下方展开）
+            item(key = "hdr-key_visual") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.AutoAwesome,
+                    title = "按键视效",
+                    subtitle = "按键动效、键内炫光与键缝动效",
+                    expanded = expandedGroup == "key_visual",
+                    onClick = { onToggleGroup("key_visual") },
+                    testTag = "appearance-group:key_visual",
+                )
+            }
+            if (expandedGroup == "key_visual") {
+                item(key = "kv-effects") {
+                    val effectViewModel: KeyEffectSettingsViewModel = viewModel()
+                    val effectState by effectViewModel.uiState.collectAsStateWithLifecycle()
+                    KeyVisualEffectSettings(
+                        glowEnabled = effectState.keyGlowEnabled,
+                        animationEnabled = effectState.keyAnimationEnabled,
+                        onGlowChange = effectViewModel::setKeyGlowEnabled,
+                        onAnimationChange = effectViewModel::setKeyAnimationEnabled,
+                        gapLight = effectState.gapLight,
+                        onGapLightChange = effectViewModel::setGapLightEnabled,
+                        onGapLightConfigChange = effectViewModel::setGapLight,
+                    )
+                }
+            }
+
+            // 4. 字体样式（点击在正下方展开）
+            item(key = "hdr-font_style") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.FormatSize,
+                    title = "字体样式",
+                    subtitle = "键盘字体、导入字体、按键字号与候选字大小",
+                    expanded = expandedGroup == "font_style",
+                    onClick = { onToggleGroup("font_style") },
+                    testTag = "appearance-group:font_style",
+                )
+            }
+            if (expandedGroup == "font_style") {
+                item(key = "fs-content") { FontAndSizeSettingsSection(onChanged = onThemeChanged) }
+            }
+
+            // 5. 角标轮盘与气泡（点击在正下方展开）
+            item(key = "hdr-corners_wheels_bubbles") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.BubbleChart,
+                    title = "角标轮盘与气泡",
+                    subtitle = "右上/左下角标、双拼键位、十字/米字轮盘与点按气泡",
+                    expanded = expandedGroup == "corners_wheels_bubbles",
+                    onClick = { onToggleGroup("corners_wheels_bubbles") },
+                    testTag = "appearance-group:corners_wheels_bubbles",
+                )
+            }
+            if (expandedGroup == "corners_wheels_bubbles") {
+                item(key = "cwb-content") { CornersWheelsAndBubblesSection() }
+            }
+
+            // 6. 键盘外形样式（点击在正下方展开）
+            item(key = "hdr-keyboard_shape") {
+                AppearanceGroupHeader(
+                    icon = Icons.TwoTone.ViewQuilt,
+                    title = "键盘外形样式",
+                    subtitle = "键盘顶部与底部样式、调节键盘尺寸位置、编辑工具栏",
+                    expanded = expandedGroup == "keyboard_shape",
+                    onClick = { onToggleGroup("keyboard_shape") },
+                    testTag = "appearance-group:keyboard_shape",
+                )
+            }
+            if (expandedGroup == "keyboard_shape") {
+                item(key = "shape-top-bottom") { KeyboardTopAndBottomStyleSection() }
+                item(key = "shape-size-toolbar") {
+                    val panelLauncher = LocalKeyboardPanelLauncher.current
+                    SettingsSection(title = "尺寸与工具栏") {
+                        SettingsItem(
+                            icon = Icons.TwoTone.Straighten,
+                            title = "调节键盘尺寸位置 ↗",
+                            subtitle = "直接拉起键盘拖动调整高度、宽度与悬浮位置",
+                            onClick = {
+                                panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE)
+                                    ?: onOpenResize()
+                            },
+                            showArrow = false,
+                            searchKey = "调节键盘尺寸位置 ↗",
+                        )
+                        HorizontalDivider(Modifier.padding(start = 56.dp))
+                        SettingsItem(
+                            icon = Icons.TwoTone.Tune,
+                            title = "编辑工具栏 ↗",
+                            subtitle = "直接拉起键盘拖动排列工具栏与菜单图标",
+                            onClick = {
+                                panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE)
+                                    ?: onOpenToolbarArrange()
+                            },
+                            showArrow = false,
+                            searchKey = "编辑工具栏 ↗",
+                        )
+                        HorizontalDivider(Modifier.padding(start = 56.dp))
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.Lock,
+                            title = "锁定悬浮键盘位置和大小",
+                            subtitle = "锁定后不能移动或缩放，长按底部横条解锁",
+                            checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
+                            onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) },
+                        )
+                        HorizontalDivider(Modifier.padding(start = 56.dp))
+                        SettingsItem(
+                            icon = Icons.TwoTone.VerticalAlignBottom,
+                            title = "底部留白校准",
+                            subtitle = "调整键盘底排的高度与导航栏适配",
+                            onClick = onOpenBottomGap,
+                            showArrow = true,
                         )
                     }
                 }
+            }
 
-                "font_style" -> {
-                    item { FontAndSizeSettingsSection(onChanged = onThemeChanged) }
-                }
-
-                "corners_wheels_bubbles" -> {
-                    item { CornersWheelsAndBubblesSection() }
-                }
-
-                "keyboard_shape" -> {
-                    item { KeyboardTopAndBottomStyleSection() }
-                    item {
-                        val panelLauncher = LocalKeyboardPanelLauncher.current
-                        SettingsSection(title = "尺寸与工具栏") {
-                            SettingsItem(
-                                icon = Icons.TwoTone.Straighten,
-                                title = "调节键盘尺寸位置 ↗",
-                                subtitle = "直接拉起键盘拖动调整高度、宽度与悬浮位置",
-                                onClick = {
-                                    panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.RESIZE)
-                                        ?: onOpenResize()
-                                },
-                                showArrow = false,
-                                searchKey = "调节键盘尺寸位置 ↗",
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.Tune,
-                                title = "编辑工具栏 ↗",
-                                subtitle = "直接拉起键盘拖动排列工具栏与菜单图标",
-                                onClick = {
-                                    panelLauncher?.invoke(com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Panel.ARRANGE)
-                                        ?: onOpenToolbarArrange()
-                                },
-                                showArrow = false,
-                                searchKey = "编辑工具栏 ↗",
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsToggleItem(
-                                icon = Icons.TwoTone.Lock,
-                                title = "锁定悬浮键盘位置和大小",
-                                subtitle = "锁定后不能移动或缩放，长按底部横条解锁",
-                                checked = com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked(),
-                                onCheckedChange = { SettingsPreferences.setFloatingGeometryLocked(context, it) },
-                            )
-                            HorizontalDivider(Modifier.padding(start = 56.dp))
-                            SettingsItem(
-                                icon = Icons.TwoTone.VerticalAlignBottom,
-                                title = "底部留白校准",
-                                subtitle = "调整键盘底排的高度与导航栏适配",
-                                onClick = onOpenBottomGap,
-                                showArrow = true,
-                            )
-                        }
-                    }
+            // 7. 独立外观子页入口
+            item(key = "hdr-other-appearance") {
+                SettingsSection(title = "其它外观") {
+                    SettingsItem(
+                        icon = Icons.TwoTone.ViewAgenda,
+                        title = "候选框样式",
+                        subtitle = "候选栏间距、样式顺序、按钮、注释、编码与拼音位置",
+                        onClick = onOpenCandidateStyle,
+                        showArrow = true,
+                    )
+                    HorizontalDivider(Modifier.padding(start = 56.dp))
+                    SettingsItem(
+                        icon = Icons.TwoTone.Apps,
+                        title = "应用图标",
+                        subtitle = if (com.kingzcheung.xime.ui.theme.IconAppearance.linked) "与视觉样式同步" else "独立选择",
+                        onClick = onOpenIcons,
+                        showArrow = true,
+                    )
                 }
             }
         }
@@ -862,27 +935,29 @@ internal fun CornersWheelsAndBubblesSection() {
                     }
                 }
             }
-            HorizontalDivider(Modifier.padding(start = 16.dp))
-            var wheelScale by remember(keyPrefs.flickWheelScale) { mutableStateOf(keyPrefs.flickWheelScale) }
-            NumericSliderRow(
-                title = "拂动轮盘大小",
-                subtitle = "缩放十字/米字与假名拂动方向轮盘（80%~130%，间隔 5%）",
-                value = wheelScale,
-                valueRange = 0.8f..1.3f,
-                step = 0.05f,
-                displayScale = 100f,
-                unit = "%",
-                defaultValue = 1.0f,
-                sliderTag = "flick-wheel-scale-slider",
-                onValueChange = { wheelScale = com.kingzcheung.xime.ui.keyboard.normalizeFlickWheelScale(it) },
-                onValueChangeFinished = {
-                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                        .copy(flickWheelScale = wheelScale).save(context)
-                },
-                modifier = Modifier
-                    .settingsSearchAnchor("拂动轮盘大小", bleed = 16.dp, bleedVertical = 6.dp)
-                    .padding(16.dp),
-            )
+            if (keyPrefs.flickDirectionDisc || keyPrefs.octaFlickDisc) {
+                HorizontalDivider(Modifier.padding(start = 16.dp))
+                var wheelScale by remember(keyPrefs.flickWheelScale) { mutableStateOf(keyPrefs.flickWheelScale) }
+                NumericSliderRow(
+                    title = "拂动轮盘大小",
+                    subtitle = "缩放十字/米字与假名拂动方向轮盘（80%~130%，间隔 5%）",
+                    value = wheelScale,
+                    valueRange = 0.8f..1.3f,
+                    step = 0.05f,
+                    displayScale = 100f,
+                    unit = "%",
+                    defaultValue = 1.0f,
+                    sliderTag = "flick-wheel-scale-slider",
+                    onValueChange = { wheelScale = com.kingzcheung.xime.ui.keyboard.normalizeFlickWheelScale(it) },
+                    onValueChangeFinished = {
+                        com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                            .copy(flickWheelScale = wheelScale).save(context)
+                    },
+                    modifier = Modifier
+                        .settingsSearchAnchor("拂动轮盘大小", bleed = 16.dp, bleedVertical = 6.dp)
+                        .padding(16.dp),
+                )
+            }
         }
 
         SettingsSection(title = "气泡") {

@@ -1052,7 +1052,10 @@ object SchemaManager {
                     SettingsPreferences.setBuiltinSchemasMerged(context, true)
                     m
                 }
-                return ChineseSchemas.addOnFirstUpgrade(context, merged)
+                val afterChinese = ChineseSchemas.addOnFirstUpgrade(context, merged)
+                return if (!com.kingzcheung.xime.BuildConfig.ELDER && InputLanguage.JAPANESE in LanguagePreferences.enabled(context)) {
+                    JapaneseSchemas.addOnFirstUpgrade(context, afterChinese)
+                } else afterChinese
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read custom.yaml", e)

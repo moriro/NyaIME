@@ -512,6 +512,9 @@ fun KeyboardView(
                     action == "none" -> Unit
                     action.startsWith("text:") -> callbacks.onCommitText?.invoke(action.removePrefix("text:"))
                     action == "clipboard" -> viewModel.showOverlay(OverlayRoute.Clipboard(0))
+                    action == "shift" -> viewModel.toggleShift()
+                    action == "tab" -> (callbacks.onCommitExactText ?: callbacks.onCommitText)?.invoke("\t")
+                    action == "esc" -> callbacks.onKeyPress("escape", false)
                     action == "symbol" -> callbacks.onKeyPress("symbol", false)
                     action == "number" -> callbacks.onKeyPress("number", false)
                     action == "delete" -> callbacks.onKeyPress("delete", false)
@@ -525,6 +528,8 @@ fun KeyboardView(
                     action == "switch_ime" -> callbacks.onSwitchKeyboard?.invoke()
                     action == "cursor_left" -> callbacks.onCursorMove?.invoke(-1)
                     action == "cursor_right" -> callbacks.onCursorMove?.invoke(1)
+                    action == "cursor_up" -> callbacks.onCursorMoveVertical?.invoke(-1)
+                    action == "cursor_down" -> callbacks.onCursorMoveVertical?.invoke(1)
                     action == "newline" -> callbacks.onGestureAction?.invoke(
                         com.kingzcheung.xime.keyboard.GestureAction.COMMAND,
                         com.kingzcheung.xime.keyboard.CtrlShortcuts.SHIFT_ENTER_COMMAND,

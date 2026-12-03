@@ -87,6 +87,10 @@ fun LanguageSettingsContent(
             .map { it.toSchemaInfo() },
     )
     // 键盘里的方案面板用同一个 [SchemaPicking.offered]，两边列的方案一样（11-22）。
+    val allProfiles = InputModes.ordered(
+        context,
+        profilesState.allSchemas.map { it.toSchemaInfo() },
+    )
     val pickableProfiles = InputModes.ordered(
         context,
         SchemaPicking.offered(profilesState.allSchemas.map { it.toSchemaInfo() }, profilesState.enabledSchemas),
@@ -237,6 +241,11 @@ fun LanguageSettingsContent(
                         val language = InputLanguage.entries.first { it.id == id }
                         val selected = InputProfileSelection.preferred(
                             availableProfiles,
+                            language,
+                            remembered[language],
+                            profilesState.currentSchema,
+                        ) ?: InputProfileSelection.preferred(
+                            allProfiles,
                             language,
                             remembered[language],
                             profilesState.currentSchema,
@@ -546,12 +555,46 @@ fun LanguageSettingsContent(
 
         is LanguagePage.Detail -> {
             val language = current.language
+            val hasEnabledForLang = availableProfiles.any { it.profile.language == language && it.profile.mode == InputMode.KEYBOARD }
+            val effectivePickable = if (pickableProfiles.any { it.profile.language == language && it.profile.mode == InputMode.KEYBOARD }) {
+                pickableProfiles
+            } else {
+                allProfiles
+            }
             val selected = InputProfileSelection.preferred(
                 availableProfiles,
                 language,
                 remembered[language],
                 profilesState.currentSchema,
+            ) ?: InputProfileSelection.preferred(
+                effectivePickable,
+                language,
+                remembered[language],
+                profilesState.currentSchema,
             )
+            // 兜底：若已启用日语（如老版本升级或方案未写入 schema_list），自动补装日语方案文件并启用部署，避免永久转圈。
+            LaunchedEffect(language, hasEnabledForLang) {
+                if (language == InputLanguage.JAPANESE && !hasEnabledForLang && !com.kingzcheung.xime.BuildConfig.ELDER) {
+                    withContext(Dispatchers.IO) {
+                        val rimeDir = SchemaManager.getRimeDir(context)
+                        if (JapaneseSchemas.ids.any { !java.io.File(rimeDir, "$it.schema.yaml").isFile }) {
+                            runCatching { JapaneseSchemas.installAssets(context, rimeDir) }
+                        }
+                        val currentEnabled = SchemaManager.getEnabledSchemas(context)
+                        val missing = JapaneseSchemas.ids.filterNot { it in currentEnabled }
+                        if (missing.isNotEmpty()) {
+                            SchemaManager.setEnabledSchemas(context, currentEnabled + missing)
+                            SettingsPreferences.setDeploymentDone(context, false)
+                        }
+                    }
+                    reloadAll()
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.prepareAutomatically(context.applicationContext) }
+                        SettingsPreferences.getPrefsPublic(context).edit()
+                            .putLong(LanguagePreferences.SCHEMAS_READY_KEY, System.currentTimeMillis()).apply()
+                    }
+                }
+            }
             KeyboardSettingsScaffold(
                 title = language.displayName,
                 onBack = { page = LanguagePage.List },
@@ -586,7 +629,7 @@ fun LanguageSettingsContent(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     if (selected != null) {
-                                        InputProfileSelectors(pickableProfiles, selected) { entry ->
+                                        InputProfileSelectors(effectivePickable, selected) { entry ->
                                             applyProfileSelection(language, entry)
                                         }
                                     } else {
@@ -649,7 +692,7 @@ fun LanguageSettingsContent(
                             }
                         } else if (language == InputLanguage.JAPANESE) {
                             item(key = "japanese-layout-settings") {
-                                val installedIds = remember(pickableProfiles) { pickableProfiles.map { it.schemaId }.toSet() }
+                                val installedIds = remember(effectivePickable) { effectivePickable.map { it.schemaId }.toSet() }
                                 val hasKana12 = "japanese_kana" in installedIds
                                 val hasQwertyJa = "japanese" in installedIds || "jaroomaji" in installedIds
                                 if (hasKana12 || hasQwertyJa) {
@@ -684,11 +727,11 @@ fun LanguageSettingsContent(
                                             }
                                         }
                                         if (hasQwertyJa) {
-                                            SettingsSection(title = "布局 - 26键QWERTY") {
+                                            SettingsSection(title = "布局 - 26键") {
                                                 SettingsToggleItem(
                                                     icon = Icons.TwoTone.Translate,
                                                     title = "使用半角空格",
-                                                    subtitle = "26键QWERTY 日语下按空格输入半角空格",
+                                                    subtitle = "26键 日语下按空格输入半角空格",
                                                     checked = halfQwerty,
                                                     onCheckedChange = {
                                                         halfQwerty = it

@@ -10,6 +10,48 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 
+/** 自定义布局可用的功能键 token（如 `#shift`、`#tab`、`#delete`、`#esc` 等）。 */
+enum class CustomFunctionKey(
+    val token: String,
+    val label: String,
+    val actionId: String,
+    val aliases: Set<String> = emptySet(),
+) {
+    SHIFT("#shift", "Shift", "shift", setOf("shift")),
+    TAB("#tab", "Tab", "tab", setOf("tab")),
+    DELETE("#delete", "⌫", "delete", setOf("delete", "backspace", "del", "退格")),
+    ENTER("#enter", "↵", "enter", setOf("enter", "return", "回车")),
+    SPACE("#space", "␣", "space", setOf("space", "空格")),
+    ESC("#esc", "Esc", "esc", setOf("esc", "escape")),
+    LEFT("#left", "←", "cursor_left", setOf("left", "←")),
+    RIGHT("#right", "→", "cursor_right", setOf("right", "→")),
+    UP("#up", "↑", "cursor_up", setOf("up", "↑")),
+    DOWN("#down", "↓", "cursor_down", setOf("down", "↓")),
+    HOME("#home", "行首", "line_start", setOf("home", "行首")),
+    END("#end", "行尾", "line_end", setOf("end", "行尾")),
+    COPY("#copy", "复制", "copy", setOf("copy", "复制")),
+    PASTE("#paste", "粘贴", "paste", setOf("paste", "粘贴")),
+    CUT("#cut", "剪切", "cut", setOf("cut", "剪切")),
+    UNDO("#undo", "撤销", "undo", setOf("undo", "撤销")),
+    REDO("#redo", "重做", "redo", setOf("redo", "重做")),
+    SELECT_ALL("#select_all", "全选", "select_all", setOf("select_all", "selectall", "全选")),
+    CLIPBOARD("#clipboard", "剪贴板", "clipboard", setOf("clipboard", "剪贴板")),
+    ;
+
+    companion object {
+        fun fromToken(raw: String): CustomFunctionKey? = entries.firstOrNull { it.token == raw }
+
+        fun resolveInput(raw: String): CustomFunctionKey? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return null
+            val lower = trimmed.lowercase()
+            return entries.firstOrNull {
+                it.token == lower || lower in it.aliases || it.label.equals(trimmed, ignoreCase = true)
+            }
+        }
+    }
+}
+
 data class CustomKeyboardLayout(
     val id: String,
     val name: String,
@@ -52,15 +94,14 @@ data class CustomKeyboardLayout(
         if (honeycomb) return (id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}"))) &&
             rows.flatten().all { it.length == 1 && it[0] in 'a'..'z' } &&
             rows.flatten().joinToString("").toSet() == ('a'..'z').toSet()
-        // 内置排列（QWJRTK、Cyletix10、Colemak）是起点，按键可以像自定义布局一样调整，也支持按排增减扩展按键。
+        // 内置排列（QWJRTK、Cyletix10、Colemak）是起点；自定义布局支持自由增删字母、符号与功能键（如 a / shift / tab）。
         if (!(id in BuiltinLetterLayouts.ids || id.matches(Regex("custom_pinyin_[a-f0-9]{32}")))) return false
         if (rows.size != 3 || rows.any { it.isEmpty() || it.size > MAX_KEYS_PER_ROW }) return false
         val flat = rows.flatten()
         if (flat.count { it == EMPTY_SLOT } > 1) return false
         if (flat.distinct().size != flat.size) return false
-        if (!flat.all { it == EMPTY_SLOT || isLetterKey(it) || isExtraKey(it) }) return false
-        val letterChars = flat.filter(::isLetterKey).joinToString("")
-        return letterChars.length == 26 && letterChars.toSet() == ('a'..'z').toSet()
+        if (!flat.all { it == EMPTY_SLOT || isFreeKey(it) }) return false
+        return flat.any { it != EMPTY_SLOT }
     }
     fun representative(c: Char): Char = rows.flatten().firstOrNull { c in it }?.first() ?: c
     fun encode(text: String) = text.map(::representative).joinToString("")
@@ -97,7 +138,7 @@ data class CustomKeyboardLayout(
     fun swap(first: String, second: String): CustomKeyboardLayout {
         // Different-size keys cannot cross rows without changing physical row widths.
         val a = rows.indexOfFirst { first in it }; val b = rows.indexOfFirst { second in it }
-        if (a < 0 || b < 0 || (a != b && first.length != second.length)) return this
+        if (a < 0 || b < 0 || (a != b && nominalSpan(first) != nominalSpan(second))) return this
         return copy(rows = rows.map { row -> row.map { when(it) { first -> second; second -> first; else -> it } } })
     }
     fun merge(left: String): CustomKeyboardLayout {
@@ -126,11 +167,10 @@ data class CustomKeyboardLayout(
         )
     }
 
-    /** 在指定排增加一个自定义扩展按键（如符号键 `'`, `-`, `/`, `,`, `.`, `?` 等）。 */
+    /** 在指定排增加一个按键：支持字母（a~z）、功能键（shift/tab/esc/方向键等）及任意符号。 */
     fun addKey(rowIndex: Int, rawKey: String, afterKey: String? = null): CustomKeyboardLayout {
         if (honeycomb || rowIndex !in rows.indices) return this
-        val key = rawKey.trim()
-        if (!isExtraKey(key)) return this
+        val key = normalizeKeyToken(rawKey) ?: return this
         if (rows.any { key in it }) return this
         val targetRow = rows[rowIndex]
         if (targetRow.size >= MAX_KEYS_PER_ROW) return this
@@ -142,25 +182,26 @@ data class CustomKeyboardLayout(
         return copy(rows = nextRows)
     }
 
-    /** 减少按键：扩展按键直接删除；单字母键则与同排相邻单字母键合并以减少键数同时保留 26 字母完整。 */
+    /** 自由删除选中按键（字母、功能键或符号），仅保留每排至少 1 个非空按键。 */
     fun removeKey(key: String): CustomKeyboardLayout {
         if (honeycomb || key == EMPTY_SLOT) return this
         val rowIndex = rows.indexOfFirst { key in it }
         if (rowIndex < 0) return this
         val row = rows[rowIndex]
-        if (isExtraKey(key)) {
-            if (row.count { it != EMPTY_SLOT } <= 1) return this
-            val nextRows = rows.mapIndexed { i, r -> if (i == rowIndex) r - key else r }
-            return copy(rows = nextRows, widths = widths - key)
-        }
-        if (isLetterKey(key) && key.length == 1) {
-            val mergedRight = merge(key)
-            if (mergedRight != this) return mergedRight
-            val index = row.indexOf(key)
-            val left = row.getOrNull(index - 1)
-            if (left != null) return merge(left)
-        }
-        return this
+        if (row.count { it != EMPTY_SLOT } <= 1) return this
+        val nextRows = rows.mapIndexed { i, r -> if (i == rowIndex) r - key else r }
+        return copy(rows = nextRows, widths = widths - key)
+    }
+
+    /** 将选中的按键原位修改为另一按键（字母、功能键或符号），保留位置与自定义宽度。 */
+    fun replaceKey(oldKey: String, rawNewKey: String): CustomKeyboardLayout {
+        if (honeycomb || oldKey == EMPTY_SLOT) return this
+        val newKey = normalizeKeyToken(rawNewKey) ?: return this
+        if (oldKey == newKey || rows.any { newKey in it }) return this
+        if (rows.none { oldKey in it }) return this
+        val nextRows = rows.map { row -> row.map { if (it == oldKey) newKey else it } }
+        val nextWidths = widths[oldKey]?.let { widths - oldKey + (newKey to it) } ?: widths
+        return copy(rows = nextRows, widths = nextWidths)
     }
 
     /** 将选中按键跨排移动至上一排或下一排，自由调整每排键数。 */
@@ -214,6 +255,12 @@ data class CustomKeyboardLayout(
             var column = 0
             row.forEach { key ->
                 if (key == EMPTY_SLOT) { column++; return@forEach }
+                if (isFunctionKey(key)) {
+                    val fn = CustomFunctionKey.fromToken(key)!!
+                    result[key] = KeyGestureConfig(tap = GestureDef(label = fn.label, value = fn.token))
+                    column += 1
+                    return@forEach
+                }
                 if (isExtraKey(key)) {
                     val source = base[key] ?: KeyGestureConfig()
                     result[key] = source.copy(tap = GestureDef(label = key, value = key))
@@ -247,7 +294,7 @@ data class CustomKeyboardLayout(
         require(valid())
         var text = base.replace("schema_id: rime_ice", "schema_id: $id")
             .replace("name: 雾凇拼音", "name: ${JSONObject.quote(name)}")
-        if (rows.flatten().any { it.length == 2 }) {
+        if (mergedGroups.isNotEmpty()) {
             val speller = Regex("(?ms)^speller:.*?(?=^[a-zA-Z_][a-zA-Z_0-9]*:|\\z)").find(text)
                 ?: error("中文26键缺少拼写器配置")
             check(speller.value.contains("  algebra:")) { "中文26键缺少编码规则" }
@@ -289,9 +336,31 @@ data class CustomKeyboardLayout(
         const val MIN_WIDTH = 0.5f
         const val MAX_WIDTH = 3f
         fun isLetterKey(key: String): Boolean = key.length in 1..2 && key.all { it in 'a'..'z' }
+        fun isFunctionKey(key: String): Boolean = CustomFunctionKey.fromToken(key) != null
         fun isExtraKey(key: String): Boolean =
-            key.length in 1..3 && key != EMPTY_SLOT &&
+            key.length in 1..3 && key != EMPTY_SLOT && !isFunctionKey(key) &&
                 key.none { it == ',' || it == '/' || it.isWhitespace() || it in 'a'..'z' }
+        fun isFreeKey(key: String): Boolean = isLetterKey(key) || isFunctionKey(key) || isExtraKey(key)
+
+        /** 将用户输入规范为布局键 token：支持 `a`/`ab`、功能键名（`shift`/`tab`/`#tab` 等）或符号。 */
+        fun normalizeKeyToken(raw: String): String? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed == EMPTY_SLOT) return null
+            CustomFunctionKey.resolveInput(trimmed)?.let { return it.token }
+            val lower = trimmed.lowercase()
+            if (isLetterKey(lower)) return lower
+            if (isExtraKey(trimmed)) return trimmed
+            return null
+        }
+
+        fun displayLabel(key: String, uppercaseLetters: Boolean = true): String = when {
+            key == EMPTY_SLOT -> "空位"
+            isFunctionKey(key) -> CustomFunctionKey.fromToken(key)!!.label
+            uppercaseLetters && isLetterKey(key) -> key.uppercase()
+            else -> key
+        }
+
+        fun defaultKeySpan(key: String): Float = if (isLetterKey(key)) key.length.toFloat() else 1f
         /** 1.15.19 及以前生成的整表替换规则（字母表 → 代表字母），初始化时换成 [mergedRules]。 */
         fun legacyRule(layout: CustomKeyboardLayout) = "    - xlit/abcdefghijklmnopqrstuvwxyz/${layout.encode("abcdefghijklmnopqrstuvwxyz")}/\n"
         val HONEYCOMB_ROWS = listOf(6, 7, 6, 7)

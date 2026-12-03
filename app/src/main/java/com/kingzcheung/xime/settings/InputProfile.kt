@@ -48,7 +48,7 @@ enum class LayoutKind { ALPHABETIC, T9, MERGED, KANA_KEYPAD, STROKE_KEYPAD, HAND
 
 data class InputLayout(val id: String, val displayName: String, val kind: LayoutKind) {
     companion object {
-        val QWERTY = InputLayout("qwerty", "26键QWERTY", LayoutKind.ALPHABETIC)
+        val QWERTY = InputLayout("qwerty", "26键", LayoutKind.ALPHABETIC)
         val T9 = InputLayout("t9", "九键", LayoutKind.T9)
         val MERGED14 = InputLayout("qwerty_14", "14键", LayoutKind.MERGED)
         val KANA = InputLayout("japanese_kana", "12键假名", LayoutKind.KANA_KEYPAD)

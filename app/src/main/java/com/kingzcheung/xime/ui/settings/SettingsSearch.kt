@@ -262,6 +262,7 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         // 基本 › 布局与手势 › 键盘手势
         SettingsSearchEntry("按键角标的符号和数字", gestures, gesturePage, "手势 手势方案 角标 上下拂动输入 十字拂动输入 米字拂动输入 八向拂动 拂动输入 滑动输入 长按输入 符号 数字 上拂 下拂 左拂 右拂 输入方式 长按气泡 滑行输入"),
         SettingsSearchEntry("长按触发时间", effect, SettingsRoutes.KeyEffect, "长按 时间 时长 触发 气泡 秒", section = "灵敏度与时长"),
+        SettingsSearchEntry("符号面板长按气泡时长", effect, SettingsRoutes.KeyEffect, "符号面板 符号 长按 气泡 时长 时间 变体 滑动 标签 冲突", section = "灵敏度与时长"),
         SettingsSearchEntry("长按弹出字母气泡", gestures, gesturePage, "长按 字母 大写 小写 音调 气泡 弹出 拼音声调 九键 字母键长按弹出大小写 字母菜单", section = "按键角标的符号和数字"),
         SettingsSearchEntry("左右滑动删除", gestures, gesturePage, "删除键 左滑 右滑 滑动删除 按距离 向后删 Delete 光标后 连删 长按 误触 撤回 恢复", section = "删除键"),
         SettingsSearchEntry("长按删除速度", effect, SettingsRoutes.KeyEffect, "删除键 长按 按住 连删 连续删除 速度 快慢 振动 震动 退格 回删", section = "灵敏度与时长"),

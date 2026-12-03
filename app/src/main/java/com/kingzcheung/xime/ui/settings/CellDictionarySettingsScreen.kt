@@ -269,7 +269,7 @@ private fun DictionaryRow(
     var menu by remember { mutableStateOf(false) }
     val installed = item.installed
     val detail = when {
-        installed == null && item.builtin != null -> "NyaIME-Res 分类词库 · 按需下载"
+        installed == null && item.builtin != null -> "分类词库 · 按需下载"
         installed == null -> "${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载"
         selected != applied -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
         else -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}"

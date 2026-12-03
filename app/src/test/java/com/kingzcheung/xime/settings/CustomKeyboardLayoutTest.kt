@@ -218,10 +218,10 @@ class CustomKeyboardLayoutTest {
         assertTrue(movedRow.valid())
         assertTrue("p" in movedRow.rows[1])
         assertFalse("p" in movedRow.rows[0])
-        // 减少字母键合并相邻单字母键并保持合法
+        // 减少字母键直接自由移除并保持合法
         val reducedLetter = base.removeKey("q")
         assertTrue(reducedLetter.valid())
-        assertTrue("qw" in reducedLetter.rows[0])
+        assertFalse("q" in reducedLetter.rows[0])
     }
     @Test fun lightDarkAndColoredThemesHaveReadableVowelsAndMovedKeys() {
         val layout = CustomKeyboardLayout.fresh().swap("e", "j").copy(redVowels = true)
@@ -281,5 +281,28 @@ class CustomKeyboardLayoutTest {
         val longPress = layout.gestures(base)["we"]?.longPress
         assertEquals("bubble", longPress?.display)
         assertEquals(listOf("w", "W", "e", "E", "é", "è"), longPress?.values?.map { it.label })
+    }
+
+    @Test fun freePanelEditingSupportsLettersFunctionKeysAndRemoval() {
+        val base = CustomKeyboardLayout.fresh()
+        val withoutA = base.removeKey("a")
+        assertTrue(withoutA.valid())
+        assertFalse("a" in withoutA.rows.flatten())
+        val withFn = withoutA
+            .addKey(1, "a")
+            .addKey(0, "tab")
+            .addKey(2, "shift")
+        assertTrue(withFn.valid())
+        assertTrue("a" in withFn.rows[1])
+        assertTrue(CustomFunctionKey.TAB.token in withFn.rows[0])
+        assertTrue(CustomFunctionKey.SHIFT.token in withFn.rows[2])
+        assertEquals("Shift", CustomKeyboardLayout.displayLabel(CustomFunctionKey.SHIFT.token))
+        assertEquals("Tab", CustomKeyboardLayout.displayLabel(CustomFunctionKey.TAB.token))
+        assertEquals(1f, withFn.nominalSpan(CustomFunctionKey.SHIFT.token))
+        val resized = withFn.withWidth(CustomFunctionKey.TAB.token, 1.5f)
+        val replaced = resized.replaceKey(CustomFunctionKey.TAB.token, "esc")
+        assertTrue(replaced.valid())
+        assertTrue(CustomFunctionKey.ESC.token in replaced.rows[0])
+        assertEquals(1.5f, replaced.widthOf(CustomFunctionKey.ESC.token), 0.01f)
     }
 }

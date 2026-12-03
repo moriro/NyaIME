@@ -598,13 +598,13 @@ data class XimeConfig(
 }
 
 /**
- * NyaIME 默认商店目录（moriro/NyaIME-Res 仓库 store/），支持在「设置 → 扩展」切换来源商店。
+ * 默认商店目录（按 CyIME 默认：魔搭镜像 + CyIME 官方仓库）。
  */
 internal val CYIME_STORE_BASE_URLS = listOf(
-    "https://cdn.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
-    "https://fastly.jsdelivr.net/gh/moriro/NyaIME-Res@main/store/",
-    "https://raw.githubusercontent.com/moriro/NyaIME-Res/main/store/",
     "https://www.modelscope.cn/models/Cyletix/cyime-model/resolve/master/store/",
+    "https://cdn.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
+    "https://fastly.jsdelivr.net/gh/Cyletix/CyIME@main/store/",
+    "https://raw.githubusercontent.com/Cyletix/CyIME/main/store/",
 )
 
 @Serializable

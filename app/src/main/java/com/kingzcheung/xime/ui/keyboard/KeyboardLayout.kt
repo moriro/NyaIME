@@ -1827,14 +1827,24 @@ fun KeyboardRowWithConfig(
             val longPressLabels = resolvedLongPress.labels
             val longPressGestureMap = resolvedLongPress.gestureMap
 
-            // 键帽显示文本
+            // 键帽显示文本（自定义功能键如 #shift / #tab 显示对应标签并走功能动作分发）
+            val customFnKey = com.kingzcheung.xime.settings.CustomFunctionKey.fromToken(key)
             val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
-            val displayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
+            val displayText = customFnKey?.label ?: KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
                 isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
 
-            val onClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
+            val onClick = remember(key, customFnKey, commitValue, onKeyPress, rowInputActions.onLetterSwipeAction) {
+                {
+                    if (customFnKey != null) {
+                        rowInputActions.onLetterSwipeAction?.invoke(customFnKey.actionId)
+                    } else {
+                        onKeyPress(commitValue)
+                    }
+                    Unit
+                }
+            }
             val onPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
             val onRelease: (() -> Unit)? = remember(key, onKeyRelease) { { onKeyRelease?.invoke(key); Unit } }
             val onSwipeDown: ((String) -> Unit)? = if (swipeDownAction != null && swipeDownAction != GestureAction.NONE && swipeDownLabel != null) {
@@ -2282,12 +2292,22 @@ fun CompactKeyboardRowWithConfig(
             val longPressLabels = resolvedLongPress.labels
             val longPressGestureMap = resolvedLongPress.gestureMap
 
+            val customFnKey = com.kingzcheung.xime.settings.CustomFunctionKey.fromToken(key)
             val rawCommitValue = KeysConfigHelper.getKeyCommitValue(key, isAsciiMode)
             val commitValue = com.kingzcheung.xime.rime.MergedLetterInput.tapValue(
                 key, rawCommitValue, LocalFourteenKeyLayout.current, isShifted)
-            val compactDisplayText = KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
+            val compactDisplayText = customFnKey?.label ?: KeysConfigHelper.getKeyDisplayLabel(key, isAsciiMode,
                 isShifted || LocalKeyboardInputPreferences.current.uppercaseKeyLabels).let { semicolonKeyLabel(key, isAsciiMode, it) }.let { longVowelKeyLabel(key, it, LocalLongVowelOnL.current) }
-            val compactOnClick = remember(key, commitValue, onKeyPress) { { onKeyPress(commitValue) } }
+            val compactOnClick = remember(key, customFnKey, commitValue, onKeyPress, rowInputActions.onLetterSwipeAction) {
+                {
+                    if (customFnKey != null) {
+                        rowInputActions.onLetterSwipeAction?.invoke(customFnKey.actionId)
+                    } else {
+                        onKeyPress(commitValue)
+                    }
+                    Unit
+                }
+            }
             val compactOnPress: (() -> Unit)? = remember(key, onKeyPressDown) { { onKeyPressDown?.invoke(key); Unit } }
             val compactOnRelease: (() -> Unit)? = remember(key, onKeyRelease) { { onKeyRelease?.invoke(key); Unit } }
             val compactOnSwipeDown: ((String) -> Unit)? = if (swipeDownAction != null && swipeDownAction != GestureAction.NONE && swipeDownLabel != null) {
@@ -2327,7 +2347,7 @@ fun CompactKeyboardRowWithConfig(
                 backgroundColor = config.keyBackgroundColor,
                 textColor = config.keyTextColor,
                 modifier = Modifier.weight(LocalCustomLayout.current?.widths?.get(key)
-                    ?: if (LocalCustomLayout.current != null) key.length.toFloat() else 1f),
+                    ?: if (LocalCustomLayout.current != null) com.kingzcheung.xime.settings.CustomKeyboardLayout.defaultKeySpan(key) else 1f),
                 swipeText = swipeUpText,
                 symbolInputText = symbolInputValue(swipeUpCommitValue, swipeUpAction)
                     .takeUnless { longPressLabels != null && accentLetters.isNotEmpty() && customLongPress.isEmpty() },

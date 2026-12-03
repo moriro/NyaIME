@@ -48,6 +48,7 @@ internal const val EVEN_MERGED_EXTRA_PER_LETTER = 1f / 3f
  */
 internal fun letterKeySpan(key: String, weighted: Boolean, evenMerged: Boolean = false): Float = when {
     !weighted -> 1f
+    !com.kingzcheung.xime.settings.CustomKeyboardLayout.isLetterKey(key) -> 1f
     evenMerged -> 1f + (key.length - 1).coerceAtLeast(0) * EVEN_MERGED_EXTRA_PER_LETTER
     else -> key.length.toFloat()
 }

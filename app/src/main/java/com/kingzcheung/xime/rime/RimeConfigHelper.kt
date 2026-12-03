@@ -358,6 +358,9 @@ object RimeConfigHelper {
         // 词典和引擎在安装包里或是「日语」插件下载的（JapanesePack）；告诉日语翻译器下载的引擎在哪。
         PreparationProgress.touch("安装日语词典")
         try {
+            if (!BuildConfig.ELDER && com.kingzcheung.xime.settings.JapaneseSchemas.ids.any { !File(rimeDir, "$it.schema.yaml").isFile }) {
+                com.kingzcheung.xime.settings.JapaneseSchemas.installAssets(context, rimeDir)
+            }
             com.kingzcheung.xime.settings.JapanesePack.exportLibraryPath(context)
             com.kingzcheung.xime.settings.JapanesePack.installDictionary(context)
         } catch (e: Exception) {

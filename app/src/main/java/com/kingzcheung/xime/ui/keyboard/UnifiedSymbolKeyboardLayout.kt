@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1426,6 +1428,44 @@ private fun SectionsSymbolPage(
     }
 }
 
+/**
+ * 符号面板独立长按手势：按可配置的 [longPressMs] 弹出变体气泡；
+ * 一旦手指移动超过 touchSlop 或被外层 HorizontalPager / 列表接管即立即取消，避免与左右切换标签冲突。
+ */
+private fun Modifier.symbolTapOrLongPress(
+    longPressMs: Long,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit,
+): Modifier = pointerInput(longPressMs, onClick, onLongPress) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val downPos = down.position
+        val outcome = withTimeoutOrNull(longPressMs) {
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull "cancelled"
+                if (change.isConsumed) return@withTimeoutOrNull "cancelled"
+                if (!change.pressed) return@withTimeoutOrNull "tap"
+                if ((change.position - downPos).getDistance() > touchSlop) return@withTimeoutOrNull "moved"
+            }
+        }
+        when (outcome) {
+            null -> {
+                onLongPress()
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    change.consume()
+                    if (!change.pressed) break
+                }
+            }
+            "tap" -> onClick()
+            else -> Unit
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BorderlessSymbolCell(
@@ -1438,14 +1478,16 @@ private fun BorderlessSymbolCell(
     modifier: Modifier = Modifier,
 ) {
     val adjustedFontSize = if (label.length >= 3) 13.sp else fontSize
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
     val cellMod = if (hasVariants && onLongPress != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
         modifier
             .onPlaced { cellCoords[0] = it }
             .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
+            .symbolTapOrLongPress(
+                longPressMs = longPressMs,
                 onClick = onClick,
-                onLongClick = { cellCoords[0]?.let(onLongPress) },
+                onLongPress = { cellCoords[0]?.let(onLongPress) },
             )
     } else {
         modifier
@@ -1485,14 +1527,16 @@ private fun BorderlessEmojiCell(
     onLongPress: ((LayoutCoordinates) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
     val cellMod = if (hasVariants && onLongPress != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
         modifier
             .onPlaced { cellCoords[0] = it }
             .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
+            .symbolTapOrLongPress(
+                longPressMs = longPressMs,
                 onClick = onClick,
-                onLongClick = { cellCoords[0]?.let(onLongPress) },
+                onLongPress = { cellCoords[0]?.let(onLongPress) },
             )
     } else {
         modifier
@@ -1534,6 +1578,7 @@ private fun WideSymbolChip(
         text.length <= 12 -> 10.sp
         else -> 9.sp
     }
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
     val cellMod = if (hasVariants && onLongPress != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
         modifier
@@ -1541,9 +1586,10 @@ private fun WideSymbolChip(
             .onPlaced { cellCoords[0] = it }
             .clip(RoundedCornerShape(6.dp))
             .background(textColor.copy(alpha = 0.06f))
-            .combinedClickable(
+            .symbolTapOrLongPress(
+                longPressMs = longPressMs,
                 onClick = onClick,
-                onLongClick = { cellCoords[0]?.let(onLongPress) },
+                onLongPress = { cellCoords[0]?.let(onLongPress) },
             )
             .padding(horizontal = 3.dp, vertical = 2.dp)
     } else {
@@ -1778,6 +1824,57 @@ private fun SymbolPanelSettingsOverlay(
                 onClick = onToggleAutoExpand,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            // 独立调节符号面板长按气泡时长（避免与左右滑切换标签冲突）
+            run {
+                val ctx = LocalContext.current
+                val prefs = LocalKeyboardInputPreferences.current
+                val currentMs = prefs.symbolPanelLongPressMs
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.text.copy(alpha = 0.06f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "长按气泡时长：${currentMs}ms",
+                        color = colors.text,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "－",
+                        color = if (currentMs > 200) accentColor else colors.text.copy(alpha = 0.3f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = currentMs > 200) {
+                                KeyboardInputPreferences.read(ctx)
+                                    .copy(symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(currentMs - 50))
+                                    .save(ctx)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                    Text(
+                        text = "＋",
+                        color = if (currentMs < 1000) accentColor else colors.text.copy(alpha = 0.3f),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = currentMs < 1000) {
+                                KeyboardInputPreferences.read(ctx)
+                                    .copy(symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(currentMs + 50))
+                                    .save(ctx)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
 
             Text(
                 text = "标签排序",
