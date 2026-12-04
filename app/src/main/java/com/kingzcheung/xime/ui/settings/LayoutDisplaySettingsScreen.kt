@@ -664,7 +664,7 @@ private fun LayoutDisplayPage(
 
 /** 普通 Activity 中的校准入口，底边手势被系统拦走时仍可点按。 */
 @Composable
-private fun FixedBottomCalibrationSettings() {
+internal fun FixedBottomCalibrationSettings() {
     val context = LocalContext.current
     var bottomPosition by remember(context) { mutableStateOf(SettingsPreferences.keyboardBottomPosition(context)) }
     var adjustment by remember(context) { mutableIntStateOf(SettingsPreferences.getKeyboardBottomAdjustmentDp(context)) }
@@ -934,6 +934,12 @@ private fun CandidateBarOrderEditorSection(
                                         contentDescription = slot.label,
                                         tint = slotFg,
                                         modifier = Modifier.height(18.dp).width(18.dp),
+                                    )
+                                    com.kingzcheung.xime.settings.CandidateBarSlot.HIDE_KEYBOARD -> Icon(
+                                        imageVector = Icons.Filled.KeyboardArrowDown,
+                                        contentDescription = slot.label,
+                                        tint = slotFg,
+                                        modifier = Modifier.height(20.dp).width(20.dp),
                                     )
                                 }
                             }

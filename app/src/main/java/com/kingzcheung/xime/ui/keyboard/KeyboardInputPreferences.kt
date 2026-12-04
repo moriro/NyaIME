@@ -68,16 +68,50 @@ internal fun normalizeFlickWheelScale(value: Float): Float =
 internal fun normalizeSymbolPanelLongPressMs(value: Int): Int =
     ((value.coerceIn(200, 1000) + 25) / 50) * 50
 
-/** 拂动时的键面反馈效果：扇形方向高亮或目标字符渐出。 */
+/** 拂动时的键面反馈效果：无 / 扇形 / 渐出。 */
 enum class FlickVisualEffect(val label: String) {
-    SECTOR("扇形方向"),
-    CHAR_FADE("字符渐出"),
+    NONE("无"),
+    SECTOR("扇形"),
+    CHAR_FADE("渐出"),
     ;
     companion object {
         fun fromName(name: String?): FlickVisualEffect =
             entries.firstOrNull { it.name == name } ?: SECTOR
     }
 }
+
+/** 符号面板变体角标样式：无 / 圆点（默认） / 省略号。 */
+enum class SymbolBadgeStyle(val label: String) {
+    NONE("无"),
+    DOT("圆点"),
+    ELLIPSIS("省略号"),
+    ;
+    companion object {
+        fun fromName(name: String?): SymbolBadgeStyle =
+            entries.firstOrNull { it.name == name } ?: DOT
+    }
+}
+
+/** 符号面板变体角标位置：左上 / 左下 / 右上 / 右下（默认）。 */
+enum class SymbolBadgePosition(val label: String) {
+    TOP_LEFT("左上"),
+    BOTTOM_LEFT("左下"),
+    TOP_RIGHT("右上"),
+    BOTTOM_RIGHT("右下"),
+    ;
+    companion object {
+        fun fromName(name: String?): SymbolBadgePosition =
+            entries.firstOrNull { it.name == name } ?: BOTTOM_RIGHT
+    }
+}
+
+internal fun normalizeKeyCornerRadiusDp(value: Float): Float =
+    if (!value.isFinite()) 8f else kotlin.math.round(value.coerceIn(0f, 20f))
+
+internal fun normalizePressBubbleCornerRadiusDp(value: Float): Float =
+    if (!value.isFinite()) 12f else kotlin.math.round(value.coerceIn(0f, 24f))
+
+internal fun normalizeMinLearnInputCount(value: Int): Int = value.coerceIn(1, 10)
 
 /** 删除键上下滑清空、撤回的距离：原来 80dp 的 70%–120%，每档 10%，默认 100%（11-05 别人提的需求，范围只够微调）。 */
 internal fun normalizeClearSwipePercent(value: Float): Float =
@@ -360,6 +394,26 @@ data class KeyboardInputPreferences(
     val flickWheelScale: Float = 1f,
     /** 符号面板长按弹出变体气泡时长（毫秒，200~1000ms，步进 50ms，默认 450ms）。 */
     val symbolPanelLongPressMs: Int = 450,
+    /** 左右拂动输入角标（主面板点击输入可选之一，默认关）。 */
+    val leftRightFlickInput: Boolean = false,
+    /** 符号面板长按变体角标样式（默认圆点）。 */
+    val symbolBadgeStyle: SymbolBadgeStyle = SymbolBadgeStyle.DOT,
+    /** 符号面板长按变体角标位置（默认右下）。 */
+    val symbolBadgePosition: SymbolBadgePosition = SymbolBadgePosition.BOTTOM_RIGHT,
+    /** 按键圆角大小（0~20dp，默认 8dp）。 */
+    val keyCornerRadiusDp: Float = 8f,
+    /** 点按弹出气泡圆角大小（0~24dp，默认 12dp）。 */
+    val pressBubbleCornerRadiusDp: Float = 12f,
+    /** 键盘材质模式："none" | "glass" | "acrylic" | "liquid_glass"。 */
+    val materialMode: String = "none",
+    /** 桌面图标背景："default"（默认有背景）| "none"（无背景）。 */
+    val appIconBackground: String = "default",
+    /** 词库自学习：无痕模式（不写入用户词库学习记录）。 */
+    val incognitoMode: Boolean = false,
+    /** 词库自学习：删掉刚打出的词时不计入自学习。 */
+    val skipLearningDeletedWord: Boolean = false,
+    /** 词库自学习：最少输入次数（1~10，默认 1）。 */
+    val minLearnInputCount: Int = 1,
 ) {
     internal val showCodeInCandidateBar: Boolean get() = showPreeditPreview &&
         com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { inputTextLocation } == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR
@@ -504,6 +558,9 @@ data class KeyboardInputPreferences(
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
                 "full_width_char_box", "full_width_char_box_opacity", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
                 "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale", "symbol_panel_long_press_ms",
+                "left_right_flick_input", "symbol_badge_style", "symbol_badge_position",
+                "key_corner_radius_dp", "press_bubble_corner_radius_dp", "keyboard_material_mode",
+                "app_icon_background", "incognito_mode", "skip_learning_deleted_word", "min_learn_input_count",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
@@ -590,6 +647,23 @@ data class KeyboardInputPreferences(
                 flickVisualEffect = FlickVisualEffect.fromName(prefs.getString("flick_visual_effect", null)),
                 flickWheelScale = normalizeFlickWheelScale(prefs.getFloat("flick_wheel_scale", 1f)),
                 symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(prefs.getInt("symbol_panel_long_press_ms", 450)),
+                leftRightFlickInput = prefs.getBoolean("left_right_flick_input", false),
+                symbolBadgeStyle = SymbolBadgeStyle.fromName(prefs.getString("symbol_badge_style", null)),
+                symbolBadgePosition = SymbolBadgePosition.fromName(prefs.getString("symbol_badge_position", null)),
+                keyCornerRadiusDp = normalizeKeyCornerRadiusDp(prefs.getFloat("key_corner_radius_dp", 8f)),
+                pressBubbleCornerRadiusDp = normalizePressBubbleCornerRadiusDp(prefs.getFloat("press_bubble_corner_radius_dp", 12f)),
+                materialMode = prefs.getString("keyboard_material_mode", null) ?: run {
+                    val fg = FrostedGlassPreferences.read(context, isDark)
+                    when {
+                        com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context) -> "liquid_glass"
+                        !fg.enabled -> "none"
+                        else -> "glass"
+                    }
+                },
+                appIconBackground = prefs.getString("app_icon_background", "default") ?: "default",
+                incognitoMode = prefs.getBoolean("incognito_mode", false),
+                skipLearningDeletedWord = prefs.getBoolean("skip_learning_deleted_word", false),
+                minLearnInputCount = normalizeMinLearnInputCount(prefs.getInt("min_learn_input_count", 1)),
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
@@ -775,6 +849,16 @@ data class KeyboardInputPreferences(
             .putString("flick_visual_effect", flickVisualEffect.name)
             .putFloat("flick_wheel_scale", normalizeFlickWheelScale(flickWheelScale))
             .putInt("symbol_panel_long_press_ms", normalizeSymbolPanelLongPressMs(symbolPanelLongPressMs))
+            .putBoolean("left_right_flick_input", leftRightFlickInput)
+            .putString("symbol_badge_style", symbolBadgeStyle.name)
+            .putString("symbol_badge_position", symbolBadgePosition.name)
+            .putFloat("key_corner_radius_dp", normalizeKeyCornerRadiusDp(keyCornerRadiusDp))
+            .putFloat("press_bubble_corner_radius_dp", normalizePressBubbleCornerRadiusDp(pressBubbleCornerRadiusDp))
+            .putString("keyboard_material_mode", materialMode)
+            .putString("app_icon_background", appIconBackground)
+            .putBoolean("incognito_mode", incognitoMode)
+            .putBoolean("skip_learning_deleted_word", skipLearningDeletedWord)
+            .putInt("min_learn_input_count", normalizeMinLearnInputCount(minLearnInputCount))
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

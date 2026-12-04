@@ -2,10 +2,15 @@ package com.kingzcheung.xime.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -19,9 +24,15 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.twotone.Abc
+import androidx.compose.material.icons.twotone.DashboardCustomize
+import androidx.compose.material.icons.twotone.Dialpad
 import androidx.compose.material.icons.twotone.Download
+import androidx.compose.material.icons.twotone.EmojiSymbols
+import androidx.compose.material.icons.twotone.Extension
 import androidx.compose.material.icons.twotone.FolderOpen
+import androidx.compose.material.icons.twotone.FormatListNumbered
 import androidx.compose.material.icons.twotone.Inventory
+import androidx.compose.material.icons.twotone.Keyboard
 import androidx.compose.material.icons.twotone.Refresh
 import androidx.compose.material.icons.twotone.Translate
 import androidx.compose.material.icons.twotone.ViewModule
@@ -30,10 +41,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.kingzcheung.xime.settings.*
@@ -66,6 +81,8 @@ fun LanguageSettingsContent(
     onOpenEnglishInput: () -> Unit = {},
     onImportSchema: () -> Unit = {},
     onOpenRimeFileBrowser: () -> Unit = {},
+    onOpenLayout: (String) -> Unit = {},
+    onOpenKeyExtensions: () -> Unit = {},
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -191,7 +208,7 @@ fun LanguageSettingsContent(
     when (val current = page) {
         LanguagePage.List -> {
             KeyboardSettingsScaffold(
-                title = "语言与方案",
+                title = "语言方案",
                 onBack = onBack,
                 preview = true,
                 modifier = Modifier.testTag("language-settings"),
@@ -212,19 +229,277 @@ fun LanguageSettingsContent(
                 val enabledIds = (dragOrder.order + orderedLanguages.map { it.id })
                     .distinct()
                     .filter { id -> languages.any { it.id == id } }
+                val customLayouts = remember(languages, profilesState.enabledSchemas) {
+                    CustomKeyboardLayouts.load(context)
+                }
+                val inputPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
                 LazyColumn(
                     modifier = modifier
                         .settingsGutterScroll(dragOrder.list)
                         .testTag("language-settings-list")
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                     state = dragOrder.list,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                     contentPadding = keyboardPreviewContentPadding(),
                 ) {
+                    // 1. 主面板
+                    item(key = "main-panel-section") {
+                        SettingsSection(title = "主面板", searchKey = "主面板") {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    MainPanelPreviewCard(
+                                        title = "26键 Preview",
+                                        subtitle = "标准全键盘",
+                                        rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+                                        onClick = { onOpenLayout(LayoutInputCategory.Qwerty.route) },
+                                    )
+                                    MainPanelPreviewCard(
+                                        title = "14键 Preview",
+                                        subtitle = "双字母大键",
+                                        rows = listOf("qw er ty ui op", "as df gh jk l", "zx cv bn m"),
+                                        onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
+                                    )
+                                    MainPanelPreviewCard(
+                                        title = "9键 Preview",
+                                        subtitle = "九宫格拼音",
+                                        rows = listOf("abc def ghi", "jkl mno pqr", "stu vwx yz"),
+                                        onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
+                                    )
+                                }
+                                HorizontalDivider()
+                                if (customLayouts.isNotEmpty()) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        customLayouts.forEach { layout ->
+                                            val previewRows = layout.rows.take(3).map { r ->
+                                                r.filter { it != CustomKeyboardLayout.EMPTY_SLOT }.take(6).joinToString(" ")
+                                            }
+                                            MainPanelPreviewCard(
+                                                title = "${layout.name} Preview",
+                                                subtitle = "自定义面板",
+                                                rows = previewRows.ifEmpty { listOf("abc", "def", "ghi") },
+                                                onClick = {
+                                                    context.startActivity(
+                                                        android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
+                                                            .putExtra("layout_id", layout.id),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startActivity(
+                                            android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java),
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("new-custom-panel"),
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("+ 新建面板")
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. 数字面板
+                    item(key = "number-panel-section") {
+                        var autoNumber by remember { mutableStateOf(SettingsPreferences.isAutoNumberKeyboardEnabled(context)) }
+                        SettingsSection(
+                            title = "数字面板",
+                            searchKey = "数字面板",
+                            onReset = {
+                                autoNumber = true
+                                SettingsPreferences.setAutoNumberKeyboardEnabled(context, true)
+                                SettingsPreferences.setNumberPadTop789(context, false)
+                                SettingsPreferences.setNumberRowEnabled(context, false)
+                                SettingsPreferences.setNumberRowFullHeight(context, true)
+                                message = "已重置数字面板设置"
+                            },
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                NumberPanelPreviewCard(top789 = inputPrefs.numberPadTop789)
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.Dialpad,
+                                    title = "数字框自动数字面板",
+                                    subtitle = "在号码、验证码等输入框里自动打开数字面板",
+                                    checked = autoNumber,
+                                    onCheckedChange = {
+                                        autoNumber = it
+                                        SettingsPreferences.setAutoNumberKeyboardEnabled(context, it)
+                                    },
+                                    searchKey = "数字框自动数字键盘",
+                                )
+                                HorizontalDivider()
+                                NumberPadOrderChoice()
+                                HorizontalDivider()
+                                SettingsItem(
+                                    Icons.TwoTone.EmojiSymbols,
+                                    "左栏符号",
+                                    "数字面板左侧一列的符号",
+                                    onClick = {
+                                        com.kingzcheung.xime.ui.keyboard.openSideSymbolEditor(
+                                            context,
+                                            com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER,
+                                        )
+                                    },
+                                    showArrow = true,
+                                    searchKey = "数字键盘左栏符号",
+                                )
+                                HorizontalDivider()
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.FormatListNumbered,
+                                    title = "数字行",
+                                    subtitle = "在 26 键、14 键字母上方加一排数字",
+                                    checked = inputPrefs.numberRow,
+                                    onCheckedChange = { SettingsPreferences.setNumberRowEnabled(context, it) },
+                                    onClick = {
+                                        com.kingzcheung.xime.ui.keyboard.openSideSymbolEditor(
+                                            context,
+                                            com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER_ROW,
+                                        )
+                                    },
+                                    showArrow = true,
+                                )
+                                HorizontalDivider()
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.FormatListNumbered,
+                                    title = "数字行和字母一样高",
+                                    subtitle = "关着时数字行矮一点，键盘总高不变",
+                                    checked = inputPrefs.numberRowFullHeight,
+                                    onCheckedChange = { SettingsPreferences.setNumberRowFullHeight(context, it) },
+                                )
+                            }
+                        }
+                    }
+
+                    // 3. 符号面板
+                    item(key = "symbol-panel-section") {
+                        var tabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
+                        var returnAfterPick by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
+                        var autoExpand by remember { mutableStateOf(SettingsPreferences.isSymbolAutoExpandEnabled(context)) }
+                        SettingsSection(
+                            title = "符号面板",
+                            searchKey = "符号面板",
+                            onReset = {
+                                tabAtBottom = false
+                                returnAfterPick = false
+                                autoExpand = false
+                                SettingsPreferences.setSymbolTabAtBottom(context, false)
+                                SettingsPreferences.setSymbolReturnAfterPickEnabled(context, false)
+                                SettingsPreferences.setSymbolAutoExpandEnabled(context, false)
+                                inputPrefs.copy(
+                                    symbolBadgeStyle = com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.DOT,
+                                    symbolBadgePosition = com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.BOTTOM_RIGHT,
+                                    symbolPanelLongPressMs = 450,
+                                ).save(context)
+                                message = "已重置符号面板设置"
+                            },
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                SymbolPanelPreviewCard(
+                                    badgeStyle = inputPrefs.symbolBadgeStyle,
+                                    badgePosition = inputPrefs.symbolBadgePosition,
+                                )
+                                Text("角标", style = MaterialTheme.typography.titleSmall)
+                                HorizontalRadioRow(
+                                    options = com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.entries.map { style ->
+                                        HorizontalRadioOption(style, style.label, testTag = "symbol-badge:${style.name}")
+                                    },
+                                    selected = inputPrefs.symbolBadgeStyle,
+                                    onSelect = { style ->
+                                        inputPrefs.copy(symbolBadgeStyle = style).save(context)
+                                    },
+                                    expandedContent = if (inputPrefs.symbolBadgeStyle != com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.NONE) {
+                                        {
+                                            Text("位置", style = MaterialTheme.typography.labelLarge)
+                                            HorizontalRadioRow(
+                                                options = com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.entries.map { pos ->
+                                                    HorizontalRadioOption(pos, pos.label, testTag = "symbol-badge-pos:${pos.name}")
+                                                },
+                                                selected = inputPrefs.symbolBadgePosition,
+                                                onSelect = { pos ->
+                                                    inputPrefs.copy(symbolBadgePosition = pos).save(context)
+                                                },
+                                            )
+                                        }
+                                    } else null,
+                                )
+                                HorizontalDivider()
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.EmojiSymbols,
+                                    title = "符号分类标签栏置底",
+                                    subtitle = "将符号面板底部的标签分类移到下方显示",
+                                    checked = tabAtBottom,
+                                    onCheckedChange = {
+                                        tabAtBottom = it
+                                        SettingsPreferences.setSymbolTabAtBottom(context, it)
+                                    },
+                                )
+                                HorizontalDivider()
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.EmojiSymbols,
+                                    title = "选完符号自动返回",
+                                    subtitle = "点选符号后自动回到主键盘",
+                                    checked = returnAfterPick,
+                                    onCheckedChange = {
+                                        returnAfterPick = it
+                                        SettingsPreferences.setSymbolReturnAfterPickEnabled(context, it)
+                                    },
+                                )
+                                HorizontalDivider()
+                                SettingsToggleItem(
+                                    icon = Icons.TwoTone.EmojiSymbols,
+                                    title = "打开符号面板自动展开",
+                                    subtitle = "进入符号面板时自动展开完整区域",
+                                    checked = autoExpand,
+                                    onCheckedChange = {
+                                        autoExpand = it
+                                        SettingsPreferences.setSymbolAutoExpandEnabled(context, it)
+                                    },
+                                )
+                                HorizontalDivider()
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("符号面板长按时长", style = MaterialTheme.typography.bodyMedium)
+                                        Text("${inputPrefs.symbolPanelLongPressMs} ms", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                    }
+                                    Slider(
+                                        value = inputPrefs.symbolPanelLongPressMs.toFloat(),
+                                        onValueChange = { ms ->
+                                            val snapped = com.kingzcheung.xime.ui.keyboard.normalizeSymbolPanelLongPressMs(ms.toInt())
+                                            inputPrefs.copy(symbolPanelLongPressMs = snapped).save(context)
+                                        },
+                                        valueRange = 200f..1000f,
+                                        steps = 15,
+                                        modifier = Modifier.settingsSearchAnchor("符号面板长按时长"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "languages-header") {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "键盘语言和布局",
+                                "已启用键盘语言",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -335,7 +610,7 @@ fun LanguageSettingsContent(
                     }
 
                     item(key = "schema-and-config") {
-                        SettingsSection(title = "方案与配置") {
+                        SettingsSection(title = "方案与配置", searchKey = "方案与配置") {
                             SettingsItem(
                                 Icons.TwoTone.Inventory,
                                 "方案列表",
@@ -346,35 +621,52 @@ fun LanguageSettingsContent(
                             HorizontalDivider()
                             SettingsItem(
                                 Icons.TwoTone.FolderOpen,
-                                "RIME 配置文件",
+                                "配置文件",
                                 "查看、编辑或管理 Rime 配置文件",
                                 onClick = onOpenRimeFileBrowser,
                                 showArrow = true,
+                                searchKey = "RIME 配置文件",
                             )
                             HorizontalDivider()
-                            SettingsItem(
-                                Icons.TwoTone.Refresh,
-                                "重新部署",
-                                if (profilesState.isDeploying) "正在重新部署 Rime 方案，请稍候..."
-                                else "重新编译当前 Rime 方案与配置",
-                                status = if (profilesState.isDeploying) "部署中" else null,
-                                onClick = {
-                                    if (!profilesState.isDeploying) {
-                                        message = "正在重新部署..."
-                                        profilesModel.deploySchema {
-                                            reloadAll()
-                                            message = "重新部署完成"
+                            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (!profilesState.isDeploying) {
+                                            message = "正在重新部署..."
+                                            profilesModel.deploySchema {
+                                                reloadAll()
+                                                message = "重新部署完成"
+                                            }
                                         }
-                                    }
-                                },
-                            )
-                            HorizontalDivider()
+                                    },
+                                    enabled = !profilesState.isDeploying,
+                                    modifier = Modifier.fillMaxWidth().settingsSearchAnchor("重新部署"),
+                                ) {
+                                    Icon(Icons.TwoTone.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (profilesState.isDeploying) "正在重新部署..." else "重新部署")
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "language-other-section") {
+                        SettingsSection(title = "其它", searchKey = "语言方案-其它") {
                             SettingsItem(
                                 Icons.TwoTone.ViewModule,
                                 "双拼方案",
-                                "选择双拼方案，或自建方案",
+                                "按标签页切换、预览和自定义各种双拼方案",
                                 onClick = onOpenDoublePinyin,
                                 showArrow = true,
+                            )
+                            HorizontalDivider()
+                            SettingsItem(
+                                Icons.TwoTone.Extension,
+                                "按键扩展",
+                                "按主面板 / 新建面板 / 数字面板 / 符号面板分页配置按键扩展",
+                                onClick = onOpenKeyExtensions,
+                                showArrow = true,
+                                searchKey = "按键扩展",
                             )
                         }
                     }
@@ -914,4 +1206,132 @@ private fun MoreLanguagesRow(folded: List<String>, open: Boolean, onToggle: () -
 internal fun languageRows(enabledOrder: List<String>, enabled: Set<InputLanguage>): List<String> {
     val head = enabledOrder.distinct().filter { id -> enabled.any { it.id == id } }
     return head + InputLanguage.supported.map { it.id }.filterNot { it in head }
+}
+
+@Composable
+private fun MainPanelPreviewCard(
+    title: String,
+    subtitle: String,
+    rows: List<String>,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .width(136.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            rows.forEach { row ->
+                Text(
+                    text = row,
+                    fontSize = 9.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun NumberPanelPreviewCard(top789: Boolean) {
+    val rows = if (top789) {
+        listOf(listOf("+", "7", "8", "9"), listOf("-", "4", "5", "6"), listOf("*", "1", "2", "3"))
+    } else {
+        listOf(listOf("+", "1", "2", "3"), listOf("-", "4", "5", "6"), listOf("*", "7", "8", "9"))
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            rows.forEach { r ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    r.forEachIndexed { idx, label ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (idx == 0) MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surface,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SymbolPanelPreviewCard(
+    badgeStyle: com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle,
+    badgePosition: com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition,
+) {
+    val samples = listOf("。", "，", "！", "？", "😀", "—", "…", "¥")
+    val align = when (badgePosition) {
+        com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.TOP_LEFT -> Alignment.TopStart
+        com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.BOTTOM_LEFT -> Alignment.BottomStart
+        com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.TOP_RIGHT -> Alignment.TopEnd
+        com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            samples.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { item ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(30.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(item, fontSize = 13.sp, textAlign = TextAlign.Center)
+                            when (badgeStyle) {
+                                com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.NONE -> Unit
+                                com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.DOT -> Box(
+                                    modifier = Modifier
+                                        .align(align)
+                                        .padding(4.dp)
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                                )
+                                com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.ELLIPSIS -> Text(
+                                    text = "…",
+                                    fontSize = 8.sp,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                    modifier = Modifier.align(align).padding(horizontal = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

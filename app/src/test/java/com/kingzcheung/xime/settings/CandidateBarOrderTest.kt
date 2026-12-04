@@ -8,7 +8,7 @@ import org.junit.Test
 class CandidateBarOrderTest {
 
     @Test
-    fun defaultOrderMatchesFiveVisualSlots() {
+    fun defaultOrderMatchesSixVisualSlots() {
         val config = CandidateBarLayoutConfig()
         assertFalse(config.customEnabled)
         assertEquals(
@@ -16,17 +16,19 @@ class CandidateBarOrderTest {
                 CandidateBarSlot.MENU,
                 CandidateBarSlot.COMPOSING,
                 CandidateBarSlot.CANDIDATES,
-                CandidateBarSlot.EXPAND,
                 CandidateBarSlot.CLOSE,
+                CandidateBarSlot.EXPAND,
+                CandidateBarSlot.HIDE_KEYBOARD,
             ),
             config.order,
         )
         assertEquals(config.order, config.visibleSlots())
+        assertTrue(config.mergeRightButtons)
     }
 
     @Test
     fun moveAndToggleVisibilityPreserveCandidatesAndEnableCustom() {
-        val moved = CandidateBarLayoutConfig().move(CandidateBarSlot.CLOSE, -2)
+        val moved = CandidateBarLayoutConfig().move(CandidateBarSlot.CLOSE, -1)
         assertTrue(moved.customEnabled)
         assertEquals(
             listOf(
@@ -35,6 +37,7 @@ class CandidateBarOrderTest {
                 CandidateBarSlot.CLOSE,
                 CandidateBarSlot.CANDIDATES,
                 CandidateBarSlot.EXPAND,
+                CandidateBarSlot.HIDE_KEYBOARD,
             ),
             moved.order,
         )
@@ -56,6 +59,7 @@ class CandidateBarOrderTest {
                 CandidateBarSlot.MENU,
                 CandidateBarSlot.COMPOSING,
                 CandidateBarSlot.EXPAND,
+                CandidateBarSlot.HIDE_KEYBOARD,
             ),
             parsed,
         )
@@ -73,7 +77,7 @@ class CandidateBarOrderTest {
             CandidateBarPreset.CLASSIC.toConfig().visibleSlots(),
         )
         assertEquals(
-            listOf(CandidateBarSlot.MENU, CandidateBarSlot.CANDIDATES, CandidateBarSlot.CLOSE),
+            listOf(CandidateBarSlot.MENU, CandidateBarSlot.CANDIDATES, CandidateBarSlot.HIDE_KEYBOARD),
             CandidateBarPreset.RIGHT_HIDE.toConfig().visibleSlots(),
         )
     }

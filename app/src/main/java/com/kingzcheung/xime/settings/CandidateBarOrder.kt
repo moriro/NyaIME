@@ -3,21 +3,29 @@ package com.kingzcheung.xime.settings
 import android.content.Context
 
 /**
- * 候选栏五大可视化槽位，支持用户自定义排序与显隐：
- * `{菜单icon} {编码icon} {候选词icon} {展开/收起icon} {关候选/关键盘icon}`
+ * 候选栏六大可视化槽位，支持用户自定义排序与显隐：
+ * `{菜单icon} {编码icon} {候选词icon} {关闭候选icon} {展开/收起icon} {收起键盘icon}`
  */
 enum class CandidateBarSlot(val id: String, val label: String) {
     MENU("menu", "菜单"),
     COMPOSING("composing", "编码"),
     CANDIDATES("candidates", "候选词"),
+    CLOSE("close", "关闭候选"),
     EXPAND("expand", "展开/收起"),
-    CLOSE("close", "关候选/关键盘"),
+    HIDE_KEYBOARD("hide_keyboard", "收起键盘"),
     ;
 
     val optional: Boolean get() = this != CANDIDATES
 
     companion object {
-        val DEFAULT_ORDER: List<CandidateBarSlot> = listOf(MENU, COMPOSING, CANDIDATES, EXPAND, CLOSE)
+        val DEFAULT_ORDER: List<CandidateBarSlot> = listOf(
+            MENU,
+            COMPOSING,
+            CANDIDATES,
+            CLOSE,
+            EXPAND,
+            HIDE_KEYBOARD,
+        )
         fun fromId(id: String): CandidateBarSlot? = entries.firstOrNull { it.id == id }
     }
 }
@@ -26,6 +34,8 @@ data class CandidateBarLayoutConfig(
     val customEnabled: Boolean = false,
     val order: List<CandidateBarSlot> = CandidateBarSlot.DEFAULT_ORDER,
     val hidden: Set<CandidateBarSlot> = emptySet(),
+    /** 关闭候选、展开收起候选、收起键盘 使用同一个自适应按钮。 */
+    val mergeRightButtons: Boolean = true,
 ) {
     fun visibleSlots(): List<CandidateBarSlot> = order.filter { it !in hidden || !it.optional }
 
@@ -39,6 +49,16 @@ data class CandidateBarLayoutConfig(
         return copy(customEnabled = true, order = next)
     }
 
+    fun moveToIndex(slot: CandidateBarSlot, targetIndex: Int): CandidateBarLayoutConfig {
+        val index = order.indexOf(slot)
+        val clamped = targetIndex.coerceIn(0, order.lastIndex)
+        if (index < 0 || index == clamped) return this
+        val next = order.toMutableList()
+        next.removeAt(index)
+        next.add(clamped, slot)
+        return copy(customEnabled = true, order = next)
+    }
+
     fun toggleVisibility(slot: CandidateBarSlot): CandidateBarLayoutConfig {
         if (!slot.optional) return this
         val nextHidden = if (slot in hidden) hidden - slot else hidden + slot
@@ -49,7 +69,8 @@ data class CandidateBarLayoutConfig(
         const val KEY_ENABLED = "candidate_bar_custom_order_enabled"
         const val KEY_ORDER = "candidate_bar_custom_order"
         const val KEY_HIDDEN = "candidate_bar_custom_hidden"
-        val watchedKeys = setOf(KEY_ENABLED, KEY_ORDER, KEY_HIDDEN)
+        const val KEY_MERGE_RIGHT = "candidate_bar_merge_right_buttons"
+        val watchedKeys = setOf(KEY_ENABLED, KEY_ORDER, KEY_HIDDEN, KEY_MERGE_RIGHT)
 
         fun parseOrder(raw: String?): List<CandidateBarSlot> {
             val parsed = raw.orEmpty()
@@ -73,6 +94,7 @@ data class CandidateBarLayoutConfig(
                 customEnabled = prefs.getBoolean(KEY_ENABLED, false),
                 order = parseOrder(prefs.getString(KEY_ORDER, null)),
                 hidden = parseHidden(prefs.getString(KEY_HIDDEN, null)),
+                mergeRightButtons = prefs.getBoolean(KEY_MERGE_RIGHT, true),
             )
         }
 
@@ -81,6 +103,7 @@ data class CandidateBarLayoutConfig(
                 .putBoolean(KEY_ENABLED, config.customEnabled)
                 .putString(KEY_ORDER, config.order.joinToString(",") { it.id })
                 .putString(KEY_HIDDEN, config.hidden.filter { it.optional }.joinToString(",") { it.id })
+                .putBoolean(KEY_MERGE_RIGHT, config.mergeRightButtons)
                 .apply()
         }
 
@@ -92,14 +115,14 @@ data class CandidateBarLayoutConfig(
     }
 }
 
-/** 候选栏一键预设模板：与「默认 / 经典 / 右侧收起」统一，点击直接填入对应的 5 槽位顺序与显隐状态。 */
+/** 候选栏一键预设模板：点击直接填入对应的 6 槽位顺序与显隐状态。 */
 enum class CandidateBarPreset(
     val label: String,
     val description: String,
     val rightKey: CandidateRightKey?,
 ) {
-    FULL("完整 5 项", "菜单 · 编码 · 候选词 · 展开 · 关闭", null),
-    DEFAULT("默认", "左侧菜单 + 候选词 + 右侧展开", CandidateRightKey.EXPAND),
+    FULL("完整 6 项", "菜单 · 编码 · 候选词 · 关闭 · 展开 · 收起键盘", null),
+    DEFAULT("默认", "左侧菜单 + 候选词 + 右侧自适应", CandidateRightKey.EXPAND),
     CLASSIC("经典", "候选词 + 右侧展开与关闭", CandidateRightKey.CLOSE),
     RIGHT_HIDE("右侧收起", "左侧菜单 + 候选词 + 右侧收起", CandidateRightKey.HIDE),
     ;
@@ -109,6 +132,7 @@ enum class CandidateBarPreset(
             customEnabled = true,
             order = CandidateBarSlot.DEFAULT_ORDER,
             hidden = emptySet(),
+            mergeRightButtons = false,
         )
         DEFAULT -> CandidateBarLayoutConfig(
             customEnabled = true,
@@ -118,8 +142,10 @@ enum class CandidateBarPreset(
                 CandidateBarSlot.EXPAND,
                 CandidateBarSlot.COMPOSING,
                 CandidateBarSlot.CLOSE,
+                CandidateBarSlot.HIDE_KEYBOARD,
             ),
-            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.CLOSE),
+            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.CLOSE, CandidateBarSlot.HIDE_KEYBOARD),
+            mergeRightButtons = true,
         )
         CLASSIC -> CandidateBarLayoutConfig(
             customEnabled = true,
@@ -129,19 +155,23 @@ enum class CandidateBarPreset(
                 CandidateBarSlot.CLOSE,
                 CandidateBarSlot.MENU,
                 CandidateBarSlot.COMPOSING,
+                CandidateBarSlot.HIDE_KEYBOARD,
             ),
-            hidden = setOf(CandidateBarSlot.MENU, CandidateBarSlot.COMPOSING),
+            hidden = setOf(CandidateBarSlot.MENU, CandidateBarSlot.COMPOSING, CandidateBarSlot.HIDE_KEYBOARD),
+            mergeRightButtons = false,
         )
         RIGHT_HIDE -> CandidateBarLayoutConfig(
             customEnabled = true,
             order = listOf(
                 CandidateBarSlot.MENU,
                 CandidateBarSlot.CANDIDATES,
-                CandidateBarSlot.CLOSE,
+                CandidateBarSlot.HIDE_KEYBOARD,
                 CandidateBarSlot.COMPOSING,
+                CandidateBarSlot.CLOSE,
                 CandidateBarSlot.EXPAND,
             ),
-            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.EXPAND),
+            hidden = setOf(CandidateBarSlot.COMPOSING, CandidateBarSlot.CLOSE, CandidateBarSlot.EXPAND),
+            mergeRightButtons = true,
         )
     }
 }

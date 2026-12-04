@@ -681,7 +681,7 @@ private fun KeyGapLightEventToggle(title: String, description: String, checked: 
  * 键名与 FeedbackManager.KEY_SOUND_CAPTURABLE 相同，FeedbackManager 监听这个键即时切换。
  */
 @Composable
-private fun KeySoundCapturableSetting() {
+internal fun KeySoundCapturableSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
     var capturable by androidx.compose.runtime.remember {
@@ -704,7 +704,7 @@ private fun KeySoundCapturableSetting() {
 
 /** 按键音色二选一，沿用原有的 default / mahjong 存储值。 */
 @Composable
-private fun KeySoundStyleSetting() {
+internal fun KeySoundStyleSetting() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
     val key = com.kingzcheung.xime.service.FeedbackManager.KEY_SOUND_STYLE

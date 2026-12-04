@@ -154,4 +154,24 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
         RimeConfigHelper.applyCellDictionaries(context)
         "词库更改已生效"
     }
+
+    fun setScope(id: String, scope: String) = saveChoice({ state ->
+        state.copy(installed = state.installed.map { if (it.id == id) it.copy(scope = scope) else it })
+    }) { store.setScope(id, scope) }
+
+    fun reorder(orderedIds: List<String>) = saveChoice({ state ->
+        val byId = state.installed.associateBy { it.id }
+        val sorted = (orderedIds.mapNotNull { byId[it] } + state.installed.filter { it.id !in orderedIds })
+            .mapIndexed { idx, entry -> entry.copy(priority = idx) }
+        state.copy(installed = sorted)
+    }) { store.reorder(orderedIds) }
+
+    suspend fun loadPreviewEntries(id: String): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        store.readPreviewEntries(id)
+    }
+
+    fun updateLocalDictionary(id: String, newName: String, appendedLines: String?) = work("正在保存词库修改…") {
+        store.updateLocalMetaAndSample(id, newName, appendedLines)
+        "已保存「$newName」"
+    }
 }

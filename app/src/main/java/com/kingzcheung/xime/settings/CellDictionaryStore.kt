@@ -27,6 +27,10 @@ data class InstalledCellDictionary(
     val readingsChecked: Boolean = false,
     /** 导入时留了 Rime 词典自己的权重（#773）。之前导入的同一个文件再导入一次会重新转换，不再用权重全是 100 的旧结果。 */
     val weightsKept: Boolean = false,
+    /** 应用于选择器：all / lang:zh / lang:en / schema:<id> */
+    val scope: String = "all",
+    /** 词库优先级排序序号（越小越靠前） */
+    val priority: Int = 0,
 )
 
 @Serializable
@@ -338,5 +342,76 @@ class CellDictionaryStore(val directory: File) {
             throw error
         }
         if (previous.appliedWordRevision != previous.downloadedWordRevision) updateFile(previous.appliedWordRevision).delete()
+    }
+
+    fun setScope(id: String, scope: String) = synchronized(lock) {
+        val old = read()
+        val updated = old.installed.map { if (it.id == id) it.copy(scope = scope) else it }
+        save(old.copy(installed = updated))
+    }
+
+    fun reorder(orderedIds: List<String>) = synchronized(lock) {
+        val old = read()
+        val byId = old.installed.associateBy { it.id }
+        val sorted = orderedIds.mapNotNull { byId[it] } + old.installed.filter { it.id !in orderedIds }
+        val numbered = sorted.mapIndexed { idx, entry -> entry.copy(priority = idx) }
+        save(old.copy(installed = numbered))
+    }
+
+    fun readPreviewEntries(id: String, limit: Int = 80): List<Pair<String, String>> {
+        val file = dictionaryFile(id)
+        if (!file.isFile) return emptyList()
+        var inBody = false
+        val rows = mutableListOf<Pair<String, String>>()
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                if (!inBody) {
+                    if (line == "...") inBody = true
+                    continue
+                }
+                if (line.isBlank() || line.startsWith("#")) continue
+                val parts = line.split('\t')
+                if (parts.size >= 2) {
+                    rows += parts[0] to parts[1]
+                    if (rows.size >= limit) break
+                }
+            }
+        }
+        return rows
+    }
+
+    fun updateLocalMetaAndSample(id: String, newName: String, appendedLines: String? = null) = synchronized(lock) {
+        val old = read()
+        val cleanName = newName.trim().ifBlank { "本地词库" }
+        var extraCount = 0
+        if (!appendedLines.isNullOrBlank()) {
+            val parsedLines = appendedLines.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+                .mapNotNull { line ->
+                    val parts = line.split(Regex("[\\t ]+"), limit = 3)
+                    val word = parts.getOrNull(0)?.trim().orEmpty()
+                    if (word.isEmpty()) return@mapNotNull null
+                    val code = parts.getOrNull(1)?.trim().orEmpty()
+                    val weight = parts.getOrNull(2)?.trim()?.toIntOrNull() ?: 1
+                    Triple(word, code, weight)
+                }
+                .toList()
+            if (parsedLines.isNotEmpty()) {
+                val file = dictionaryFile(id)
+                val existing = if (file.isFile) file.readText(Charsets.UTF_8) else ScelDictionary.rimeHeader("cell_$id")
+                val additions = buildString {
+                    parsedLines.forEach { (w, c, wt) ->
+                        append(w).append('\t').append(c).append('\t').append(wt).append('\n')
+                    }
+                }
+                writeAtomic(file, existing + additions)
+                extraCount = parsedLines.size
+            }
+        }
+        val updated = old.installed.map { entry ->
+            if (entry.id == id) entry.copy(name = cleanName, count = entry.count + extraCount) else entry
+        }
+        save(old.copy(installed = updated))
     }
 }

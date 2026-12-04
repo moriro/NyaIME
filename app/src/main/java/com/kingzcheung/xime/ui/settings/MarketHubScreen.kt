@@ -136,7 +136,7 @@ fun MarketHubContent(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("扩展") },
+                title = { Text("插件") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -145,8 +145,8 @@ fun MarketHubContent(
                 actions = {
                     TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
                         0 -> onNavigateToLocal
-                        1 -> onNavigateToModelLocal
-                        else -> onNavigateToPlugins
+                        1 -> onNavigateToPlugins
+                        else -> onNavigateToModelLocal
                     }) {
                         Text("已安装", style = MaterialTheme.typography.labelMedium)
                     }
@@ -167,17 +167,17 @@ fun MarketHubContent(
                 Tab(
                     selected = tabIndex == 0,
                     onClick = { scope.launch { pagerState.animateScrollToPage(0) } },
-                    text = { Text("方案") },
+                    text = { Text("词库") },
                 )
                 Tab(
                     selected = tabIndex == 1,
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text = { Text("模型") },
+                    text = { Text("工具") },
                 )
                 Tab(
                     selected = tabIndex == 2,
                     onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
-                    text = { Text("插件") },
+                    text = { Text("模型") },
                 )
             }
             androidx.compose.foundation.pager.HorizontalPager(
@@ -186,21 +186,66 @@ fun MarketHubContent(
                 beyondViewportPageCount = 0,
             ) { page ->
                 when (page) {
-                    0 -> SchemesMarketTab(
+                    0 -> DictionariesPluginTab(
                         onNavigateToDetail = onNavigateToDetail,
                         onNavigateToLanguages = onNavigateToLanguages,
                     )
-                    1 -> ModelsMarketTab(
-                        onNavigateToDetail = onNavigateToModelDetail,
-                    )
-                    else -> PluginsMarketTab(
+                    1 -> PluginsMarketTab(
                         onInstalledDetail = onNavigateToPluginDetail,
+                    )
+                    else -> ModelsMarketTab(
+                        onNavigateToDetail = onNavigateToModelDetail,
                     )
                 }
             }
         }
     }
 
+}
+
+@Composable
+private fun DictionariesPluginTab(
+    onNavigateToDetail: (String) -> Unit,
+    onNavigateToLanguages: () -> Unit,
+) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    var subMode by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(
+                onClick = {
+                    runCatching { uriHandler.openUri(com.kingzcheung.xime.settings.CellDictionaryCatalog.SOURCE_URL) }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("搜狗词库 ↗")
+            }
+            FilterChip(
+                selected = subMode == 0,
+                onClick = { subMode = 0 },
+                label = { Text("在线词库") },
+            )
+            FilterChip(
+                selected = subMode == 1,
+                onClick = { subMode = 1 },
+                label = { Text("方案扩展") },
+            )
+        }
+        if (subMode == 0) {
+            CellDictionarySettingsContent(onBack = {}, embedded = true)
+        } else {
+            SchemesMarketTab(
+                onNavigateToDetail = onNavigateToDetail,
+                onNavigateToLanguages = onNavigateToLanguages,
+            )
+        }
+    }
 }
 
 /* ------------------------------- 方案 Tab ------------------------------- */

@@ -1504,14 +1504,7 @@ private fun BorderlessSymbolCell(
             fontFamily = AppFonts.keyFontFamily,
         )
         if (hasVariants) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 5.dp, bottom = 5.dp)
-                    .size(3.dp)
-                    .clip(CircleShape)
-                    .background(textColor.copy(alpha = 0.28f)),
-            )
+            SymbolVariantBadge(textColor = textColor)
         }
     }
 }
@@ -1550,14 +1543,7 @@ private fun BorderlessEmojiCell(
             textAlign = TextAlign.Center,
         )
         if (hasVariants) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 5.dp, bottom = 5.dp)
-                    .size(3.dp)
-                    .clip(CircleShape)
-                    .background(textColor.copy(alpha = 0.28f)),
-            )
+            SymbolVariantBadge(textColor = textColor)
         }
     }
 }
@@ -1612,14 +1598,42 @@ private fun WideSymbolChip(
             textAlign = TextAlign.Center,
         )
         if (hasVariants) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(3.dp)
-                    .clip(CircleShape)
-                    .background(textColor.copy(alpha = 0.28f)),
-            )
+            SymbolVariantBadge(textColor = textColor, compact = true)
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.SymbolVariantBadge(
+    textColor: Color,
+    compact: Boolean = false,
+) {
+    val prefs = LocalKeyboardInputPreferences.current
+    if (prefs.symbolBadgeStyle == SymbolBadgeStyle.NONE) return
+    val align = when (prefs.symbolBadgePosition) {
+        SymbolBadgePosition.TOP_LEFT -> Alignment.TopStart
+        SymbolBadgePosition.BOTTOM_LEFT -> Alignment.BottomStart
+        SymbolBadgePosition.TOP_RIGHT -> Alignment.TopEnd
+        SymbolBadgePosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+    }
+    val pad = if (compact) 1.dp else 4.dp
+    when (prefs.symbolBadgeStyle) {
+        SymbolBadgeStyle.NONE -> Unit
+        SymbolBadgeStyle.DOT -> Box(
+            modifier = Modifier
+                .align(align)
+                .padding(pad)
+                .size(3.dp)
+                .clip(CircleShape)
+                .background(textColor.copy(alpha = 0.34f)),
+        )
+        SymbolBadgeStyle.ELLIPSIS -> Text(
+            text = "…",
+            color = textColor.copy(alpha = 0.45f),
+            fontSize = 8.sp,
+            lineHeight = 8.sp,
+            modifier = Modifier.align(align).padding(horizontal = pad),
+        )
     }
 }
 

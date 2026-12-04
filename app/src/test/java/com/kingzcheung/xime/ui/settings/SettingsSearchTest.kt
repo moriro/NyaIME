@@ -36,13 +36,13 @@ class SettingsSearchTest {
         val english = listOf("网址、邮箱框自动切英文", "选词后自动加空格", "标点后自动加空格", "打 @ 时给邮箱后缀")
         for (title in chinese) SettingsSearchIndex.single { it.title == title }.let {
             assertEquals(title, SettingsRoutes.ChineseInput, it.target)
-            assertEquals(title, "基本 › 语言与方案 › 中文输入", it.path)
+            assertEquals(title, "基本 › 语言方案 › 中文输入", it.path)
         }
         for (title in english) SettingsSearchIndex.single { it.title == title }.let {
             assertEquals(title, SettingsRoutes.EnglishInput, it.target)
-            assertEquals(title, "基本 › 语言与方案 › 英文输入", it.path)
+            assertEquals(title, "基本 › 语言方案 › 英文输入", it.path)
         }
-        assertEquals(SettingsRoutes.ChineseInput, settingsJumpEntry("语言与方案 › 中文输入")?.target)
+        assertEquals(SettingsRoutes.ChineseInput, settingsJumpEntry("语言方案 › 中文输入")?.target)
     }
 
     /** 搜「导入方案」「rime」可定位到方案列表或 RIME 配置文件。 */
@@ -91,7 +91,7 @@ class SettingsSearchTest {
     @Test fun everySettingLivesInOnePlaceUnderTheNewGroups() {
         val dup = SettingsSearchIndex.groupBy { it.title }.filterValues { it.size > 1 }.keys
         assertTrue("重复：$dup", dup.isEmpty())
-        val groups = setOf("这里开始", "基本", "辅助", "其他")
+        val groups = setOf("这里开始", "基本", "辅助", "相关")
         val stray = SettingsSearchIndex.filter { it.path.substringBefore(" › ") !in groups }.map { it.title }
         assertTrue("不在新分组下：$stray", stray.isEmpty())
     }

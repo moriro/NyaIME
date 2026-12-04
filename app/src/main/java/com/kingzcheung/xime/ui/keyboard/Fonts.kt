@@ -80,7 +80,91 @@ object AppFonts {
     const val FONT_SANS = "sans"
     const val FONT_SERIF = "serif"
     const val FONT_MONOSPACE = "monospace"
+    const val FONT_NORMAL = "normal"
+    const val FONT_MEDIUM = "medium"
+    const val FONT_CONDENSED = "condensed"
+    const val FONT_LIGHT = "light"
+    const val FONT_ITALIC = "italic"
+    const val FONT_BOLD = "bold"
     const val FONT_CUSTOM_PREFIX = "custom:"
+
+    enum class FontTarget(val id: String, val label: String) {
+        MAIN("main", "主字体"),
+        UI("ui", "界面字体"),
+        KEY("key", "按键字体"),
+        CORNER("corner", "角标、轮盘、气泡字体"),
+        COMPOSING("composing", "编码字体"),
+        CANDIDATE("candidate", "候选字体"),
+    }
+
+    data class FontStyleSpec(
+        val choice: String = FONT_SYSTEM,
+        val sizeScale: Float = 1f,
+        val weight: Int = 400,
+        val alpha: Float = 1f,
+    )
+
+    fun listImportedFonts(context: Context): List<String> {
+        val dir = File(context.filesDir, "fonts")
+        if (!dir.isDirectory) return emptyList()
+        return dir.listFiles()
+            ?.filter { it.isFile && it.extension.lowercase() in setOf("ttf", "otf", "ttc") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { it.name }
+            .orEmpty()
+    }
+
+    fun readTargetStyle(context: Context, target: FontTarget): FontStyleSpec {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        return if (target == FontTarget.MAIN) {
+            FontStyleSpec(
+                choice = SettingsPreferences.getKeyboardFontChoice(context),
+                sizeScale = prefs.getFloat("font_style_main_size", 1f).takeIf { it.isFinite() }?.coerceIn(0.7f, 1.5f) ?: 1f,
+                weight = prefs.getInt("font_style_main_weight", 400).coerceIn(100, 900),
+                alpha = prefs.getFloat("font_style_main_alpha", 1f).takeIf { it.isFinite() }?.coerceIn(0.1f, 1f) ?: 1f,
+            )
+        } else {
+            val prefix = "font_style_${target.id}"
+            FontStyleSpec(
+                choice = prefs.getString("${prefix}_choice", "inherit").orEmpty().ifBlank { "inherit" },
+                sizeScale = prefs.getFloat("${prefix}_size", 1f).takeIf { it.isFinite() }?.coerceIn(0.7f, 1.5f) ?: 1f,
+                weight = prefs.getInt("${prefix}_weight", 400).coerceIn(100, 900),
+                alpha = prefs.getFloat("${prefix}_alpha", 1f).takeIf { it.isFinite() }?.coerceIn(0.1f, 1f) ?: 1f,
+            )
+        }
+    }
+
+    fun saveTargetStyle(context: Context, target: FontTarget, spec: FontStyleSpec) {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        if (target == FontTarget.MAIN) {
+            SettingsPreferences.setKeyboardFontChoice(context, spec.choice)
+            prefs.edit()
+                .putFloat("font_style_main_size", spec.sizeScale.coerceIn(0.7f, 1.5f))
+                .putInt("font_style_main_weight", spec.weight.coerceIn(100, 900))
+                .putFloat("font_style_main_alpha", spec.alpha.coerceIn(0.1f, 1f))
+                .apply()
+            applyUserFont(context)
+        } else {
+            val prefix = "font_style_${target.id}"
+            prefs.edit()
+                .putString("${prefix}_choice", spec.choice.ifBlank { "inherit" })
+                .putFloat("${prefix}_size", spec.sizeScale.coerceIn(0.7f, 1.5f))
+                .putInt("${prefix}_weight", spec.weight.coerceIn(100, 900))
+                .putFloat("${prefix}_alpha", spec.alpha.coerceIn(0.1f, 1f))
+                .apply()
+            userFontVersionState.intValue++
+        }
+    }
+
+    fun resetTargetStyles(context: Context, vararg targets: FontTarget) {
+        targets.forEach { target ->
+            saveTargetStyle(
+                context,
+                target,
+                FontStyleSpec(choice = if (target == FontTarget.MAIN) FONT_SYSTEM else "inherit"),
+            )
+        }
+    }
 
     /** 按键主字 Typeface */
     val keyTypeface: Typeface get() {
@@ -156,6 +240,30 @@ object AppFonts {
             choice == FONT_MONOSPACE -> {
                 _userTypeface = Typeface.MONOSPACE
                 _userFontFamily = FontFamily.Monospace
+            }
+            choice == FONT_NORMAL -> {
+                _userTypeface = Typeface.DEFAULT
+                _userFontFamily = FontFamily.Default
+            }
+            choice == FONT_MEDIUM -> {
+                _userTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                _userFontFamily = FontFamily.SansSerif
+            }
+            choice == FONT_CONDENSED -> {
+                _userTypeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+                _userFontFamily = FontFamily.SansSerif
+            }
+            choice == FONT_LIGHT -> {
+                _userTypeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+                _userFontFamily = FontFamily.SansSerif
+            }
+            choice == FONT_ITALIC -> {
+                _userTypeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                _userFontFamily = FontFamily.Default
+            }
+            choice == FONT_BOLD -> {
+                _userTypeface = Typeface.DEFAULT_BOLD
+                _userFontFamily = FontFamily.Default
             }
             choice.startsWith(FONT_CUSTOM_PREFIX) && appFilesDir != null -> {
                 val fileName = choice.removePrefix(FONT_CUSTOM_PREFIX)

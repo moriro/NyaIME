@@ -659,7 +659,20 @@ fun CandidateBar(
         ) {
             if (customBarActive) {
                 val visibleSlots = barLayout.visibleSlots()
+                val mergedRightSlot = if (barLayout.mergeRightButtons) {
+                    visibleSlots.firstOrNull {
+                        it == com.kingzcheung.xime.settings.CandidateBarSlot.CLOSE ||
+                            it == com.kingzcheung.xime.settings.CandidateBarSlot.EXPAND ||
+                            it == com.kingzcheung.xime.settings.CandidateBarSlot.HIDE_KEYBOARD
+                    }
+                } else null
                 visibleSlots.forEachIndexed { slotIdx, slot ->
+                    val isRightSlot = slot == com.kingzcheung.xime.settings.CandidateBarSlot.CLOSE ||
+                        slot == com.kingzcheung.xime.settings.CandidateBarSlot.EXPAND ||
+                        slot == com.kingzcheung.xime.settings.CandidateBarSlot.HIDE_KEYBOARD
+                    if (barLayout.mergeRightButtons && isRightSlot && slot != mergedRightSlot) {
+                        return@forEachIndexed
+                    }
                     if (slotIdx > 0) Spacer(Modifier.width(4.dp))
                     when (slot) {
                         com.kingzcheung.xime.settings.CandidateBarSlot.MENU -> {
@@ -741,7 +754,38 @@ fun CandidateBar(
                             }
                         }
                         com.kingzcheung.xime.settings.CandidateBarSlot.EXPAND -> {
-                            if (candidatePageExpanded || hasAnyMore || isGlidePreview) {
+                            if (barLayout.mergeRightButtons && mergedRightSlot == slot) {
+                                if (candidatePageExpanded || hasAnyMore || isGlidePreview) {
+                                    val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
+                                    action?.let {
+                                        CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
+                                            expanded = candidatePageExpanded, rotation = expansionRotation, restingFill = edgeButtonFill,
+                                            slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
+                                    }
+                                } else if (callbacks.onCancelInput != null) {
+                                    KeyboardToolbarButton({ callbacks.onCancelInput.invoke() }, edgePressedFill,
+                                        modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
+                                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                        Icon(
+                                            if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                            contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                                            tint = protectedVisuals.textColor,
+                                            modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
+                                        )
+                                    }
+                                } else if (callbacks.onHideKeyboard != null) {
+                                    KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
+                                        modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
+                                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                        Icon(
+                                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+                                            tint = protectedVisuals.textColor,
+                                            modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                        )
+                                    }
+                                }
+                            } else if (candidatePageExpanded || hasAnyMore || isGlidePreview) {
                                 val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
                                 action?.let {
                                     CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
@@ -751,7 +795,46 @@ fun CandidateBar(
                             }
                         }
                         com.kingzcheung.xime.settings.CandidateBarSlot.CLOSE -> {
-                            if (callbacks.onCancelInput != null) {
+                            if (barLayout.mergeRightButtons && mergedRightSlot == slot && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
+                                val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
+                                action?.let {
+                                    CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
+                                        expanded = candidatePageExpanded, rotation = expansionRotation, restingFill = edgeButtonFill,
+                                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
+                                }
+                            } else if (callbacks.onCancelInput != null) {
+                                KeyboardToolbarButton({ callbacks.onCancelInput.invoke() }, edgePressedFill,
+                                    modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
+                                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                    Icon(
+                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                        contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                                        tint = protectedVisuals.textColor,
+                                        modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
+                                    )
+                                }
+                            } else if (barLayout.mergeRightButtons && mergedRightSlot == slot && callbacks.onHideKeyboard != null) {
+                                KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
+                                    modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
+                                    slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
+                                    Icon(
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                        contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
+                                        tint = protectedVisuals.textColor,
+                                        modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                    )
+                                }
+                            }
+                        }
+                        com.kingzcheung.xime.settings.CandidateBarSlot.HIDE_KEYBOARD -> {
+                            if (barLayout.mergeRightButtons && mergedRightSlot == slot && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
+                                val action = if (candidatePageExpanded) callbacks.onBack else callbacks.onShowMoreCandidates
+                                action?.let {
+                                    CandidateExpansionButton(it, edgePressedFill, protectedVisuals.accentColor,
+                                        expanded = candidatePageExpanded, rotation = expansionRotation, restingFill = edgeButtonFill,
+                                        slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true)
+                                }
+                            } else if (barLayout.mergeRightButtons && mergedRightSlot == slot && callbacks.onCancelInput != null) {
                                 KeyboardToolbarButton({ callbacks.onCancelInput.invoke() }, edgePressedFill,
                                     modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {

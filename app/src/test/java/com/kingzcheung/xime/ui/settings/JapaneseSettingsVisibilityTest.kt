@@ -20,7 +20,9 @@ class JapaneseSettingsVisibilityTest {
     private val ctx get() = ApplicationProvider.getApplicationContext<Context>()
 
     @Test fun japaneseCountsAsOnOnlyWhenTurnedOnInTheLanguageList() {
-        // 新装：中文、英文。
+        // 默认开启中、英、日（非长辈版）；在语言列表关闭日语后则不计为开启。
+        SettingsPreferences.getPrefsPublic(ctx).edit()
+            .putStringSet(LanguagePreferences.KEY, setOf("zh", "en")).commit()
         assertFalse(LanguagePreferences.japaneseOn(ctx))
         SettingsPreferences.getPrefsPublic(ctx).edit()
             .putStringSet(LanguagePreferences.KEY, setOf("zh", InputLanguage.JAPANESE.id)).commit()
@@ -42,6 +44,6 @@ class JapaneseSettingsVisibilityTest {
         assertEquals(longVowel, withJapaneseState(longVowel, japaneseOn = true))
         assertTrue(withJapaneseState(searchSettings("假名 方向"), false).none { it.title == "假名方向提示" })
         // 拂动圆盘九键、14 键也用：照常列出。
-        assertTrue(withJapaneseState(searchSettings("拂动 圆盘"), false).any { it.title == "拂动时显示方向圆盘" })
+        assertTrue(withJapaneseState(searchSettings("拂动 圆盘"), false).any { it.title == "十字拂动轮盘显示" })
     }
 }

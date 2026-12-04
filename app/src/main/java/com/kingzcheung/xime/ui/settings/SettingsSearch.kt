@@ -85,7 +85,7 @@ internal fun withCaptionPluginState(results: List<SettingsSearchEntry>, captionA
     val at = results.indexOfFirst { it.target == CAPTION_PLUGIN_TARGET }
     if (at < 0) return results
     val rest = results.filter { it.target != CAPTION_PLUGIN_TARGET }.toMutableList()
-    rest.add(at.coerceAtMost(rest.size), SettingsSearchEntry("字幕", "其他 › 扩展 › 插件市场", SettingsRoutes.MarketPlugins,
+    rest.add(at.coerceAtMost(rest.size), SettingsSearchEntry("字幕", "相关 › 插件 › 工具", SettingsRoutes.MarketPlugins,
         "字幕 插件", anchor = null))
     return rest
 }
@@ -106,38 +106,40 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
     val start = "这里开始"
     val basic = "基本"
     val assist = "辅助"
-    val otherGroup = "其他"
-    val languages = "$basic › 语言与方案"
+    val otherGroup = "相关"
+    val languages = "$basic › 语言方案"
     val chinesePath = "$languages › 中文输入"
     val englishPath = "$languages › 英文输入"
     val chinese = SettingsRoutes.ChineseInput
     val english = SettingsRoutes.EnglishInput
+    val general = "$basic › 常规设置"
     val layouts = "$basic › 布局与手势"
     val qwertyPath = "$layouts › 键盘布局 › 26 键"
     val ninePath = "$layouts › 键盘布局 › 九键与 14 键"
     val glidePath = "$layouts › 键盘布局 › 滑行输入"
     val gestures = "$layouts › 键盘手势"
     val hardware = "$layouts › 物理键盘"
+    val stylePrefs = "$basic › 样式偏好"
     val theme = "$basic › 主题与外观"
-    val themeMaterial = "$theme › 材质配色"
-    val themeKeyStyle = "$theme › 按键样式"
-    val themeKeyVisual = "$theme › 按键视效"
+    val themeMaterial = "$stylePrefs › 主题配色"
+    val themeKeyStyle = "$stylePrefs › 按键样式"
+    val themeKeyVisual = "$stylePrefs › 按键"
     val candidates = "$theme › 候选框样式"
-    val themeFont = "$theme › 字体样式"
-    val themeCorners = "$theme › 角标轮盘与气泡"
-    val themeShape = "$theme › 键盘外形样式"
+    val themeFont = "$stylePrefs › 字体"
+    val themeCorners = "$stylePrefs › 角标、轮盘、气泡"
+    val themeShape = "$general › 键盘"
     val effect = "$basic › 效果与偏好"
     val dictionary = "$assist › 词库"
     val smartPrivacy = "$assist › 智能与隐私"
-    val speech = "$assist › 语音转文本"
-    val captionPage = "$otherGroup › 扩展 › 插件 › 字幕"
+    val speech = "$assist › 语音"
+    val captionPage = "$otherGroup › 插件 › 工具 › 字幕"
     val handwriting = "$assist › 手写"
     val clipboard = "$assist › 剪贴板"
     val clipboardSync = "$clipboard › 剪贴板同步"
-    val maintenance = "$otherGroup › 维护"
+    val maintenance = "$otherGroup › 维护与关于"
     val backup = "$maintenance › 备份与恢复"
-    val performance = "$maintenance › 性能与省电"
-    val about = "$otherGroup › 关于"
+    val performance = "$maintenance › 性能分析"
+    val about = "$maintenance › 关于"
     val qwerty = LayoutInputCategory.Qwerty.route
     val nine = LayoutInputCategory.Nine.route
     val glide = LayoutInputCategory.Glide.route
@@ -149,18 +151,31 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
     listOf(
         // 首页入口（整页）
         page("设置助手", start, SettingsRoutes.SetupGuide, "设置助手 按设备推荐配置 推荐 自动 检测 手机 平板 配置 引导 向导 不会设置 不懂 省空间 删模型 体积 太大 占空间 语音模型 九键模型 怎么选 打字习惯 全拼 双拼 小鹤 自然码 微软双拼 五笔 模糊音 平翘舌 前后鼻音 字幕 桌面图标 候选栏样式 角标 轮盘 气泡 预览"),
+        page("语言方案", basic, SettingsRoutes.Language, "语言方案 语言 输入方案 主面板 数字面板 符号面板 方案与配置 重新部署 双拼 按键扩展"),
+        page("常规设置", basic, SettingsRoutes.General, "常规设置 主面板输入方式 键盘 工具栏 候选栏 空格功能 移动光标 语音 符号面板 Ctrl"),
+        page("样式偏好", basic, SettingsRoutes.StylePreferences, "样式偏好 主题配色 字体 按键 角标 轮盘 气泡 候选栏 振动 音效 应用图标"),
+        page("主面板输入方式", general, SettingsRoutes.General, "点击输入 滑行输入 上下拂动 左右拂动 十字拂动 米字拂动 长按气泡 拂动灵敏度 长按时长"),
+        SettingsSearchEntry("候选栏排布与样式", "$general › 候选栏", SettingsRoutes.General, "候选栏 输入框 左 中 右 菜单 编码 候选词 右侧按钮 展开收起 收起键盘 滑动展开 气泡 小标签 方块 整行", anchor = "候选栏", section = "候选栏"),
+        SettingsSearchEntry("主题配色", stylePrefs, SettingsRoutes.StylePreferences, "显示模式 材质 无 玻璃 亚克力 液态玻璃 配色方案 背景图片 视频", anchor = "主题配色", section = "主题配色"),
+        SettingsSearchEntry("角标、轮盘、气泡", stylePrefs, SettingsRoutes.StylePreferences, "角标 轮盘 气泡 全角字符包裹方块 拂动效果 扇形 渐出 长按效果 气泡圆角", anchor = "角标轮盘与气泡", section = "角标、轮盘、气泡"),
+        SettingsSearchEntry("候选栏字体样式", "$stylePrefs › 候选栏", SettingsRoutes.StylePreferences, "编码字体 候选字体 候选栏字号", anchor = "样式偏好-候选栏", section = "候选栏"),
+        page("插件", otherGroup, SettingsRoutes.Market, "插件 词库 搜狗词库 工具 模型 扩展"),
+        SettingsSearchEntry("在线词库市场", "$otherGroup › 插件", SettingsRoutes.MarketDict, "词库 搜狗词库 细胞词库 在线词库", anchor = null, section = "词库"),
+        SettingsSearchEntry("工具插件管理", "$otherGroup › 插件", SettingsRoutes.MarketTools, "工具 插件 工具扩展", anchor = null, section = "工具"),
+        page("贡献（词库、手写、语音）", otherGroup, SettingsRoutes.ContributeHub, "贡献 词库 手写 语音 滑行样本"),
+        page("维护与关于", otherGroup, SettingsRoutes.MaintenanceAbout, "维护 关于 设置导入 设置导出 恢复默认 性能分析 储存管理 日志"),
         page("语言与方案", basic, "languages", "语言方案 语言 输入方案 键盘布局 添加键盘 双拼 五笔 形码 笔画 仓颉 速成 注音 大千 日语 英语 九键 26键 14键 语言管理 中文 日文 英文 拼音 导入方案的语言 未标注语言 方案语言 重新部署"),
         page("布局与手势", basic, layoutIndex, "布局手势 键盘布局 布局 手势 26键 九键 14键 布局与显示 自定义布局 分体 符号键盘"),
         page("键盘手势", layouts, gesturePage, "按键与手势 手势 角标 光标 空格 长按 上滑 下滑 滑动 拂动"),
-        page("按键扩展", basic, SEARCH_TARGET_KEY_EXTENSION, "按键符号 角标 符号编辑 字母键符号 上下角标 下滑符号 长按更多符号 长按符号 编辑 代码编辑 预设方案 gboard 14键符号 自定义布局符号 侧栏 笔画 短语 常用符号栏 手写符号 数字行 数字侧栏 滑动动作 zxcv"),
+        page("按键扩展", basic, SettingsRoutes.KeyExtensions, "按键符号 角标 符号编辑 字母键符号 上下角标 下滑符号 长按更多符号 长按符号 编辑 主面板 数字面板 符号面板"),
         page("按键技巧", gestures, layoutPage("key_tips"), "技巧 说明 教程 帮助 Shift Ctrl 大写 锁定 快捷键 复制 粘贴 隐藏 功能 拖动 九键 数字键"),
         page("物理键盘", layouts, SettingsRoutes.HardwareKeyboard, "实体键盘 蓝牙键盘 外接键盘 硬键盘 语言切换快捷键 候选跟随 浮条 浮窗"),
         page("主题与外观", basic, SettingsRoutes.Theme, "主题外观 主题 皮肤 颜色 配色 深色 浅色 夜间 玻璃 背景 外观 视觉样式 定制"),
         page("候选框样式", theme, candidatePage, "候选 候选词 候选栏 字号 候选注释 每页候选数"),
         page("效果与偏好", basic, SettingsRoutes.KeyEffect, "效果偏好 按键效果 按键音 声音 音效 振动 震动 反馈 灵敏度 时长"),
-        page("词库", assist, SettingsRoutes.Dictionary, "我的短语 导入的词库 分类词库 热字串 删掉的候选 查词 个人词库 用户词 自定义短语 方案词库 词典 词库管理 导入词库"),
+        page("词库", assist, SettingsRoutes.Dictionary, "自学习 无痕模式 自学习最少输入次数 自定义 格式转换器 查词 我的短语 导入的词库 分类词库 热字串 删掉的候选"),
         page("统计", assist, SettingsRoutes.TypingStats, "打字统计 字数 速度 统计"),
-        page("智能与隐私", assist, SettingsRoutes.SmartPrediction, "智能联想 LLM 隐私 无痕模式 联想 预测 个人学习 模型增强 下一个词 API"),
+        page("智能与隐私", assist, SettingsRoutes.SmartPrediction, "LLM 智能联想 隐私 无痕模式 联想 预测 个人学习 模型增强 下一个词 API"),
         page("语音转文本", assist, SettingsRoutes.SpeechToText, "语音 识别 麦克风 说话 听写 在线 本地 语音输入 开关 字幕 语音在哪 语音输入在哪 怎么说话"),
         page("手写", assist, SettingsRoutes.Handwriting, "手写 写字 笔迹 公式 手写模型"),
         page("剪贴板", assist, SettingsRoutes.ClipboardPanel, "剪贴板 剪贴板面板 剪贴板与同步 菜单 更多 设置 面板 验证码 短信 复制"),
@@ -222,12 +237,12 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("数字键盘左栏符号", layouts, layoutIndex, "数字面板 数字键盘 左栏 侧栏 符号 运算符 加减乘除 + - * / 冒号 自定义 顺序 上下滑 数字侧栏"),
         SettingsSearchEntry("数字行", layouts, layoutIndex, "数字行 数字栏 一排数字 顶部数字 第五行 平板 1234567890 数字顺序 数字位置 自定义数字 数字行一样高 数字键太小 数字行太矮"),
         SettingsSearchEntry("数字行和字母一样高", layouts, layoutIndex, "数字行 高度 一样高 等高 字母"),
-        SettingsSearchEntry("调节键盘尺寸位置 ↗", themeShape, SettingsRoutes.Theme, "键盘尺寸与位置 键盘尺寸编辑 尺寸 大小 高度 宽度 调整尺寸 键盘调节 悬浮 浮动 分体 透明度 底部留白 单手 单手模式 位置 旋转", section = "尺寸与工具栏"),
-        SettingsSearchEntry("锁定悬浮键盘位置和大小", themeShape, SettingsRoutes.Theme, "固定悬浮键盘 防误拖 锁住 解锁 底部短横条 底部小锁 长按 宽高 四角", section = "尺寸与工具栏"),
+        SettingsSearchEntry("调节键盘尺寸位置 ↗", themeShape, SettingsRoutes.KeyboardResize, "键盘尺寸与位置 键盘尺寸编辑 尺寸 大小 高度 宽度 调整尺寸 键盘调节 悬浮 浮动 分体 透明度 底部留白 单手 单手模式 位置 旋转", anchor = null),
+        SettingsSearchEntry("锁定悬浮键盘位置和大小", themeShape, SettingsRoutes.General, "固定悬浮键盘 防误拖 锁住 解锁 底部短横条 底部小锁 长按 宽高 四角", section = "键盘"),
         SettingsSearchEntry("底部诊断", themeShape, layoutPage("bottom_gap"), "诊断 机型 导航方式 反馈 底部 被挡 有缝 复制"),
         SettingsSearchEntry("底部位置", themeShape, layoutPage("bottom_gap"), "手势导航时键盘贴底 贴到最底 留出导航按钮 切换输入法按钮 收起键盘按钮 键盘底部留白 下边距 底部空白 贴到底 手势导航栏 忽略窗口边衬区 忽略系统窗口边衬区 边衬区 insets 全面屏手势 底部高度"),
         page("底部留白校准", themeShape, layoutPage("bottom_gap"), "底部空白 多一行 全面屏手势 导航栏 挡住 按键重叠 底边拖不动 调低 抬高 恢复系统建议"),
-        SettingsSearchEntry("编辑工具栏 ↗", themeShape, SettingsRoutes.Theme, "工具栏与菜单排列 工具栏编辑 工具栏 菜单 排列 顺序 入口 图标 按钮 自定义工具栏", section = "尺寸与工具栏"),
+        SettingsSearchEntry("编辑工具栏 ↗", themeShape, SettingsRoutes.General, "工具栏与菜单排列 工具栏编辑 工具栏 菜单 排列 顺序 入口 图标 按钮 自定义工具栏", section = "工具栏"),
         SettingsSearchEntry("邻键纠错", chinesePath, chinese, "纠错 打错 误触 全拼 双拼 按错 相邻 26键", section = "拼音纠错"),
         SettingsSearchEntry("双拼邻键纠错", chinesePath, chinese, "双拼 纠错 打错 误触 按错 相邻 小鹤 自然码", section = "拼音纠错"),
         SettingsSearchEntry("顺序纠错", chinesePath, chinese, "纠错 顺序 打反 颠倒 换位 调换 字母顺序 交换 ain ian", section = "拼音纠错"),
@@ -315,8 +330,8 @@ internal val SettingsSearchIndex: List<SettingsSearchEntry> = run {
         SettingsSearchEntry("拼音气泡不透明度", candidates, candidatePage, "拼音 气泡 透明度 不透明度 透明 看不清 实底 浮条", section = "拼音显示"),
         SettingsSearchEntry("视觉样式", themeKeyStyle, SettingsRoutes.Theme, "样式 圆角 扁平 立体 材质"),
         SettingsSearchEntry("按键形状", themeKeyStyle, SettingsRoutes.Theme, "形状 圆角 方形 方角 直角 方块 键帽 按键外形 iOS"),
-        SettingsSearchEntry("按键边框不透明度", themeKeyStyle, SettingsRoutes.Theme, "按键边框 边框 描边 不透明度 透明度 线条 轮廓", section = "按键边框"),
-        SettingsSearchEntry("按键边框颜色", themeKeyStyle, SettingsRoutes.Theme, "按键边框 边框颜色 边框 强调色 主题色 自动", section = "按键边框"),
+        SettingsSearchEntry("按键边框不透明度", themeKeyStyle, SettingsRoutes.Theme, "按键边框 边框 描边 不透明度 透明度 线条 轮廓", section = "按键"),
+        SettingsSearchEntry("按键边框颜色", themeKeyStyle, SettingsRoutes.Theme, "按键边框 边框颜色 边框 强调色 主题色 自动", section = "按键"),
         SettingsSearchEntry("键帽字母大小写", themeKeyStyle, SettingsRoutes.Theme, "大写 小写 大小写 字母 键帽 按键文字 显示 干净 简洁 中英 中文 英文 分辨 区分 搜狗 盲打 大写QWER 字母键显示大写 中文键盘字母显示大写"),
         SettingsSearchEntry("功能键不显示提示字", themeKeyStyle, SettingsRoutes.Theme, "空格 方案名 方案名称 隐藏 不显示 删除键 清空 重输 提示 小字 功能键 干净"),
         SettingsSearchEntry("按键动效", themeKeyVisual, SettingsRoutes.Theme, "动效 动画 按键视效 按下 反馈 缩放"),

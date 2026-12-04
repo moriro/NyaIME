@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -22,19 +24,34 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
@@ -63,6 +80,7 @@ import com.kingzcheung.xime.viewmodel.CustomPhraseUiState
 import com.kingzcheung.xime.viewmodel.CustomPhraseViewModel
 import com.kingzcheung.xime.viewmodel.MAX_PHRASE_PLACE
 import com.kingzcheung.xime.viewmodel.phrasePlace
+import kotlinx.coroutines.launch
 
 /**
  * 词库：我的短语（打编码出固定短语）、导入词库（下载/导入、开关、删除）、删掉的候选（旧版本藏起来的词）、
@@ -75,12 +93,14 @@ fun DictionarySettingsContent(
     onBack: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onCellDictionaries: () -> Unit = {},
     onContribute: () -> Unit = {},
+    initialTab: Int = 0,
 ) {
-    var selectedDictTab by remember { mutableIntStateOf(0) }
+    var selectedDictTab by remember { mutableIntStateOf(initialTab.coerceIn(0, 2)) }
     val customPhraseVM: CustomPhraseViewModel = viewModel(key = "dict_custom_phrase")
     val customPhraseState by customPhraseVM.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { customPhraseVM.loadShared() }
-    // 页面整体让到键盘上方：键盘开着时右下角「+」也点得到（11-03 平板复现：键盘盖住了添加按钮）。
+    var extraSheet by remember { mutableStateOf<String?>(null) }
+
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -98,7 +118,7 @@ fun DictionarySettingsContent(
             )
         },
         floatingActionButton = {
-            if (selectedDictTab == 0) {
+            if (extraSheet == "phrases") {
                 FloatingActionButton(
                     onClick = { customPhraseVM.showAddDialog() },
                     containerColor = MaterialTheme.colorScheme.primary
@@ -110,23 +130,375 @@ fun DictionarySettingsContent(
     ) { innerPadding ->
         Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
             PrimaryTabRow(selectedTabIndex = selectedDictTab, containerColor = MaterialTheme.colorScheme.surface) {
-                listOf("我的短语", "导入词库", "热字串", "删掉的候选", "查词").forEachIndexed { index, title ->
-                    // 标签平分一行，自己排内容，左右只留 4dp。
-                    Tab(selected = selectedDictTab == index, onClick = { selectedDictTab = index }) {
+                listOf("自学习", "自定义", "查词").forEachIndexed { index, title ->
+                    Tab(selected = selectedDictTab == index, onClick = { extraSheet = null; selectedDictTab = index }) {
                         Box(Modifier.height(48.dp).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
                             Text(title, maxLines = 1, softWrap = false, style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }
             }
-            when (selectedDictTab) {
-                1 -> CellDictionarySettingsContent(onBack = onBack, embedded = true)
-                2 -> LuaHotstringsTabContent()
-                3 -> T9SuppressionPanel()
-                4 -> DictionaryLookupPanel()
-                else -> CustomPhraseTabContent(viewModel = customPhraseVM, uiState = customPhraseState)
+            when (extraSheet) {
+                "phrases" -> CustomPhraseTabContent(viewModel = customPhraseVM, uiState = customPhraseState)
+                "hotstrings" -> LuaHotstringsTabContent()
+                "suppressed" -> T9SuppressionPanel()
+                else -> when (selectedDictTab) {
+                    0 -> SelfLearningTabContent(
+                        onOpenSuppressed = { extraSheet = "suppressed" },
+                    )
+                    1 -> CustomDictionariesTabContent(
+                        onOpenPhrases = { extraSheet = "phrases" },
+                        onOpenHotstrings = { extraSheet = "hotstrings" },
+                    )
+                    else -> DictionaryLookupPanel()
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SelfLearningTabContent(
+    onOpenSuppressed: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val prefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
+    var query by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf<List<com.kingzcheung.xime.settings.DictEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var statusMsg by remember { mutableStateOf("") }
+
+    fun reload() {
+        loading = true
+        scope.launch {
+            val res = com.kingzcheung.xime.settings.LearnedWordsManager.loadLearnedWords(context)
+            loading = false
+            res.onSuccess { words = it }
+                .onFailure { statusMsg = "读取自学习词条失败：${it.message}" }
+        }
+    }
+    LaunchedEffect(Unit) { reload() }
+
+    val filtered = remember(words, query) {
+        val q = query.trim()
+        if (q.isEmpty()) words.take(200)
+        else words.filter { it.word.contains(q, ignoreCase = true) || it.code.contains(q, ignoreCase = true) }.take(200)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "learn-options") {
+            SettingsSection(title = "自学习选项", searchKey = "自学习") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HorizontalCheckboxRow(
+                        options = listOf(
+                            HorizontalCheckboxOption("incognito", "无痕模式", checked = prefs.incognitoMode, testTag = "dict-incognito"),
+                            HorizontalCheckboxOption("skip_del", "删掉刚打的词不学习", checked = prefs.skipLearningDeletedWord, testTag = "dict-skip-deleted"),
+                        ),
+                        onToggle = { id, on ->
+                            when (id) {
+                                "incognito" -> prefs.copy(incognitoMode = on).save(context)
+                                "skip_del" -> prefs.copy(skipLearningDeletedWord = on).save(context)
+                            }
+                        },
+                    )
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("自学习最少输入次数", style = MaterialTheme.typography.bodyMedium)
+                        Text("${prefs.minLearnInputCount} 次", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Slider(
+                        value = prefs.minLearnInputCount.toFloat(),
+                        onValueChange = { c ->
+                            prefs.copy(minLearnInputCount = com.kingzcheung.xime.ui.keyboard.normalizeMinLearnInputCount(c.toInt())).save(context)
+                        },
+                        valueRange = 1f..10f,
+                        steps = 8,
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = onOpenSuppressed) { Text("管理隐藏/删掉的候选 ›") }
+                        TextButton(onClick = ::reload) { Text("刷新词表") }
+                    }
+                }
+            }
+        }
+        item(key = "learn-search") {
+            DictionarySearchField(query, { query = it }, "筛选已学习的词或编码", Modifier.fillMaxWidth())
+        }
+        if (statusMsg.isNotEmpty()) {
+            item { Text(statusMsg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
+        item(key = "learn-header") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("词", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1.4f))
+                Text("编码", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1.2f))
+                Text("频率", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(52.dp))
+                Spacer(Modifier.width(40.dp))
+            }
+        }
+        when {
+            loading -> item {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            filtered.isEmpty() -> item {
+                DictionaryEmptyLine("暂无匹配的自学习词条")
+            }
+            else -> itemsIndexed(filtered, key = { i, e -> "${e.word}_${e.code}_$i" }) { row, entry ->
+                SettingsGroupRow(row, filtered.size) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(entry.word, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1.4f))
+                        Text(entry.code, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1.2f))
+                        Text("${entry.weight ?: 0}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.width(52.dp))
+                        IconButton(onClick = {
+                            scope.launch {
+                                com.kingzcheung.xime.settings.LearnedWordsManager.deleteLearnedWord(context, entry)
+                                words = words.filterNot { it.word == entry.word && it.code == entry.code }
+                            }
+                        }) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "忘记${entry.word}", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomDictionariesTabContent(
+    onOpenPhrases: () -> Unit,
+    onOpenHotstrings: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val model: com.kingzcheung.xime.viewmodel.CellDictionaryViewModel = viewModel()
+    val state by model.uiState.collectAsStateWithLifecycle()
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(model::import) }
+    var showExport by remember { mutableStateOf(false) }
+    var pendingExport by remember { mutableStateOf<Pair<String?, com.kingzcheung.xime.settings.DictionaryExport.Format>?>(null) }
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val job = pendingExport
+        pendingExport = null
+        if (uri != null && job != null) model.export(uri, job.first, job.second)
+    }
+    var editingDict by remember { mutableStateOf<com.kingzcheung.xime.settings.InstalledCellDictionary?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editAppendText by remember { mutableStateOf("") }
+    var previewRows by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
+    val sortedInstalled = remember(state.dictionaries.installed) {
+        state.dictionaries.installed.sortedBy { it.priority }
+    }
+    val schemas = remember(context) { com.kingzcheung.xime.settings.SchemaManager.discoverSchemas(context) }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(key = "custom-jump-note") {
+            SettingsNote("下载更多在线分类词库请前往「插件 › 词库」", jumps = listOf("插件 › 词库"))
+        }
+        item(key = "custom-actions") {
+            SettingsSection(title = "格式与导入导出") {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { runCatching { uriHandler.openUri("https://github.com/studyzy/imewlconverter") } },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("格式转换器")
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { importer.launch(arrayOf("*/*")) },
+                            enabled = !state.busy,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("导入") }
+                        OutlinedButton(
+                            onClick = { showExport = true },
+                            enabled = !state.busy,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("导出") }
+                    }
+                    if (state.dictionaries.pending) {
+                        Button(
+                            onClick = model::apply,
+                            enabled = !state.busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("应用更改到输入法引擎") }
+                    }
+                    state.message?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+        item(key = "custom-list-title") {
+            SettingsGroupTitle("已安装词库（按优先级排列）")
+        }
+        if (sortedInstalled.isEmpty()) {
+            item { DictionaryEmptyLine("还没有已安装或导入的词库") }
+        } else {
+            itemsIndexed(sortedInstalled, key = { _, d -> d.id }) { idx, dict ->
+                val isNetwork = dict.sourceUrl.isNotBlank() || dict.id.startsWith("sogou_") || dict.id.startsWith("builtin_")
+                val isLocal = !isNetwork
+                var scopeMenuOpen by remember { mutableStateOf(false) }
+                val scopeLabel = when {
+                    dict.scope == "all" -> "全部(all)"
+                    dict.scope == "lang:zh" -> "中文(lang)"
+                    dict.scope == "lang:en" -> "英文(lang)"
+                    dict.scope.startsWith("schema:") -> schemas.firstOrNull { it.schemaId == dict.scope.removePrefix("schema:") }?.name ?: dict.scope
+                    else -> "全部"
+                }
+                SettingsGroupRow(idx, sortedInstalled.size) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = if (isNetwork) Icons.Default.Public else Icons.Default.Folder,
+                            contentDescription = if (isNetwork) "网络词库" else "本地词库",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(dict.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("${dict.count} 词", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box {
+                                    TextButton(onClick = { scopeMenuOpen = true }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                        Text("应用于: $scopeLabel", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    DropdownMenu(expanded = scopeMenuOpen, onDismissRequest = { scopeMenuOpen = false }) {
+                                        DropdownMenuItem(text = { Text("全部 (all)") }, onClick = { scopeMenuOpen = false; model.setScope(dict.id, "all") })
+                                        DropdownMenuItem(text = { Text("中文 (lang)") }, onClick = { scopeMenuOpen = false; model.setScope(dict.id, "lang:zh") })
+                                        DropdownMenuItem(text = { Text("英文 (lang)") }, onClick = { scopeMenuOpen = false; model.setScope(dict.id, "lang:en") })
+                                        schemas.take(12).forEach { schema ->
+                                            DropdownMenuItem(
+                                                text = { Text("方案: ${schema.name}") },
+                                                onClick = { scopeMenuOpen = false; model.setScope(dict.id, "schema:${schema.schemaId}") },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (isLocal) {
+                            IconButton(onClick = {
+                                editingDict = dict
+                                editName = dict.name
+                                editAppendText = ""
+                                scope.launch { previewRows = model.loadPreviewEntries(dict.id) }
+                            }) {
+                                Icon(Icons.Default.Edit, contentDescription = "编辑${dict.name}", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        IconButton(
+                            onClick = {
+                                if (idx > 0) {
+                                    val ids = sortedInstalled.map { it.id }.toMutableList()
+                                    ids.add(idx - 1, ids.removeAt(idx))
+                                    model.reorder(ids)
+                                }
+                            },
+                            enabled = idx > 0,
+                        ) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = "上移优先级", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(
+                            onClick = {
+                                if (idx < sortedInstalled.lastIndex) {
+                                    val ids = sortedInstalled.map { it.id }.toMutableList()
+                                    ids.add(idx + 1, ids.removeAt(idx))
+                                    model.reorder(ids)
+                                }
+                            },
+                            enabled = idx < sortedInstalled.lastIndex,
+                        ) {
+                            Icon(Icons.Default.ArrowDownward, contentDescription = "下移优先级", modifier = Modifier.size(18.dp))
+                        }
+                        Icon(Icons.Default.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+        }
+        item(key = "custom-legacy-entries") {
+            SettingsSection(title = "短语与热字串") {
+                SettingsItem(Icons.Default.Edit, "我的短语", "添加与导入自定义编码短语和置顶词", onClick = onOpenPhrases, showArrow = true, searchKey = "我的短语")
+                HorizontalDivider(Modifier.padding(start = 56.dp))
+                SettingsItem(Icons.Default.Edit, "热字串", "通过 Lua 热字串脚本自动展开动态文本", onClick = onOpenHotstrings, showArrow = true, searchKey = "热字串")
+            }
+        }
+    }
+
+    if (showExport) {
+        DictionaryExportDialog(state.dictionaries.installed, onDismiss = { showExport = false }) { source, name, format ->
+            showExport = false
+            pendingExport = source to format
+            exporter.launch(exportFileName(name, format))
+        }
+    }
+    editingDict?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingDict = null },
+            title = { Text("编辑本地词库") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("词库名称") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = editAppendText,
+                        onValueChange = { editAppendText = it },
+                        label = { Text("追加词条（每行：词 空格/Tab 拼音）") },
+                        minLines = 3,
+                        maxLines = 5,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (previewRows.isNotEmpty()) {
+                        Text(
+                            "部分词条示例：" + previewRows.take(6).joinToString("、") { "${it.first}(${it.second})" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    model.updateLocalDictionary(target.id, editName, editAppendText)
+                    editingDict = null
+                }) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingDict = null }) { Text("取消") }
+            },
+        )
     }
 }
 

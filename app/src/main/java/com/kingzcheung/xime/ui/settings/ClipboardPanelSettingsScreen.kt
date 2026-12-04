@@ -146,7 +146,11 @@ private fun ClipboardPanelDisplaySettings(onNavigateToGroups: () -> Unit) {
                 unit = "行",
                 defaultValue = 4f,
                 sliderTag = "clipboard-card-lines-slider",
-                onValueChange = { lines = kotlin.math.round(it).toInt().coerceIn(1, 12) },
+                onValueChange = {
+                    val next = kotlin.math.round(it).toInt().coerceIn(1, 12)
+                    lines = next
+                    prefs.edit().putInt(CLIPBOARD_CARD_MAX_LINES_KEY, next).apply()
+                },
                 onValueChangeFinished = {
                     prefs.edit().putInt(CLIPBOARD_CARD_MAX_LINES_KEY, lines).apply()
                 },

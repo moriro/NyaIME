@@ -110,7 +110,7 @@ class BackgroundImageSettingsTest {
             viewModel.refreshThemes()
             viewModel.setColorTheme(CustomImageTheme.ID)
         }
-        SettingsSearchFocus.open(SettingsSearchIndex.first { it.title == "用自己的图片" })
+        SettingsSearchFocus.open(SettingsSearchIndex.first { it.title == "自定义图片" })
         rule.mainClock.autoAdvance = false
         rule.setContent { XimeTheme(darkTheme = true, themeId = CustomImageTheme.ID) { ThemeSettingsContent(onBack = {}) } }
         settle()

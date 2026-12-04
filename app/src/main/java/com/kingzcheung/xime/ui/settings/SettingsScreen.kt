@@ -132,7 +132,7 @@ fun SettingsScreen(
         }
         composable(SettingsRoutes.TypingStats) { TypingStatsScreen { navController.popBackStack() } }
         composable(SettingsRoutes.HardwareKeyboard) { HardwareKeyboardSettingsContent { navController.popBackStack() } }
-        composable("languages") {
+        composable(SettingsRoutes.Language) {
             LanguageSettingsContent(
                 onBack = { navController.popBackStack() },
                 onOpenSchemaResources = { navController.navigate(SettingsRoutes.Schema) },
@@ -141,6 +141,32 @@ fun SettingsScreen(
                 onOpenChineseInput = { navController.navigate(SettingsRoutes.ChineseInput) },
                 onOpenEnglishInput = { navController.navigate(SettingsRoutes.EnglishInput) },
                 onOpenRimeFileBrowser = { navController.navigate(SettingsRoutes.RimeFileBrowser) },
+                onOpenLayout = { navController.navigate(it) },
+                onOpenKeyExtensions = { navController.navigate(SettingsRoutes.KeyExtensions) },
+            )
+        }
+        composable(SettingsRoutes.General) {
+            GeneralSettingsContent(
+                onBack = { navController.popBackStack() },
+                onOpenResize = { navController.navigate(SettingsRoutes.KeyboardResize) },
+                onOpenHardwareKeyboard = { navController.navigate(SettingsRoutes.HardwareKeyboard) },
+                onOpenPluginsTools = { navController.navigate(SettingsRoutes.MarketTools) },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
+        composable(SettingsRoutes.KeyExtensions) {
+            KeyExtensionsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(SettingsRoutes.ContributeHub) {
+            ContributeHubScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
+        composable(SettingsRoutes.MaintenanceAbout) {
+            MaintenanceAboutScreen(
+                onBack = { navController.popBackStack() },
+                onNavigateToRoute = { navController.navigate(it) },
             )
         }
         composable(SettingsRoutes.ChineseInput) { ChineseInputSettingsContent { navController.popBackStack() } }
@@ -231,6 +257,16 @@ fun SettingsScreen(
                 onOpenSettings = { id -> navController.navigate("${SettingsRoutes.PluginSettings}/$id") },
             )
         }
+        composable(SettingsRoutes.StylePreferences) {
+            ThemeSettingsContent(
+                onBack = { navController.popBackStack() },
+                onThemeChanged = onThemeChanged,
+                onOpenCandidateStyle = { navController.navigate("${SettingsRoutes.LayoutDisplay}?page=candidates") },
+                onOpenResize = { navController.navigate(SettingsRoutes.KeyboardResize) },
+                onOpenToolbarArrange = { navController.navigate(SettingsRoutes.ToolbarArrange) },
+                onOpenBottomGap = { navController.navigate("${SettingsRoutes.LayoutDisplay}?page=bottom_gap") },
+            )
+        }
         composable(SettingsRoutes.Theme) {
             ThemeSettingsContent(
                 onBack = { navController.popBackStack() },
@@ -305,11 +341,15 @@ fun SettingsScreen(
                 },
             )
         }
-        composable(SettingsRoutes.Dictionary) {
+        composable(
+            "${SettingsRoutes.Dictionary}?tab={tab}",
+            arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
+        ) { entry ->
             DictionarySettingsContent(
                 onBack = { navController.popBackStack() },
                 onCellDictionaries = { navController.navigate(SettingsRoutes.CellDictionaries) },
-                onContribute = { navController.navigate(SettingsRoutes.DictContribute) }
+                onContribute = { navController.navigate(SettingsRoutes.DictContribute) },
+                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 2) ?: 0,
             )
         }
         composable(SettingsRoutes.DictContribute) {

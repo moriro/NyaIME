@@ -152,7 +152,23 @@ fun DoublePinyinSettingsContent(onBack: () -> Unit) {
                 }
                 Button(onClick = { edit(copyOf(DoublePinyinScheme.FLYPY)) }, enabled = !busy,
                     modifier = Modifier.testTag("double-pinyin-new")) { Text("新建双拼方案") }
-                schemes.forEach { scheme ->
+                var selectedSchemeIndex by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+                if (schemes.isNotEmpty()) {
+                    val safeIndex = selectedSchemeIndex.coerceIn(0, schemes.lastIndex)
+                    ScrollableTabRow(
+                        selectedTabIndex = safeIndex,
+                        edgePadding = 0.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        schemes.forEachIndexed { idx, scheme ->
+                            Tab(
+                                selected = idx == safeIndex,
+                                onClick = { selectedSchemeIndex = idx },
+                                text = { Text(scheme.name, maxLines = 1) },
+                            )
+                        }
+                    }
+                    val scheme = schemes[safeIndex]
                     val custom = DoublePinyinSchemes.isCustom(scheme.id)
                     SettingsSection(title = scheme.name) {
                         Column(Modifier.padding(16.dp).testTag("double-pinyin:${scheme.id}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {

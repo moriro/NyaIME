@@ -28,14 +28,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
@@ -43,6 +49,10 @@ import androidx.compose.material3.SwitchDefaults
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,15 +86,36 @@ fun SettingsSection(
     title: String,
     /** 设置搜索跳转用的定位名；标题随界面语言翻译时传中文原名，搜索仍能找到这里。 */
     searchKey: String = title,
+    /** 提供时在分组标题右侧显示「重置」图标按钮。 */
+    onReset: (() -> Unit)? = null,
+    resetContentDescription: String = "重置$title",
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            if (onReset != null) {
+                IconButton(
+                    onClick = onReset,
+                    modifier = Modifier.size(28.dp).testTag("section-reset:$searchKey"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.RestartAlt,
+                        contentDescription = resetContentDescription,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -1714,5 +1745,151 @@ fun CandidateTextSizeCardPreview() {
                 .padding(16.dp)
                 .fillMaxWidth()
         )
+    }
+}
+
+internal data class FontStyleConfig(
+    val choice: String = com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SYSTEM,
+    val sizeScale: Float = 1f,
+    val weight: Int = 400,
+    val alpha: Float = 1f,
+)
+
+/**
+ * 统一样式偏好的字体选择与样式（大小、粗细、透明度）编辑块。
+ */
+@Composable
+internal fun FontStyleSelectorCard(
+    title: String,
+    value: FontStyleConfig,
+    allowInheritMain: Boolean,
+    importedFonts: List<String>,
+    onValueChange: (FontStyleConfig) -> Unit,
+    onImportFontClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    showStyleSliders: Boolean = true,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val builtinOptions = buildList {
+        if (allowInheritMain) add("inherit" to "与主字体一致")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SYSTEM to "系统默认")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SERIF to "衬线")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SANS to "非衬线")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_NORMAL to "Normal")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_MEDIUM to "Medium")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CONDENSED to "Condensed")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_LIGHT to "Light")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_ITALIC to "Italic")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_BOLD to "Bold")
+        importedFonts.forEach { fileName ->
+            val key = com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CUSTOM_PREFIX + fileName
+            add(key to com.kingzcheung.xime.ui.keyboard.AppFonts.customFontDisplayName(key))
+        }
+    }
+    val currentLabel = builtinOptions.firstOrNull { it.first == value.choice }?.second
+        ?: com.kingzcheung.xime.ui.keyboard.AppFonts.customFontDisplayName(value.choice).ifBlank { value.choice }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .settingsSearchAnchor(title, bleed = 16.dp, bleedVertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Box {
+                OutlinedButton(
+                    onClick = { expanded = true },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.testTag("font-picker:$title"),
+                ) {
+                    Text(currentLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false },
+                ) {
+                    builtinOptions.forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                expanded = false
+                                onValueChange(value.copy(choice = id))
+                            },
+                            trailingIcon = {
+                                if (value.choice == id) {
+                                    Icon(Icons.Default.Check, contentDescription = null)
+                                }
+                            },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("+ 导入字体 (ttf/otf)", color = MaterialTheme.colorScheme.primary) },
+                        onClick = {
+                            expanded = false
+                            onImportFontClick()
+                        },
+                    )
+                }
+            }
+        }
+        val isInherited = allowInheritMain && value.choice == "inherit"
+        if (showStyleSliders && !isInherited) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("大小", style = MaterialTheme.typography.bodySmall)
+                    Text("${(value.sizeScale * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = value.sizeScale.coerceIn(0.7f, 1.5f),
+                    onValueChange = { s ->
+                        val snapped = (kotlin.math.round(s * 20f) / 20f).coerceIn(0.7f, 1.5f)
+                        onValueChange(value.copy(sizeScale = snapped))
+                    },
+                    valueRange = 0.7f..1.5f,
+                    steps = 15,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("粗细", style = MaterialTheme.typography.bodySmall)
+                    Text("${value.weight}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = value.weight.coerceIn(100, 900).toFloat(),
+                    onValueChange = { w ->
+                        val snapped = ((kotlin.math.round(w / 100f) * 100f).toInt()).coerceIn(100, 900)
+                        onValueChange(value.copy(weight = snapped))
+                    },
+                    valueRange = 100f..900f,
+                    steps = 7,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("透明度", style = MaterialTheme.typography.bodySmall)
+                    Text("${(value.alpha * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = value.alpha.coerceIn(0.1f, 1f),
+                    onValueChange = { a ->
+                        val snapped = (kotlin.math.round(a * 20f) / 20f).coerceIn(0.1f, 1f)
+                        onValueChange(value.copy(alpha = snapped))
+                    },
+                    valueRange = 0.1f..1f,
+                    steps = 17,
+                )
+            }
+        }
     }
 }
