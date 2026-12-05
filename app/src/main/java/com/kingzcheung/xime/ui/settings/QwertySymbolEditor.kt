@@ -52,6 +52,21 @@ import kotlinx.coroutines.withContext
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = null) {
+    QwertySymbolEditorInternal(onBack = onBack, initialTarget = initialTarget, embedded = false)
+}
+
+@Composable
+internal fun QwertyMainPanelExtensionEditor() {
+    QwertySymbolEditorInternal(onBack = {}, initialTarget = null, embedded = true)
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun QwertySymbolEditorInternal(
+    onBack: () -> Unit,
+    initialTarget: String? = null,
+    embedded: Boolean = false,
+) {
     val context = LocalContext.current
     val inputSettings = rememberKeyboardInputPreferences()
     val reverseSwipe = inputSettings.effectiveSymbolSwipeReversed
@@ -98,7 +113,7 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
     }
 
     fun back() { if (!busy) onBack() }
-    BackHandler { back() }
+    if (!embedded) BackHandler { back() }
 
     LaunchedEffect(english, merged, variant, reload) {
         swipes = if (merged == null) LetterSwipeBindings.load(context, english) else emptyMap()
@@ -280,34 +295,54 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
         }
     }
 
-    // 去掉右上角多余菜单，所有操作集中在页面内的「编辑」与「预设方案」
-    KeyboardSettingsScaffold("按键扩展", ::back, preview = true) { modifier ->
-        Column(modifier.settingsVerticalScroll().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val content: @Composable (Modifier) -> Unit = { containerMod ->
+        Column(containerMod, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val sideIndex = if (symbolPanelTab) -1 else sideTargets.indexOf(side)
             val customIndex = if (symbolPanelTab) -1 else customLayouts.indexOfFirst { it.id == merged }
             val symbolPanelIndex = 3 + customLayouts.size + sideTargets.size
-            PrimaryScrollableTabRow(
-                selectedTabIndex = if (symbolPanelTab) symbolPanelIndex
-                else if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
-                else if (customIndex >= 0) 3 + customIndex else if (fourteen) 2 else if (english) 1 else 0,
-                edgePadding = 0.dp,
-            ) {
-                Tab(selected = !symbolPanelTab && sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
-                    text = { Text("中文26键") })
-                Tab(selected = !symbolPanelTab && sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
-                    text = { Text("英文26键") })
-                Tab(selected = !symbolPanelTab && sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
-                    text = { Text("中文14键") }, modifier = Modifier.testTag("symbol-target:k14"))
-                customLayouts.forEach { layout ->
-                    Tab(selected = !symbolPanelTab && sideTarget == null && merged == layout.id, onClick = { changeTab(false, null, layout.id) }, enabled = !busy,
-                        text = { Text(layout.name) }, modifier = Modifier.testTag("symbol-target:${layout.id}"))
+            if (embedded) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = !english,
+                        onClick = { changeTab(false, null, null, false) },
+                        enabled = !busy,
+                        label = { Text("中文主面板") },
+                    )
+                    FilterChip(
+                        selected = english,
+                        onClick = { changeTab(true, null, null, false) },
+                        enabled = !busy,
+                        label = { Text("英文主面板") },
+                    )
                 }
-                sideTargets.forEach { target ->
-                    Tab(selected = !symbolPanelTab && side == target, onClick = { changeTab(english, target.key, merged) }, enabled = !busy,
-                        text = { Text(sideSymbolPageLabel(target)) }, modifier = Modifier.testTag("symbol-target:${target.key}"))
+            } else {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = if (symbolPanelTab) symbolPanelIndex
+                    else if (sideIndex >= 0) 3 + customLayouts.size + sideIndex
+                    else if (customIndex >= 0) 3 + customIndex else if (fourteen) 2 else if (english) 1 else 0,
+                    edgePadding = 0.dp,
+                ) {
+                    Tab(selected = !symbolPanelTab && sideTarget == null && !english && merged == null, onClick = { changeTab(false, null) }, enabled = !busy,
+                        text = { Text("中文26键") })
+                    Tab(selected = !symbolPanelTab && sideTarget == null && english, onClick = { changeTab(true, null) }, enabled = !busy,
+                        text = { Text("英文26键") })
+                    Tab(selected = !symbolPanelTab && sideTarget == null && fourteen, onClick = { changeTab(false, null, FOURTEEN) }, enabled = !busy,
+                        text = { Text("中文14键") }, modifier = Modifier.testTag("symbol-target:k14"))
+                    customLayouts.forEach { layout ->
+                        Tab(selected = !symbolPanelTab && sideTarget == null && merged == layout.id, onClick = { changeTab(false, null, layout.id) }, enabled = !busy,
+                            text = { Text(layout.name) }, modifier = Modifier.testTag("symbol-target:${layout.id}"))
+                    }
+                    sideTargets.forEach { target ->
+                        Tab(selected = !symbolPanelTab && side == target, onClick = { changeTab(english, target.key, merged) }, enabled = !busy,
+                            text = { Text(sideSymbolPageLabel(target)) }, modifier = Modifier.testTag("symbol-target:${target.key}"))
+                    }
+                    Tab(selected = symbolPanelTab, onClick = { changeTab(english, null, merged, nextSymbolPanel = true) }, enabled = !busy,
+                        text = { Text("符号面板") }, modifier = Modifier.testTag("symbol-target:symbol_panel"))
                 }
-                Tab(selected = symbolPanelTab, onClick = { changeTab(english, null, merged, nextSymbolPanel = true) }, enabled = !busy,
-                    text = { Text("符号面板") }, modifier = Modifier.testTag("symbol-target:symbol_panel"))
             }
 
             if (symbolPanelTab) {
@@ -527,6 +562,14 @@ internal fun QwertySymbolEditor(onBack: () -> Unit, initialTarget: String? = nul
             if (message.isNotEmpty()) {
                 Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+    if (embedded) {
+        content(Modifier.fillMaxWidth())
+    } else {
+        // 去掉右上角多余菜单，所有操作集中在页面内的「编辑」与「预设方案」
+        KeyboardSettingsScaffold("按键扩展", ::back, preview = true) { modifier ->
+            content(modifier.settingsVerticalScroll().padding(16.dp))
         }
     }
 

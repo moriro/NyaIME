@@ -151,6 +151,7 @@ fun UnifiedSymbolKeyboardLayout(
 
     var customTabs by remember { mutableStateOf(CustomSymbolTabs.load(context)) }
     var tabOrder by remember { mutableStateOf(CustomSymbolTabs.loadTabOrder(context)) }
+    val hiddenTabs = remember(customTabs, tabOrder) { CustomSymbolTabs.loadHiddenTabs(context) }
     var tabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
     var returnAfterPick by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
     var autoExpand by remember { mutableStateOf(SettingsPreferences.isSymbolAutoExpandEnabled(context)) }
@@ -171,7 +172,11 @@ fun UnifiedSymbolKeyboardLayout(
         }
     }
 
-    val tabs = remember(customTabs, tabOrder) { UnifiedSymbolCatalog.allTabs(customTabs, tabOrder) }
+    val tabs = remember(customTabs, tabOrder, hiddenTabs) {
+        val all = UnifiedSymbolCatalog.allTabs(customTabs, tabOrder)
+        val visible = all.filterNot { it.id in hiddenTabs }
+        visible.ifEmpty { all.take(1) }
+    }
     val initialIndex = remember(initialTabId, tabs) {
         tabs.indexOfFirst { it.id == initialTabId }.takeIf { it >= 0 } ?: 0
     }
@@ -569,7 +574,10 @@ fun UnifiedSymbolKeyboardLayout(
                 onDeleteCustomTab = { id ->
                     customTabs = CustomSymbolTabs.remove(context, id)
                     tabOrder = CustomSymbolTabs.loadTabOrder(context)
-                    val maxPage = (UnifiedSymbolCatalog.allTabs(customTabs, tabOrder).size - 1).coerceAtLeast(0)
+                    val remaining = UnifiedSymbolCatalog.allTabs(customTabs, tabOrder).let { all ->
+                        all.filterNot { it.id in hiddenTabs }.ifEmpty { all.take(1) }
+                    }
+                    val maxPage = (remaining.size - 1).coerceAtLeast(0)
                     if (pagerState.currentPage > maxPage) {
                         scope.launch { pagerState.scrollToPage(maxPage) }
                     }

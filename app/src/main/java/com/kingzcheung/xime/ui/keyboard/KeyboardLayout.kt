@@ -997,7 +997,7 @@ fun KeyboardLayout(
                                             layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                                             followSymbolSwipeDirection = true,
                                             text = displayText,
-                                            letterGroup = if (isShifted) key.uppercase() else key,
+                                            letterGroup = if (fnKey != null) null else if (isShifted) key.uppercase() else key,
                                             onLetterSelection = onKeyPress,
                                             onClick = {
                                                 if (fnKey != null) row2Actions.onLetterSwipeAction?.invoke(fnKey.actionId)
@@ -1515,7 +1515,7 @@ fun KeyboardLayout(
                                             layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                                             followSymbolSwipeDirection = true,
                                             text = displayText,
-                                            letterGroup = if (isShifted) key.uppercase() else key,
+                                            letterGroup = if (fnKey != null) null else if (isShifted) key.uppercase() else key,
                                             onLetterSelection = onKeyPress,
                                             onClick = {
                                                 if (fnKey != null) bottomActions.onLetterSwipeAction?.invoke(fnKey.actionId)
@@ -1535,7 +1535,8 @@ fun KeyboardLayout(
                                     }
                                 }
                             }
-                        } else if (isVoiceMode && !isVoiceSticky) {
+                        } else {
+                            if (isVoiceMode && !isVoiceSticky) {
                             DummyKeyButton(
                                 backgroundColor = specialKeyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.mode * 2)
@@ -1544,7 +1545,7 @@ fun KeyboardLayout(
                                 backgroundColor = specialKeyBackgroundColor.copy(alpha = 0.5f),
                                 modifier = Modifier.weight(bottom.punctuation)
                             )
-                        } else {
+                            } else {
                             for (slot in com.kingzcheung.xime.keyboard.modeSlotOrder(numberRowPrefs.swapModeKeys)) {
                                 KeyboardModeKey(
                                     slot = slot, onKeyPress = onKeyPress,
@@ -1674,7 +1675,7 @@ fun KeyboardLayout(
                                 )
                             }
                             }
-                        }
+                            }
 
                         // 分体时空格在中线处分成左右两块，两块都是完整的空格键。
                         val spaceParts = if (splitKeyboard) SplitKeyboardGeometry.spaceSplit(bottom, bottomSpaceWeight,
@@ -1876,6 +1877,7 @@ fun KeyboardLayout(
                                 // 「回车发送」时长按换行（#169）；按着 !@# 时照旧 Ctrl+回车。
                                 onLongClick = enterLongPressNewline(enterKeyText) { if (!shiftSlideTargets.ctrlEnter()) shiftEnter() },
                             )
+                        }
                         }
                     }
                 }
@@ -2184,7 +2186,7 @@ fun KeyboardRowWithConfig(
                 layoutMode = KeysConfigHelper.getButtonLayout(isAsciiMode),
                 followSymbolSwipeDirection = true,
                 text = displayText,
-                letterGroup = if (isShifted) key.uppercase() else key,
+                letterGroup = if (customFnKey != null) null else if (isShifted) key.uppercase() else key,
                 onLetterSelection = onKeyPress,
                 onClick = onClick,
                 backgroundColor = config.keyBackgroundColor,
@@ -2643,7 +2645,7 @@ fun CompactKeyboardRowWithConfig(
 
             SwipeableKeyButtonLandscape(
                 text = compactDisplayText,
-                letterGroup = if (isShifted) key.uppercase() else key,
+                letterGroup = if (customFnKey != null) null else if (isShifted) key.uppercase() else key,
                 onLetterSelection = onKeyPress,
                 onClick = compactOnClick,
                 backgroundColor = config.keyBackgroundColor,

@@ -1,6 +1,8 @@
 package com.kingzcheung.xime.settings
 
+import android.content.Context
 import java.io.File
+import java.io.FileNotFoundException
 
 /**
  * Rime 文件浏览器纯 UI 分类视图（不移动、不修改 `files/rime/` 下任何物理文件路径）。
@@ -23,6 +25,14 @@ enum class RimeFileQuickFilter(val label: String) {
     ;
 }
 
+/** 相对于应用内置默认 `assets/rime/` 的改动状态。 */
+enum class RimeDefaultDiffState(val label: String) {
+    UNMODIFIED("默认"),
+    MODIFIED("已更改"),
+    USER_ADDED("新增"),
+    UNKNOWN(""),
+}
+
 data class CategorizedRimeEntry(
     val file: File,
     val relativePath: String,
@@ -32,6 +42,7 @@ data class CategorizedRimeEntry(
     val lastModified: Long,
     val category: RimeFileCategory,
     val isUserCustom: Boolean,
+    val diffState: RimeDefaultDiffState = RimeDefaultDiffState.UNKNOWN,
 )
 
 object RimeFileClassifier {
@@ -135,6 +146,47 @@ object RimeFileClassifier {
         if (q.isEmpty()) return true
         return entry.name.contains(q, ignoreCase = true) ||
             entry.relativePath.contains(q, ignoreCase = true)
+    }
+
+    private val editableTextExtensions = setOf(
+        "yaml", "yml", "txt", "lua", "json", "dict", "cfg", "ini", "md", "tsv", "csv", "conf",
+    )
+
+    fun isDirectlyEditable(name: String): Boolean {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        return ext in editableTextExtensions
+    }
+
+    /** 对比当前磁盘文件与安装包内置默认 `assets/rime/` 副本是否一致。 */
+    fun diffAgainstBundledAsset(context: Context, relativePath: String, file: File): RimeDefaultDiffState {
+        if (file.isDirectory || !isDirectlyEditable(file.name) || file.length() > 4L * 1024 * 1024) {
+            return RimeDefaultDiffState.UNKNOWN
+        }
+        val norm = relativePath.replace('\\', '/').trimStart('/')
+        return try {
+            context.assets.open("rime/$norm").use { assetStream ->
+                val diskBytes = file.readBytes()
+                val assetBytes = assetStream.readBytes()
+                if (diskBytes.contentEquals(assetBytes)) RimeDefaultDiffState.UNMODIFIED
+                else RimeDefaultDiffState.MODIFIED
+            }
+        } catch (_: FileNotFoundException) {
+            RimeDefaultDiffState.USER_ADDED
+        } catch (_: Exception) {
+            RimeDefaultDiffState.UNKNOWN
+        }
+    }
+
+    fun readBundledAssetText(context: Context, relativePath: String): String? {
+        val norm = relativePath.replace('\\', '/').trimStart('/')
+        return try {
+            context.assets.open("rime/$norm").use { stream ->
+                val text = stream.bufferedReader(Charsets.UTF_8).readText()
+                if (text.startsWith('\uFEFF')) text.substring(1) else text
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun badgeFor(entry: CategorizedRimeEntry): String? = when {

@@ -670,6 +670,11 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 editorCursor.moveLine(it, if (action.endsWith("up")) -1 else 1, action.startsWith("select_"), editorIsMultiLine(),
                     internalEditorLines())
             }
+            "tab" -> editCursor { it.commitText("\t", 1) }
+            "esc", "escape" -> editCursor {
+                it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+                it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+            }
         }
     }
 

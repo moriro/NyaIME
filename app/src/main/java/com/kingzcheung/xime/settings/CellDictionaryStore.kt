@@ -414,4 +414,75 @@ class CellDictionaryStore(val directory: File) {
         }
         save(old.copy(installed = updated))
     }
+
+    /** 按行读取词库正文并支持关键字检索（同步/网络词库只读查看、本地词库检索预览共用）。 */
+    fun readDictionaryLines(id: String, query: String = "", limit: Int = 500): Pair<Int, List<String>> {
+        val file = dictionaryFile(id)
+        if (!file.isFile) return 0 to emptyList()
+        val q = query.trim()
+        var inBody = false
+        var total = 0
+        val rows = mutableListOf<String>()
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                if (!inBody) {
+                    if (line == "...") inBody = true
+                    continue
+                }
+                if (line.isBlank() || line.startsWith("#")) continue
+                if (q.isNotEmpty() && !line.contains(q, ignoreCase = true)) continue
+                total++
+                if (rows.size < limit) rows += line
+            }
+        }
+        return total to rows
+    }
+
+    /** 读取本地词库正文文本用于文本编辑器直接修改，返回 `(正文, 是否因过大截断)`。 */
+    fun readEditableText(id: String, maxChars: Int = 200_000): Pair<String, Boolean> {
+        val file = dictionaryFile(id)
+        if (!file.isFile) return "" to false
+        val bodyLines = mutableListOf<String>()
+        var inBody = false
+        var charCount = 0
+        var truncated = false
+        file.useLines(Charsets.UTF_8) { lines ->
+            for (line in lines) {
+                if (!inBody) {
+                    if (line == "...") inBody = true
+                    continue
+                }
+                if (charCount + line.length + 1 > maxChars) {
+                    truncated = true
+                    break
+                }
+                bodyLines += line
+                charCount += line.length + 1
+            }
+        }
+        if (!inBody && !truncated) {
+            val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("")
+            return if (raw.length > maxChars) raw.take(maxChars) to true else raw to false
+        }
+        return bodyLines.joinToString("\n") to truncated
+    }
+
+    /** 保存本地词库的完整名称与正文文本，重新统计词条数并标记待部署。 */
+    fun saveLocalDictionaryText(id: String, newName: String, content: String) = synchronized(lock) {
+        val old = read()
+        val cleanName = newName.trim().ifBlank { "本地词库" }
+        val normalizedBody = content.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toList()
+        val entryCount = normalizedBody.count { !it.startsWith("#") }
+        val file = dictionaryFile(id)
+        val header = ScelDictionary.rimeHeader("cell_$id")
+        val bodyText = if (normalizedBody.isEmpty()) "" else normalizedBody.joinToString("\n") + "\n"
+        writeAtomic(file, header + bodyText)
+        val updated = old.installed.map { entry ->
+            if (entry.id == id) entry.copy(name = cleanName, count = entryCount) else entry
+        }
+        save(old.copy(installed = updated))
+    }
 }

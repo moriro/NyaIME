@@ -5,20 +5,24 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,14 +30,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,10 +75,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kingzcheung.xime.viewmodel.CustomPhraseUiState
@@ -299,15 +311,36 @@ private fun CustomDictionariesTabContent(
         pendingExport = null
         if (uri != null && job != null) model.export(uri, job.first, job.second)
     }
-    var editingDict by remember { mutableStateOf<com.kingzcheung.xime.settings.InstalledCellDictionary?>(null) }
+    var browserDict by remember { mutableStateOf<com.kingzcheung.xime.settings.InstalledCellDictionary?>(null) }
+    var browserQuery by remember { mutableStateOf("") }
+    var browserTotalMatches by remember { mutableIntStateOf(0) }
+    var browserLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var browserLoading by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf("") }
-    var editAppendText by remember { mutableStateOf("") }
-    var previewRows by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var editBodyText by remember { mutableStateOf("") }
+    var editTruncated by remember { mutableStateOf(false) }
 
     val sortedInstalled = remember(state.dictionaries.installed) {
         state.dictionaries.installed.sortedBy { it.priority }
     }
+    var dragOrderIds by remember(sortedInstalled) { mutableStateOf(sortedInstalled.map { it.id }) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragAccumulatorPx by remember { mutableStateOf(0f) }
+    val rowStepPx = with(LocalDensity.current) { 70.dp.toPx() }
+    val displayInstalled = remember(sortedInstalled, dragOrderIds) {
+        val byId = sortedInstalled.associateBy { it.id }
+        dragOrderIds.mapNotNull { byId[it] } + sortedInstalled.filter { it.id !in dragOrderIds }
+    }
     val schemas = remember(context) { com.kingzcheung.xime.settings.SchemaManager.discoverSchemas(context) }
+
+    LaunchedEffect(browserDict?.id, browserQuery) {
+        val target = browserDict ?: return@LaunchedEffect
+        browserLoading = true
+        val (total, lines) = model.loadDictionaryLines(target.id, browserQuery, limit = 500)
+        browserTotalMatches = total
+        browserLines = lines
+        browserLoading = false
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -356,12 +389,13 @@ private fun CustomDictionariesTabContent(
         item(key = "custom-list-title") {
             SettingsGroupTitle("已安装词库（按优先级排列）")
         }
-        if (sortedInstalled.isEmpty()) {
+        if (displayInstalled.isEmpty()) {
             item { DictionaryEmptyLine("还没有已安装或导入的词库") }
         } else {
-            itemsIndexed(sortedInstalled, key = { _, d -> d.id }) { idx, dict ->
+            itemsIndexed(displayInstalled, key = { _, d -> d.id }) { idx, dict ->
                 val isNetwork = dict.sourceUrl.isNotBlank() || dict.id.startsWith("sogou_") || dict.id.startsWith("builtin_")
                 val isLocal = !isNetwork
+                val isDragging = draggingId == dict.id
                 var scopeMenuOpen by remember { mutableStateOf(false) }
                 val scopeLabel = when {
                     dict.scope == "all" -> "全部(all)"
@@ -370,7 +404,17 @@ private fun CustomDictionariesTabContent(
                     dict.scope.startsWith("schema:") -> schemas.firstOrNull { it.schemaId == dict.scope.removePrefix("schema:") }?.name ?: dict.scope
                     else -> "全部"
                 }
-                SettingsGroupRow(idx, sortedInstalled.size) {
+                SettingsGroupRow(
+                    index = idx,
+                    count = displayInstalled.size,
+                    modifier = Modifier
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragAccumulatorPx.coerceIn(-rowStepPx * 0.45f, rowStepPx * 0.45f) else 0f
+                            scaleX = if (isDragging) 1.01f else 1f
+                            scaleY = if (isDragging) 1.01f else 1f
+                        },
+                ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -404,41 +448,75 @@ private fun CustomDictionariesTabContent(
                                 }
                             }
                         }
-                        if (isLocal) {
-                            IconButton(onClick = {
-                                editingDict = dict
+                        IconButton(onClick = {
+                            browserQuery = ""
+                            browserDict = dict
+                            if (isLocal) {
                                 editName = dict.name
-                                editAppendText = ""
-                                scope.launch { previewRows = model.loadPreviewEntries(dict.id) }
-                            }) {
-                                Icon(Icons.Default.Edit, contentDescription = "编辑${dict.name}", modifier = Modifier.size(18.dp))
+                                editBodyText = ""
+                                editTruncated = false
+                                scope.launch {
+                                    val (txt, trunc) = model.loadEditableDictionaryText(dict.id)
+                                    editBodyText = txt
+                                    editTruncated = trunc
+                                }
                             }
+                        }) {
+                            Icon(
+                                imageVector = if (isLocal) Icons.Default.Edit else Icons.Default.Visibility,
+                                contentDescription = if (isLocal) "编辑${dict.name}" else "查看${dict.name}",
+                                modifier = Modifier.size(19.dp),
+                            )
                         }
-                        IconButton(
-                            onClick = {
-                                if (idx > 0) {
-                                    val ids = sortedInstalled.map { it.id }.toMutableList()
-                                    ids.add(idx - 1, ids.removeAt(idx))
-                                    model.reorder(ids)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .pointerInput(dict.id, sortedInstalled) {
+                                    detectVerticalDragGestures(
+                                        onDragStart = {
+                                            draggingId = dict.id
+                                            dragAccumulatorPx = 0f
+                                        },
+                                        onVerticalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragAccumulatorPx += dragAmount
+                                            val curIdx = dragOrderIds.indexOf(dict.id)
+                                            if (curIdx >= 0) {
+                                                if (dragAccumulatorPx > rowStepPx * 0.65f && curIdx < dragOrderIds.lastIndex) {
+                                                    val next = dragOrderIds.toMutableList()
+                                                    next.add(curIdx + 1, next.removeAt(curIdx))
+                                                    dragOrderIds = next
+                                                    dragAccumulatorPx -= rowStepPx
+                                                } else if (dragAccumulatorPx < -rowStepPx * 0.65f && curIdx > 0) {
+                                                    val next = dragOrderIds.toMutableList()
+                                                    next.add(curIdx - 1, next.removeAt(curIdx))
+                                                    dragOrderIds = next
+                                                    dragAccumulatorPx += rowStepPx
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            draggingId = null
+                                            dragAccumulatorPx = 0f
+                                            model.reorder(dragOrderIds)
+                                        },
+                                        onDragCancel = {
+                                            draggingId = null
+                                            dragAccumulatorPx = 0f
+                                            dragOrderIds = sortedInstalled.map { it.id }
+                                        },
+                                    )
                                 }
-                            },
-                            enabled = idx > 0,
+                                .testTag("dict-drag:${dict.id}"),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Default.ArrowUpward, contentDescription = "上移优先级", modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Default.DragHandle,
+                                contentDescription = "拖动排序${dict.name}",
+                                tint = if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
-                        IconButton(
-                            onClick = {
-                                if (idx < sortedInstalled.lastIndex) {
-                                    val ids = sortedInstalled.map { it.id }.toMutableList()
-                                    ids.add(idx + 1, ids.removeAt(idx))
-                                    model.reorder(ids)
-                                }
-                            },
-                            enabled = idx < sortedInstalled.lastIndex,
-                        ) {
-                            Icon(Icons.Default.ArrowDownward, contentDescription = "下移优先级", modifier = Modifier.size(18.dp))
-                        }
-                        Icon(Icons.Default.DragHandle, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -459,46 +537,128 @@ private fun CustomDictionariesTabContent(
             exporter.launch(exportFileName(name, format))
         }
     }
-    editingDict?.let { target ->
-        AlertDialog(
-            onDismissRequest = { editingDict = null },
-            title = { Text("编辑本地词库") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    browserDict?.let { target ->
+        val isNetwork = target.sourceUrl.isNotBlank() || target.id.startsWith("sogou_") || target.id.startsWith("builtin_")
+        val isLocal = !isNetwork
+        Dialog(
+            onDismissRequest = { browserDict = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.86f),
+            ) {
+                Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(target.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (isLocal) "本地词库 · 可直接浏览与编辑保存" else "同步 / 下载词库 · 仅查看不可编辑",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        IconButton(onClick = { browserDict = null }) {
+                            Icon(Icons.Default.Close, contentDescription = "关闭")
+                        }
+                    }
+
                     OutlinedTextField(
-                        value = editName,
-                        onValueChange = { editName = it },
-                        label = { Text("词库名称") },
+                        value = browserQuery,
+                        onValueChange = { browserQuery = it },
+                        placeholder = { Text("在词库文本中搜索词语或编码…") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                        trailingIcon = if (browserQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { browserQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "清空")
+                                }
+                            }
+                        } else null,
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("dict-text-search"),
                     )
-                    OutlinedTextField(
-                        value = editAppendText,
-                        onValueChange = { editAppendText = it },
-                        label = { Text("追加词条（每行：词 空格/Tab 拼音）") },
-                        minLines = 3,
-                        maxLines = 5,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (previewRows.isNotEmpty()) {
-                        Text(
-                            "部分词条示例：" + previewRows.take(6).joinToString("、") { "${it.first}(${it.second})" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+                    if (isLocal && browserQuery.isBlank() && !editTruncated) {
+                        OutlinedTextField(
+                            value = editName,
+                            onValueChange = { editName = it },
+                            label = { Text("词库名称") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        OutlinedTextField(
+                            value = editBodyText,
+                            onValueChange = { editBodyText = it },
+                            label = { Text("词条正文（每行：词<Tab>编码[<Tab>词频]）") },
+                            textStyle = TextStyle(
+                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            modifier = Modifier.weight(1f).fillMaxWidth().testTag("dict-text-editor"),
+                        )
+                    } else {
+                        Text(
+                            if (browserLoading) "正在检索…"
+                            else "匹配 $browserTotalMatches 条" +
+                                (if (browserTotalMatches > browserLines.size) "（展示前 ${browserLines.size} 条）" else "") +
+                                (if (isLocal && browserQuery.isNotBlank()) " · 清空搜索可编辑全文" else ""),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                        ) {
+                            if (browserLoading) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                            } else if (browserLines.isEmpty()) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("没有匹配的词条行", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            } else {
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentPadding = PaddingValues(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    items(browserLines) { line ->
+                                        Text(
+                                            text = line,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
+                                                fontSize = 12.sp,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        OutlinedButton(onClick = { browserDict = null }) {
+                            Text(if (isLocal) "取消" else "关闭")
+                        }
+                        if (isLocal && browserQuery.isBlank() && !editTruncated) {
+                            Spacer(Modifier.width(10.dp))
+                            Button(onClick = {
+                                model.saveLocalDictionaryFullText(target.id, editName, editBodyText)
+                                browserDict = null
+                            }) {
+                                Text("保存")
+                            }
+                        }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    model.updateLocalDictionary(target.id, editName, editAppendText)
-                    editingDict = null
-                }) { Text("保存") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingDict = null }) { Text("取消") }
-            },
-        )
+            }
+        }
     }
 }
 

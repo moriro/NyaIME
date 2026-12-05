@@ -149,6 +149,12 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         when {
             key == "ime_switch" -> return policy.locksNativeInput
             key in setOf("shift", "mode_change", "abc", "number", "common_symbol") -> return false
+            key == "escape" -> withEditor {
+                service.editorConnection()?.let { ic ->
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+                }
+            }
             key.startsWith("hardware_candidate_") -> {
                 if (event != null && isHardwareArrow(event.keyCode)) withEditor {
                     service.schemaController.moveHardwareCursor(event)
@@ -1701,6 +1707,20 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                     // 清理逻辑见 clearInputStateForKeys()（与 clear_all 输入态分支共用）。
                     clearInputStateForKeys()
                     needsUIUpdate = true
+                }
+                "escape" -> {
+                    if (candState.isComposing || candState.inputText.isNotEmpty()) {
+                        clearInputStateForKeys()
+                        needsUIUpdate = true
+                    } else {
+                        withEditor {
+                            service.editorConnection()?.let { ic ->
+                                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+                                ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+                            }
+                        }
+                        return@command
+                    }
                 }
                 "clear_all" -> {
                     // 上滑清空 = 多次退格快捷方式（对标主流输入法）：输入态只清输入态，空闲态清空全部已上屏。

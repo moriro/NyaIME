@@ -253,22 +253,37 @@ fun LanguageSettingsContent(
                                     modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    MainPanelPreviewCard(
-                                        title = "26键 Preview",
+                                    LiveMainPanelCard(
+                                        title = "26键",
                                         subtitle = "标准全键盘",
-                                        rows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm"),
+                                        rows = listOf(
+                                            listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
+                                            listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
+                                            listOf("⇧", "Z", "X", "C", "V", "B", "N", "M", "⌫"),
+                                            listOf("123", "，", "␣", "。", "↵"),
+                                        ),
                                         onClick = { onOpenLayout(LayoutInputCategory.Qwerty.route) },
                                     )
-                                    MainPanelPreviewCard(
-                                        title = "14键 Preview",
+                                    LiveMainPanelCard(
+                                        title = "14键",
                                         subtitle = "双字母大键",
-                                        rows = listOf("qw er ty ui op", "as df gh jk l", "zx cv bn m"),
+                                        rows = listOf(
+                                            listOf("QW", "ER", "TY", "UI", "OP"),
+                                            listOf("AS", "DF", "GH", "JK", "L"),
+                                            listOf("⇧", "ZX", "CV", "BN", "M", "⌫"),
+                                            listOf("123", "，", "␣", "。", "↵"),
+                                        ),
                                         onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
                                     )
-                                    MainPanelPreviewCard(
-                                        title = "9键 Preview",
+                                    LiveMainPanelCard(
+                                        title = "9键",
                                         subtitle = "九宫格拼音",
-                                        rows = listOf("abc def ghi", "jkl mno pqr", "stu vwx yz"),
+                                        rows = listOf(
+                                            listOf("ABC", "DEF", "GHI"),
+                                            listOf("JKL", "MNO", "PQR"),
+                                            listOf("⇧", "STU", "VWX", "YZ", "⌫"),
+                                            listOf("123", "，", "␣", "。", "↵"),
+                                        ),
                                         onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
                                     )
                                 }
@@ -280,12 +295,14 @@ fun LanguageSettingsContent(
                                     ) {
                                         customLayouts.forEach { layout ->
                                             val previewRows = layout.rows.take(3).map { r ->
-                                                r.filter { it != CustomKeyboardLayout.EMPTY_SLOT }.take(6).joinToString(" ")
-                                            }
-                                            MainPanelPreviewCard(
-                                                title = "${layout.name} Preview",
-                                                subtitle = "自定义面板",
-                                                rows = previewRows.ifEmpty { listOf("abc", "def", "ghi") },
+                                                r.filter { it != CustomKeyboardLayout.EMPTY_SLOT }.take(10).map { tok ->
+                                                    CustomFunctionKey.fromToken(tok)?.label ?: tok.uppercase()
+                                                }
+                                            }.filter { it.isNotEmpty() }
+                                            LiveMainPanelCard(
+                                                title = layout.name,
+                                                subtitle = if (layout.fullPanel) "全键盘面板" else "自定义面板",
+                                                rows = previewRows.ifEmpty { listOf(listOf("A", "B", "C")) },
                                                 onClick = {
                                                     context.startActivity(
                                                         android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
@@ -1206,43 +1223,6 @@ private fun MoreLanguagesRow(folded: List<String>, open: Boolean, onToggle: () -
 internal fun languageRows(enabledOrder: List<String>, enabled: Set<InputLanguage>): List<String> {
     val head = enabledOrder.distinct().filter { id -> enabled.any { it.id == id } }
     return head + InputLanguage.supported.map { it.id }.filterNot { it in head }
-}
-
-@Composable
-private fun MainPanelPreviewCard(
-    title: String,
-    subtitle: String,
-    rows: List<String>,
-    onClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        modifier = Modifier
-            .width(136.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            rows.forEach { row ->
-                Text(
-                    text = row,
-                    fontSize = 9.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(2.dp))
-            Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-        }
-    }
 }
 
 @Composable

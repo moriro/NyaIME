@@ -348,4 +348,17 @@ class CustomKeyboardLayoutTest {
         assertEquals(edited.bottomRow, reloaded.bottomRow)
         assertEquals(4.2f, reloaded.widthOf(CustomFunctionKey.SPACE.token), 0.01f)
     }
+
+    @Test fun escAndTabResolveAndFullPanelBottomRowHasUniqueTokens() {
+        assertEquals(CustomFunctionKey.ESC, CustomFunctionKey.resolveInput("Esc"))
+        assertEquals(CustomFunctionKey.ESC, CustomFunctionKey.resolveInput("escape"))
+        assertEquals(CustomFunctionKey.TAB, CustomFunctionKey.resolveInput("Tab"))
+        assertEquals("esc", CustomFunctionKey.ESC.actionId)
+        assertEquals("tab", CustomFunctionKey.TAB.actionId)
+        val full = CustomKeyboardLayout.freshFullPanel(includeNumberRow = true)
+        val bottom = full.bottomRow.orEmpty()
+        assertEquals(bottom.distinct(), bottom)
+        assertEquals(1, bottom.count { it == CustomFunctionKey.SPACE.token })
+        assertEquals(1, bottom.count { it == CustomFunctionKey.ENTER.token })
+    }
 }

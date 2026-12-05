@@ -43,9 +43,11 @@ object CustomSymbolTabs {
     private const val PREFS_NAME = "custom_symbol_tabs_prefs"
     private const val KEY_TABS_JSON = "custom_symbol_tabs_v1"
     private const val KEY_TAB_ORDER_JSON = "symbol_tab_order_v1"
+    private const val KEY_HIDDEN_TABS_JSON = "symbol_hidden_tabs_v1"
 
     @Volatile private var cachedTabs: List<CustomSymbolTab>? = null
     @Volatile private var cachedTabOrder: List<String>? = null
+    @Volatile private var cachedHiddenTabs: Set<String>? = null
 
     const val TEMPLATE_CODE =
         "@title = 自定义\n" +
@@ -240,9 +242,38 @@ object CustomSymbolTabs {
             .apply()
     }
 
+    fun loadHiddenTabs(context: Context): Set<String> {
+        cachedHiddenTabs?.let { return it }
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_HIDDEN_TABS_JSON, null) ?: return emptySet<String>().also { cachedHiddenTabs = it }
+        val parsed = runCatching {
+            val arr = JSONArray(raw)
+            buildSet {
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i)
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+        }.getOrDefault(emptySet())
+        cachedHiddenTabs = parsed
+        return parsed
+    }
+
+    fun saveHiddenTabs(context: Context, hiddenIds: Set<String>) {
+        val clean = hiddenIds.filter { it.isNotEmpty() }.toSet()
+        cachedHiddenTabs = clean
+        val arr = JSONArray()
+        clean.forEach { arr.put(it) }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_HIDDEN_TABS_JSON, arr.toString())
+            .apply()
+    }
+
     internal fun clearCache() {
         cachedTabs = null
         cachedTabOrder = null
+        cachedHiddenTabs = null
     }
 
     internal fun encodeJson(tabs: List<CustomSymbolTab>): String {

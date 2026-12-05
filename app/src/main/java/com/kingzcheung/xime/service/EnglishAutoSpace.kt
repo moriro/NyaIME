@@ -30,7 +30,7 @@ internal class EnglishAutoSpace {
         const val PREF_KEY = com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.ENGLISH_AUTO_SPACE_KEY
 
         /** 只换键盘页、不打字的键（Shift、切到数字或符号页再切回来）：自动空格留到下一个真正打字的键。 */
-        private val NEUTRAL_KEYS = setOf("shift", "mode_change", "number", "common_symbol", "abc")
+        private val NEUTRAL_KEYS = setOf("shift", "mode_change", "number", "common_symbol", "abc", "escape")
 
         fun isNeutral(key: String): Boolean = key in NEUTRAL_KEYS
 

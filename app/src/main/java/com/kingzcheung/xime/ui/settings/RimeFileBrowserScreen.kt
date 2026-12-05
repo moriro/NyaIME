@@ -4,9 +4,13 @@ import android.graphics.Typeface
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -35,6 +40,7 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
@@ -72,16 +78,19 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.kingzcheung.xime.settings.CategorizedRimeEntry
 import com.kingzcheung.xime.settings.ExportMode
 import com.kingzcheung.xime.settings.ExportResult
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.RimeDefaultDiffState
 import com.kingzcheung.xime.settings.RimeExportManager
 import com.kingzcheung.xime.settings.RimeFileCategory
 import com.kingzcheung.xime.settings.RimeFileClassifier
@@ -123,7 +132,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     var collapsedCategories by remember { mutableStateOf(setOf(RimeFileCategory.SYSTEM_AND_CACHE)) }
     var entries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
     var searchEntries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
-    var viewingFile by remember { mutableStateOf<File?>(null) }
+    var viewingEntry by remember { mutableStateOf<CategorizedRimeEntry?>(null) }
     var showDeleteDialog by remember { mutableStateOf<File?>(null) }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportMode by remember { mutableStateOf(ExportMode.CONFIG_ONLY) }
@@ -144,6 +153,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             lastModified = file.lastModified(),
             category = RimeFileClassifier.classify(file.name, isDir, rel),
             isUserCustom = RimeFileClassifier.isUserCustom(file.name, rel),
+            diffState = RimeFileClassifier.diffAgainstBundledAsset(context, rel, file),
         )
     }
 
@@ -207,12 +217,17 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     }
     val showCategorized = categoryView && currentDir == rootDir && searchQuery.isBlank()
 
-    SettingsSubPages(viewingFile, onBack = { viewingFile = null }) { file ->
-        if (file != null) {
+    SettingsSubPages(viewingEntry, onBack = { viewingEntry = null }) { targetEntry ->
+        if (targetEntry != null) {
             YamlEditor(
-                file = file,
-                onDeleted = { viewingFile = null },
-                onBack = { viewingFile = null }
+                file = targetEntry.file,
+                relativePath = targetEntry.relativePath,
+                onDeleted = {
+                    viewingEntry = null
+                    refresh()
+                },
+                onSaved = { refresh() },
+                onBack = { viewingEntry = null }
             )
         } else {
         Scaffold(
@@ -276,6 +291,60 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                // 当前路径面包屑栏（直观展示物理目录层级，点击可跳回任意上级）
+                val relSegments = remember(currentDir, rootDir) {
+                    currentDir.absolutePath
+                        .removePrefix(rootDir.absolutePath)
+                        .trim('/', '\\')
+                        .split('/', '\\')
+                        .filter { it.isNotEmpty() }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("rime-current-path"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "files/rime",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { currentDir = rootDir },
+                        )
+                        var acc = rootDir
+                        relSegments.forEach { seg ->
+                            acc = File(acc, seg)
+                            val targetDir = acc
+                            Text("/", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = seg,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.clickable { currentDir = targetDir },
+                            )
+                        }
+                        if (showCategorized && relSegments.isEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "· 分类视图",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 // 搜索框 + 快捷筛选标签
                 OutlinedTextField(
                     value = searchQuery,
@@ -328,7 +397,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         } else if (entry.name.endsWith(".bin") || entry.name.endsWith(".gram")) {
                             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "不支持打开二进制文件", Toast.LENGTH_SHORT).show()
                         } else {
-                            viewingFile = entry.file
+                            viewingEntry = entry
                         }
                     }
                     LazyColumn(
@@ -526,15 +595,21 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
+private fun YamlEditor(
+    file: File,
+    relativePath: String,
+    onDeleted: () -> Unit,
+    onSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
     val context = LocalContext.current
-    var isEditing by remember { mutableStateOf(false) }
+    val directlyEditable = remember(file.name) { RimeFileClassifier.isDirectlyEditable(file.name) }
+    var isEditing by remember(file) { mutableStateOf(directlyEditable) }
     var isModified by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<CodeEditor?>(null) }
     var textLength by remember { mutableIntStateOf(0) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    // xime.yaml / xime.custom.yaml 是 CyIME 自己的键盘配置，Rime 不读：保存或删除后马上重读，
-    // 不用再去点「应用方案更改」（那一步会重新部署整个 Rime）。删除后页面就退出，不挂在页面协程上。
+    var showResetConfirm by remember { mutableStateOf(false) }
     val keyboardConfig = file.name == "xime.custom.yaml" || file.name == "xime.yaml"
     fun reloadKeyboardConfig() {
         if (!keyboardConfig) return
@@ -542,24 +617,62 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
         Thread { runCatching { KeysConfigHelper.loadConfig(appContext) } }.start()
     }
 
-    val initialContent = remember(file) {
-        try {
-            val text = file.readText(Charsets.UTF_8)
-            if (text.startsWith('\uFEFF')) text.substring(1) else text
-        } catch (_: Exception) {
-            ""
-        }
+    var savedContent by remember(file) {
+        mutableStateOf(
+            try {
+                val text = file.readText(Charsets.UTF_8)
+                if (text.startsWith('\uFEFF')) text.substring(1) else text
+            } catch (_: Exception) {
+                ""
+            },
+        )
+    }
+    val initialContent = savedContent
+    val bundledDefault = remember(context, relativePath) {
+        RimeFileClassifier.readBundledAssetText(context, relativePath)
+    }
+    var diffFromDefault by remember(savedContent, bundledDefault) {
+        mutableStateOf(
+            when {
+                bundledDefault == null -> RimeDefaultDiffState.USER_ADDED
+                savedContent == bundledDefault -> RimeDefaultDiffState.UNMODIFIED
+                else -> RimeDefaultDiffState.MODIFIED
+            },
+        )
     }
 
     fun save() {
         val content = editor?.text?.toString() ?: return
         try {
             file.writeText(content, Charsets.UTF_8)
+            savedContent = content
             isModified = false
+            diffFromDefault = when {
+                bundledDefault == null -> RimeDefaultDiffState.USER_ADDED
+                content == bundledDefault -> RimeDefaultDiffState.UNMODIFIED
+                else -> RimeDefaultDiffState.MODIFIED
+            }
             reloadKeyboardConfig()
+            onSaved()
             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, if (keyboardConfig) "已保存，键盘已更新" else "已保存", Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun restoreDefault() {
+        val def = bundledDefault ?: return
+        try {
+            file.writeText(def, Charsets.UTF_8)
+            savedContent = def
+            editor?.setText(def)
+            isModified = false
+            diffFromDefault = RimeDefaultDiffState.UNMODIFIED
+            reloadKeyboardConfig()
+            onSaved()
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已恢复默认配置", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "恢复失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -587,6 +700,31 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
         )
     }
 
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("恢复默认配置") },
+            text = { Text("将「${file.name}」恢复为安装包内置默认内容并保存？当前修改将被覆盖。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirm = false
+                    restoreDefault()
+                }) {
+                    Text("恢复默认", color = MaterialTheme.colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("取消") }
+            },
+        )
+    }
+
+    val isDark = isSystemInDarkTheme()
+    val editorBgArgb = MaterialTheme.colorScheme.surfaceContainerLowest.toArgb()
+    val editorFgArgb = MaterialTheme.colorScheme.onSurface.toArgb()
+    val editorGutterBgArgb = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+    val editorLineNumArgb = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+
     val textmateReady = remember {
         try {
             val appCtx = context.applicationContext
@@ -613,14 +751,27 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text(file.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val sizeStr = formatSize(file.length())
                         val dateStr = dateFormat.format(Date(file.lastModified()))
-                        val flag = if (isModified) " · 未保存" else ""
-                        Text("$sizeStr · $dateStr$flag",
+                        val diffLabel = when {
+                            isModified -> " · 未保存"
+                            diffFromDefault == RimeDefaultDiffState.MODIFIED -> " · 相对默认已更改"
+                            diffFromDefault == RimeDefaultDiffState.UNMODIFIED -> " · 默认"
+                            diffFromDefault == RimeDefaultDiffState.USER_ADDED -> " · 新增文件"
+                            else -> ""
+                        }
+                        Text(
+                            "$sizeStr · $dateStr$diffLabel",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isModified) MaterialTheme.colorScheme.error
-                                    else MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = when {
+                                isModified -> MaterialTheme.colorScheme.error
+                                diffFromDefault == RimeDefaultDiffState.MODIFIED -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 },
                 navigationIcon = {
@@ -629,10 +780,24 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
                     }
                 },
                 actions = {
-                    if (isEditing) {
+                    if (isEditing && isModified) {
                         IconButton(onClick = { save() }) {
                             Icon(Icons.Default.Check, contentDescription = "保存",
                                 tint = MaterialTheme.colorScheme.primary)
+                        }
+                    } else if (isEditing && directlyEditable) {
+                        IconButton(onClick = { save() }) {
+                            Icon(Icons.Default.Check, contentDescription = "保存",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (bundledDefault != null && (diffFromDefault == RimeDefaultDiffState.MODIFIED || isModified)) {
+                        IconButton(onClick = { showResetConfirm = true }) {
+                            Icon(
+                                Icons.Default.RestartAlt,
+                                contentDescription = "恢复默认",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
                     }
                     IconButton(onClick = {
@@ -641,7 +806,7 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
                     }) {
                         Icon(
                             if (isEditing) Icons.Default.Visibility else Icons.Default.Edit,
-                            contentDescription = if (isEditing) "预览" else "编辑",
+                            contentDescription = if (isEditing) "只读预览" else "编辑",
                             tint = if (isEditing) MaterialTheme.colorScheme.primary
                                    else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -681,14 +846,32 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
                         nonPrintablePaintingFlags = 0
                         getComponent(Magnifier::class.java).setEnabled(false)
 
-                        if (textmateReady) {
-                            colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
-                            setEditorLanguage(TextMateLanguage.create("source.yaml", false))
+                        if (textmateReady && (file.name.endsWith(".yaml", true) || file.name.endsWith(".yml", true))) {
+                            runCatching {
+                                colorScheme = TextMateColorScheme.create(ThemeRegistry.getInstance())
+                                setEditorLanguage(TextMateLanguage.create("source.yaml", false))
+                            }
+                        }
+                        if (isDark) {
+                            runCatching {
+                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.WHOLE_BACKGROUND, editorBgArgb)
+                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_NORMAL, editorFgArgb)
+                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER_BACKGROUND, editorGutterBgArgb)
+                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER, editorLineNumArgb)
+                            }
                         }
 
                         subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
-                            textLength = text.toString().length
-                            isModified = text.toString() != initialContent
+                            val nowText = text.toString()
+                            textLength = nowText.length
+                            isModified = nowText != initialContent
+                            if (bundledDefault != null) {
+                                diffFromDefault = if (nowText == bundledDefault) {
+                                    RimeDefaultDiffState.UNMODIFIED
+                                } else {
+                                    RimeDefaultDiffState.MODIFIED
+                                }
+                            }
                         }
 
                         editor = this
@@ -702,7 +885,7 @@ private fun YamlEditor(file: File, onDeleted: () -> Unit, onBack: () -> Unit) {
 
 private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun FileEntryRow(
     entry: CategorizedRimeEntry,
@@ -722,7 +905,7 @@ private fun FileEntryRow(
         leadingContent = {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(36.dp)
                     .clip(MaterialTheme.shapes.small)
                     .background(
                         if (entry.isDirectory) MaterialTheme.colorScheme.primaryContainer
@@ -735,85 +918,102 @@ private fun FileEntryRow(
                     contentDescription = null,
                     tint = if (entry.isDirectory) MaterialTheme.colorScheme.onPrimaryContainer
                            else MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         },
         headlineContent = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = entry.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (badge != null) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (entry.isUserCustom) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (entry.isUserCustom) MaterialTheme.colorScheme.onPrimaryContainer
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = Int.MAX_VALUE,
+                softWrap = true,
+            )
         },
         supportingContent = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showRelativePath && entry.relativePath != entry.name) {
                     Text(
                         text = entry.relativePath,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = 2,
+                        softWrap = true,
                     )
                 }
-                Row {
-                    if (!entry.isDirectory && entry.size > 0) {
-                        Text(
-                            text = formatSize(entry.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(" · ", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (badge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (entry.isUserCustom) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (entry.isUserCustom) MaterialTheme.colorScheme.onPrimaryContainer
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    if (!entry.isDirectory && entry.diffState != RimeDefaultDiffState.UNKNOWN) {
+                        val isMod = entry.diffState == RimeDefaultDiffState.MODIFIED
+                        val isAdded = entry.diffState == RimeDefaultDiffState.USER_ADDED
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = when {
+                                isMod -> MaterialTheme.colorScheme.tertiaryContainer
+                                isAdded -> MaterialTheme.colorScheme.secondaryContainer
+                                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                        ) {
+                            Text(
+                                text = entry.diffState.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when {
+                                    isMod -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    isAdded -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                    val metaText = buildString {
+                        if (!entry.isDirectory && entry.size > 0) append(formatSize(entry.size)).append(" · ")
+                        append(dateFormat.format(Date(entry.lastModified)))
                     }
                     Text(
-                        text = dateFormat.format(Date(entry.lastModified)),
+                        text = metaText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         },
         trailingContent = {
             if (!entry.isDirectory) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconButton(onClick = onShare) {
+                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                    IconButton(onClick = onShare, modifier = Modifier.size(34.dp)) {
                         Icon(
                             Icons.Default.Share,
                             contentDescription = "分享",
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
                         Icon(
                             Icons.Default.Delete,
                             contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.error
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }

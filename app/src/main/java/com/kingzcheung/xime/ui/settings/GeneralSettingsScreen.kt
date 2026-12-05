@@ -179,7 +179,7 @@ fun GeneralSettingsContent(
                             prefs.leftRightFlickInput -> 1
                             else -> 0
                         }
-                        MainInputModePreviewCard(tapMode = tapMode, glideActive = glideActive)
+                        LiveInputModeCard(tapMode = tapMode, glideActive = glideActive)
 
                         Text("使用点击输入时", style = MaterialTheme.typography.titleSmall)
                         val tapModes = listOf(
@@ -368,7 +368,7 @@ fun GeneralSettingsContent(
                     },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        KeyboardOutlinePreviewCard(split = prefs.splitKeyboardEnabled, wideKeys = prefs.wideKeys)
+                        LiveKeyboardOutlineCard(split = prefs.splitKeyboardEnabled, wideKeys = prefs.wideKeys)
                         SettingsItem(
                             Icons.TwoTone.AspectRatio,
                             "调节尺寸与位置 ↗",
@@ -649,6 +649,7 @@ fun GeneralSettingsContent(
 
                         var commentMode by remember { mutableStateOf(SettingsPreferences.candidateCommentMode(context)) }
                         var commentContent by remember { mutableStateOf(SettingsPreferences.candidateCommentContent(context)) }
+                        var glossDownloadRequest by remember { mutableIntStateOf(0) }
                         HorizontalRadioRow(
                             options = listOf(
                                 HorizontalRadioOption(CandidateCommentMode.AUTO, "注释自动"),
@@ -659,6 +660,7 @@ fun GeneralSettingsContent(
                             onSelect = { m ->
                                 commentMode = m
                                 SettingsPreferences.setCandidateCommentMode(context, m)
+                                com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
                             },
                             expandedContent = if (commentMode != CandidateCommentMode.HIDE) {
                                 {
@@ -673,8 +675,40 @@ fun GeneralSettingsContent(
                                         },
                                         selected = commentContent,
                                         onSelect = { c ->
+                                            if (c == CandidateCommentContent.GLOSS && commentContent != c) {
+                                                glossDownloadRequest++
+                                            }
+                                            if (c == CandidateCommentContent.GLOSS && commentMode == CandidateCommentMode.AUTO) {
+                                                commentMode = CandidateCommentMode.SHOW
+                                                SettingsPreferences.setCandidateCommentMode(context, commentMode)
+                                            }
                                             commentContent = c
                                             SettingsPreferences.setCandidateCommentContent(context, c)
+                                            com.kingzcheung.xime.gloss.CandidateGlossary.prepare(context)
+                                        },
+                                        expandedContent = when (commentContent) {
+                                            CandidateCommentContent.GLOSS -> {
+                                                {
+                                                    GlossDictionaryStatus(glossDownloadRequest)
+                                                    if (com.kingzcheung.xime.gloss.CandidateGlossary.isInstalled(context)) {
+                                                        Text(
+                                                            "已启用中英释义词典（按住 Shift 可中英对调上屏）",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            CandidateCommentContent.WUBI -> {
+                                                {
+                                                    Text(
+                                                        "手写及支持五笔反查的方案显示五笔编码提示",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                            CandidateCommentContent.PINYIN -> null
                                         },
                                     )
                                 }
@@ -862,74 +896,6 @@ fun GeneralSettingsContent(
     }
 }
 
-@Composable
-private fun MainInputModePreviewCard(tapMode: Int, glideActive: Boolean) {
-    val label = when {
-        glideActive -> "点击+滑行 → 滑行选词 + 长按气泡"
-        tapMode == 0 -> "上下拂动 → 上划上角标 / 下划下角标"
-        tapMode == 1 -> "左右拂动 → 左右扩展切换"
-        tapMode == 2 -> "十字拂动 → 四向轮盘"
-        tapMode == 3 -> "米字拂动 → 八向轮盘"
-        else -> "长按气泡 → 长按弹出扩展气泡"
-    }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("A", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun KeyboardOutlinePreviewCard(split: Boolean, wideKeys: Boolean) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = if (wideKeys) 8.dp else 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (split) 18.dp else 4.dp),
-        ) {
-            repeat(if (split) 2 else 1) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    repeat(5) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(22.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surface),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /**
  * 与键盘铅笔编辑一致的直接可视化工具栏/菜单编辑器（无需「点此保存弹窗」，实时落盘）。
  */
@@ -966,7 +932,7 @@ private fun InlineToolbarSettingsEditor(
             ?: id
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("工具栏 Preview（点击移至菜单，左右箭头排序）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("工具栏（点击移至菜单，左右箭头排序）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,

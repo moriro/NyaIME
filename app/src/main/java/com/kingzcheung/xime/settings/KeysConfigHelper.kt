@@ -2016,8 +2016,13 @@ object KeysConfigHelper {
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
         return when (profile.layout.kind) {
             LayoutKind.ALPHABETIC -> {
-                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
-                (if (english) longPressSymbolsEn else longPressSymbolsZh)[owner].orEmpty()
+                val lpMap = if (english) longPressSymbolsEn else longPressSymbolsZh
+                val direct = lpMap[normalized]
+                if (!direct.isNullOrEmpty()) direct
+                else {
+                    val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
+                    lpMap[owner].orEmpty()
+                }
             }
             LayoutKind.MERGED -> {
                 if (profile.language != InputLanguage.CHINESE) return emptyList()
@@ -2025,8 +2030,9 @@ object KeysConfigHelper {
                 val keys = if (fourteen) FourteenKeySymbols.keys
                     else _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }
                 val owner = MergedKeySymbols.ownerOf(keys, normalized)
-                if (fourteen) longPressSymbolsK14[owner].orEmpty()
-                else custom?.let { longPressSymbolsCustom[it.id]?.get(owner) }.orEmpty()
+                val specific = if (fourteen) longPressSymbolsK14[owner]
+                else custom?.let { longPressSymbolsCustom[it.id]?.get(owner) }
+                specific?.takeIf { it.isNotEmpty() } ?: longPressSymbolsZh[normalized].orEmpty()
             }
             else -> emptyList()
         }
@@ -2042,8 +2048,11 @@ object KeysConfigHelper {
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
         val raw = when (profile.layout.kind) {
             LayoutKind.ALPHABETIC -> {
-                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
-                (if (english) horizSymbolsEn else horizSymbolsZh)["$direction.$owner"]
+                val hMap = if (english) horizSymbolsEn else horizSymbolsZh
+                hMap["$direction.$normalized"]?.takeIf { it.isNotEmpty() } ?: run {
+                    val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
+                    hMap["$direction.$owner"]
+                }
             }
             LayoutKind.MERGED -> {
                 if (profile.language != InputLanguage.CHINESE) return null
@@ -2051,8 +2060,9 @@ object KeysConfigHelper {
                 val keys = if (fourteen) FourteenKeySymbols.keys
                     else _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }
                 val owner = MergedKeySymbols.ownerOf(keys, normalized)
-                if (fourteen) horizSymbolsK14["$direction.$owner"]
+                val specific = if (fourteen) horizSymbolsK14["$direction.$owner"]
                 else custom?.let { horizSymbolsCustom[it.id]?.get("$direction.$owner") }
+                specific?.takeIf { it.isNotEmpty() } ?: horizSymbolsZh["$direction.$normalized"]
             }
             else -> null
         }
@@ -2101,20 +2111,24 @@ object KeysConfigHelper {
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
         // 所有字母布局的角标都由下面两条规则出，不再各布局各配一套（用户 10-30：模式太多难免疏忽，统一）。
         return when (profile.layout.kind) {
-            // 单字母键：角标跟着位置走。换了字母排列或用自建布局，同一格还是 26 键那一格的上下角标，符号设置页改的也是这一格。
+            // 单字母键：主面板按按键本身统一继承全局扩展配置，未单独覆写时再按槽位回退。
             LayoutKind.ALPHABETIC -> {
                 // 排列里的分号键本身就是符号，不带角标；它占的那一格给了被挤开的字母（见 positionLetter）。
                 if (custom != null && normalized == ";" && custom.hasSemicolon())
                     return config[normalized]?.copy(swipeUp = null, swipeDown = null)
-                val owner = custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
                 val variant = cornerVariant
+                val globalOv = (if (english) symbolOverridesEn else symbolOverridesZh)[variant].orEmpty()
+                val globalCustom = if (english) symbolCustomEn else symbolCustomZh
+                val hasDirectMainOverride = "up.$normalized" in globalOv || "down.$normalized" in globalOv ||
+                    globalCustom.containsKey(normalized)
+                val owner = if (hasDirectMainOverride) normalized
+                else custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
                 QwertySwipeSymbols.apply(owner, config[normalized],
-                    (if (english) symbolOverridesEn else symbolOverridesZh)[variant].orEmpty(),
-                    (if (english) symbolCustomEn else symbolCustomZh)[owner], english, variant = variant,
+                    globalOv,
+                    globalCustom[owner], english, variant = variant,
                     follows = if (english) emptySet() else symbolFollowsZh[variant].orEmpty(), fullWidth = cornerFullWidth)
             }
-            // 合并键（14/17/18 键、自建双字母布局）：按键的读顺序用同一张表（MergedKeySymbols），14 键可在设置页改。
-            // Shift 或分体把双字母键拆成单字母时，两个字母都沿用原来那个键的角标，符号位置不跟着变。
+            // 合并键（14/17/18 键、自建双字母布局）：专属角标优先；单字母键若无专属覆盖则继承统一主面板扩展。
             LayoutKind.MERGED -> {
                 if (profile.language != InputLanguage.CHINESE) return config[normalized]
                 val fourteen = profile.layout == InputLayout.MERGED14
@@ -2122,10 +2136,20 @@ object KeysConfigHelper {
                     else _zhRows.flatten().filter { cell -> cell.isNotEmpty() && cell.all { it in 'a'..'z' } }
                 val owner = MergedKeySymbols.ownerOf(keys, normalized)
                 if (owner !in keys) return config[normalized]
-                // 自建布局的手势表按旧的位置填过 swipe，不算用户写的；内置 14/17/18 键只认 xime.custom.yaml 写的。
                 val configured = config[owner]?.let { if (custom != null) it.copy(swipeUp = null, swipeDown = null) else it }
-                // 14 键和自建布局在符号设置页改的；17/18 键没有设置页。
                 val overrides = if (fourteen) symbolOverridesK14 else custom?.let { symbolOverridesCustom[it.id] }.orEmpty()
+                val hasMergedOverride = "up.$owner" in overrides || "down.$owner" in overrides
+                if (!hasMergedOverride && owner.length == 1) {
+                    val variant = cornerVariant
+                    val globalOv = symbolOverridesZh[variant].orEmpty()
+                    if ("up.$normalized" in globalOv || "down.$normalized" in globalOv || symbolCustomZh.containsKey(normalized)) {
+                        return QwertySwipeSymbols.apply(
+                            normalized, config[normalized], globalOv, symbolCustomZh[normalized],
+                            english = false, variant = variant,
+                            follows = symbolFollowsZh[variant].orEmpty(), fullWidth = cornerFullWidth,
+                        )
+                    }
+                }
                 val symbols = MergedKeySymbols.apply(keys, owner, configured, overrides)
                 if (owner == normalized) symbols
                 else (config[normalized] ?: KeyGestureConfig()).copy(swipeUp = symbols?.swipeUp, swipeDown = symbols?.swipeDown)

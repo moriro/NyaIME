@@ -170,8 +170,19 @@ class CellDictionaryViewModel(application: Application) : AndroidViewModel(appli
         store.readPreviewEntries(id)
     }
 
+    suspend fun loadDictionaryLines(id: String, query: String = "", limit: Int = 500): Pair<Int, List<String>> =
+        withContext(Dispatchers.IO) { store.readDictionaryLines(id, query, limit) }
+
+    suspend fun loadEditableDictionaryText(id: String): Pair<String, Boolean> =
+        withContext(Dispatchers.IO) { store.readEditableText(id) }
+
     fun updateLocalDictionary(id: String, newName: String, appendedLines: String?) = work("正在保存词库修改…") {
         store.updateLocalMetaAndSample(id, newName, appendedLines)
         "已保存「$newName」"
+    }
+
+    fun saveLocalDictionaryFullText(id: String, newName: String, content: String) = work("正在保存词库正文…") {
+        store.saveLocalDictionaryText(id, newName, content)
+        "已保存「$newName」，点「应用更改」后生效"
     }
 }

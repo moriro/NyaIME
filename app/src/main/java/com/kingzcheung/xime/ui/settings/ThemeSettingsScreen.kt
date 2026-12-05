@@ -283,7 +283,7 @@ private fun ThemeSettingsPage(
                             glass = glass,
                             isSelected = true,
                             onClick = { previewTheme = activeScheme },
-                            title = "${activeScheme.name} · Preview",
+                            title = activeScheme.name,
                             modifier = Modifier.fillMaxWidth(),
                         )
 
@@ -489,22 +489,10 @@ private fun ThemeSettingsPage(
                     },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth().settingsSearchAnchor("键盘字体"),
-                        ) {
-                            androidx.compose.material3.Text(
-                                text = "Preview · NyaIME 键盘字体 123 Aa",
-                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.keyFontFamily,
-                                fontSize = (16f * mainFontSpec.sizeScale).let {
-                                    androidx.compose.ui.unit.TextUnit(it, androidx.compose.ui.unit.TextUnitType.Sp)
-                                },
-                                fontWeight = androidx.compose.ui.text.font.FontWeight(mainFontSpec.weight.coerceIn(100, 900)),
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = mainFontSpec.alpha),
-                                modifier = Modifier.padding(14.dp),
-                            )
-                        }
+                        LiveFontStyleCard(
+                            mainSpec = mainFontSpec,
+                            modifier = Modifier.settingsSearchAnchor("键盘字体"),
+                        )
                         FontStyleSelectorCard(
                             title = "主字体",
                             value = FontStyleConfig(mainFontSpec.choice, mainFontSpec.sizeScale, mainFontSpec.weight, mainFontSpec.alpha),
@@ -583,6 +571,14 @@ private fun ThemeSettingsPage(
                             .settingsSearchAnchor("按键字号"),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        LiveKeyStyleCard(
+                            cornerRadiusDp = keyRadiusDp,
+                            borderOpacity = borderOpacity,
+                            borderColorMode = keyPrefs.keyBorderColorMode,
+                            glowEnabled = effectState.keyGlowEnabled,
+                            animationEnabled = effectState.keyAnimationEnabled,
+                            gapLightEnabled = effectState.gapLight.enabled,
+                        )
                         FontStyleSelectorCard(
                             title = "按键字体",
                             value = FontStyleConfig(keyFontSpec.choice, keyFontSpec.sizeScale, keyFontSpec.weight, keyFontSpec.alpha),
@@ -692,6 +688,13 @@ private fun ThemeSettingsPage(
                     },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LiveCornerWheelBubbleCard(
+                            cornerOpacity = keyPrefs.cornerHintOpacity,
+                            fullWidthBox = keyPrefs.fullWidthCharBox,
+                            fullWidthBoxOpacity = keyPrefs.fullWidthCharBoxOpacity,
+                            flickEffect = keyPrefs.flickVisualEffect,
+                            pressBubbleCornerDp = keyPrefs.pressBubbleCornerRadiusDp,
+                        )
                         FontStyleSelectorCard(
                             title = "角标、轮盘、气泡字体",
                             value = FontStyleConfig(cornerFontSpec.choice, cornerFontSpec.sizeScale, cornerFontSpec.weight, cornerFontSpec.alpha),
@@ -767,6 +770,7 @@ private fun ThemeSettingsPage(
                             .settingsSearchAnchor("候选字大小"),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        LiveCandidateBarStyleCard(candidateTextSizeSp = candidateTextSize)
                         CandidateTextSizeCard(candidateTextSize = candidateTextSize, modifier = Modifier.fillMaxWidth())
                         FontStyleSelectorCard(
                             title = "编码字体",

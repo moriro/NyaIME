@@ -54,4 +54,15 @@ class RimeFileCategoryTest {
         assertTrue(RimeFileClassifier.matchesFilter(dict, RimeFileQuickFilter.DICTIONARY, "cn_dicts"))
         assertFalse(RimeFileClassifier.matchesFilter(dict, RimeFileQuickFilter.DICTIONARY, "nonexistent"))
     }
+
+    @Test
+    fun textFormatsOpenDirectlyEditableWhileBinaryFormatsDoNot() {
+        assertTrue(RimeFileClassifier.isDirectlyEditable("default.custom.yaml"))
+        assertTrue(RimeFileClassifier.isDirectlyEditable("custom_phrase.txt"))
+        assertTrue(RimeFileClassifier.isDirectlyEditable("date.lua"))
+        assertTrue(RimeFileClassifier.isDirectlyEditable("8105.dict.yaml"))
+        assertFalse(RimeFileClassifier.isDirectlyEditable("rime_ice.prism.bin"))
+        assertFalse(RimeFileClassifier.isDirectlyEditable("rime-zh-hans.gram"))
+        assertFalse(RimeFileClassifier.isDirectlyEditable("rime.log"))
+    }
 }

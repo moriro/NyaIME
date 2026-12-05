@@ -1169,6 +1169,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 SettingsPreferences.KEY_LOCK_WORD_ORDER -> {
                     privacy.setLockWordOrder(SettingsPreferences.isLockWordOrder(this))
                 }
+                SettingsPreferences.KEY_CANDIDATE_COMMENT_CONTENT,
+                SettingsPreferences.KEY_CANDIDATE_COMMENT_MODE,
+                SettingsPreferences.KEY_SHOW_CANDIDATE_COMMENTS -> {
+                    com.kingzcheung.xime.gloss.CandidateGlossary.prepare(this@XimeInputMethodService)
+                    inputCommands.submit { withContext(Dispatchers.Main) { updateUI() } }
+                }
                 // 候选开关（繁体输出、表情、时间日期、符号名、希腊字母、生僻字、日文汉字、韩文汉字、粤语字、中英混输）：工具栏、菜单按钮或设置页一改就写进引擎，
                 // 正在打的拼音当场按新设置出候选，不用等下一个字母键（以前关了繁体直接点候选或空格，上屏的还是繁体）。
                 com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.TRADITIONAL_OUTPUT_KEY,
