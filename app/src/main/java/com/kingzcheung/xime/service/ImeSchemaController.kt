@@ -697,12 +697,15 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     private fun internalEditorLines(): EditorCursor.VisualLines? =
         service.uiState.value.inputTarget.takeIf { it.isInternal }?.editText()?.let(::InternalEditorLines)
 
-    /** 只有声明多行的文本框才交给宿主按视觉行移动；单行框里宿主的上下键可能移走焦点。 */
+    /** 多行文本框或自定义终端/WebView（TYPE_NULL）交给宿主按视觉行移动；单行框里宿主的上下键可能移走焦点。 */
     private fun editorIsMultiLine(): Boolean {
         val target = service.uiState.value.inputTarget
         val type = if (target.isInternal) target.editText()?.inputType else service.currentInputEditorInfo?.inputType
-        return type != null && type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT &&
-            type and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+        if (type == null) return false
+        if (type == android.text.InputType.TYPE_NULL) return true
+        return type and android.text.InputType.TYPE_MASK_CLASS == android.text.InputType.TYPE_CLASS_TEXT &&
+            (type and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0 ||
+                type and android.text.InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE != 0)
     }
 
     internal fun applyPageSizeSetting(schemaId: String) {

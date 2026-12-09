@@ -34,14 +34,21 @@ internal class DragOrderState(val list: LazyListState, initial: List<String>, va
     fun drag(delta: Float) { hasMoved = hasMoved || delta != 0f; top += delta; moveAcrossCards() }
     private fun moveAcrossCards() {
         val id = dragging ?: return
+        val from = order.indexOf(id)
+        if (from < 0) return
         val pointer = top + grabOffset
-        val item = list.layoutInfo.visibleItemsInfo.firstOrNull {
-            it.key != id && it.key in order && pointer >= it.offset && pointer <= it.offset + it.size
-        } ?: return
-        val from = order.indexOf(id); val to = order.indexOf(item.key)
-        if (from >= 0 && to >= 0 && (to > from && pointer >= item.offset + item.size / 2f ||
-                    to < from && pointer <= item.offset + item.size / 2f)) {
-            order = order.toMutableList().apply { add(to, removeAt(from)) }
+        val visibleByKey = list.layoutInfo.visibleItemsInfo.associateBy { it.key }
+        // 按相邻项中心线触发换位，消除 spacedBy 间距死区导致拖动卡顿的问题。
+        val nextId = order.getOrNull(from + 1)
+        val nextItem = nextId?.let { visibleByKey[it] }
+        if (nextItem != null && pointer >= nextItem.offset + nextItem.size / 2f) {
+            order = order.toMutableList().apply { add(from + 1, removeAt(from)) }
+            return
+        }
+        val prevId = order.getOrNull(from - 1)
+        val prevItem = prevId?.let { visibleByKey[it] }
+        if (prevItem != null && pointer <= prevItem.offset + prevItem.size / 2f) {
+            order = order.toMutableList().apply { add(from - 1, removeAt(from)) }
         }
     }
     fun edgeSpeed(edge: Float): Float {

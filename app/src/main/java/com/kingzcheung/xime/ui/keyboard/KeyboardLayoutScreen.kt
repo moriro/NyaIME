@@ -67,6 +67,7 @@ fun KeyboardLayoutScreen(
     else KeyboardThemes.getSpecialKeyTextColor(uiState.themeId, false)
     val kbShadow = KeysConfigHelper.getKeyboardShadow()
     val kbKey = KeysConfigHelper.getKeyboardKeyConfig()
+    val effectiveKeyCornerDp = LocalKeyCornerRadius.current
     val accentColor = KeyboardThemes.getAccentColor(uiState.themeId, uiState.isDarkTheme)
 
 
@@ -129,7 +130,7 @@ fun KeyboardLayoutScreen(
                         shadowEnabled = kbShadow.enabled,
                         shadowElevation = kbShadow.elevation.dp,
                         shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
+                        keyCornerRadius = effectiveKeyCornerDp,
                         keySpacingX = kbKey.spacingFor("japanese_kana").first?.dp,
                         keySpacingY = kbKey.spacingFor("japanese_kana").second?.dp,
                         isFloatingMode = uiState.isFloatingMode,
@@ -176,7 +177,7 @@ fun KeyboardLayoutScreen(
                     shadowEnabled = kbShadow.enabled,
                     shadowElevation = kbShadow.elevation.dp,
                     shadowShapeRadius = kbShadow.shapeRadius.dp,
-                    keyCornerRadius = kbKey.cornerRadius.dp,
+                    keyCornerRadius = effectiveKeyCornerDp,
                     keySpacingX = spacing.first?.dp,
                     keySpacingY = spacing.second?.dp,
                     modifier = modifier,
@@ -201,7 +202,7 @@ fun KeyboardLayoutScreen(
                     shadowEnabled = kbShadow.enabled,
                     shadowElevation = kbShadow.elevation.dp,
                     shadowShapeRadius = kbShadow.shapeRadius.dp,
-                    keyCornerRadius = kbKey.cornerRadius.dp,
+                    keyCornerRadius = effectiveKeyCornerDp,
                     keySpacingX = kbKey.spacingFor("symbol").first?.dp,
                     keySpacingY = kbKey.spacingFor("symbol").second?.dp,
                     modifier = modifier,
@@ -222,7 +223,7 @@ fun KeyboardLayoutScreen(
                     shadowEnabled = kbShadow.enabled,
                     shadowElevation = kbShadow.elevation.dp,
                     shadowShapeRadius = kbShadow.shapeRadius.dp,
-                    keyCornerRadius = kbKey.cornerRadius.dp,
+                    keyCornerRadius = effectiveKeyCornerDp,
                     keySpacingX = kbKey.spacingFor("stroke").first?.dp,
                     keySpacingY = kbKey.spacingFor("stroke").second?.dp,
                     modifier = modifier,
@@ -254,7 +255,7 @@ fun KeyboardLayoutScreen(
                         shadowEnabled = kbShadow.enabled,
                         shadowElevation = kbShadow.elevation.dp,
                         shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
+                        keyCornerRadius = effectiveKeyCornerDp,
                         keySpacingX = kbKey.spacingFor("t9").first?.dp,
                         keySpacingY = kbKey.spacingFor("t9").second?.dp,
                         modifier = modifier,

@@ -379,7 +379,11 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
     fun moveLine(ic: InputConnection, direction: Int, selecting: Boolean = false, multiLine: Boolean = false,
         lines: VisualLines? = null): Boolean {
         if (direction == 0) return false
-        if (lines != null || !multiLine) return moveVertical(ic, direction, selecting, lines)
+        if (lines != null || !multiLine) {
+            val moved = moveVertical(ic, direction, selecting, lines)
+            if (moved || lines != null || snapshot(ic) != null) return moved
+            // 未知/自定义编辑器（snapshot 为 null）：退回宿主 DPAD 上下移动。
+        }
         val key = if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
         return sendHostMove(ic, key, selecting, guardEdge = true)
     }
@@ -421,7 +425,8 @@ internal class EditorCursor(private val clock: () -> Long = { System.nanoTime() 
             val adjacent = runCatching {
                 if (backwards) ic.getTextBeforeCursor(1, 0) else ic.getTextAfterCursor(1, 0)
             }.getOrNull()
-            if (adjacent.isNullOrEmpty()) return false
+            // adjacent == null 表示宿主不支持读取周围文本（如终端 / WebView），仍发送方向键；仅在明确返回空串时防出界。
+            if (adjacent != null && adjacent.isEmpty()) return false
         }
         return sendKeyPair(ic, key, selecting)
     }

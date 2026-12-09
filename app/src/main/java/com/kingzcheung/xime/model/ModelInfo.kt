@@ -39,7 +39,9 @@ data class ModelInfo(
     val description: String,
     val category: ModelCategory,
     val versions: List<ModelVersion> = emptyList(),
-    val size: String = ""
+    val size: String = "",
+    val author: String = "",
+    val sourceUrl: String = "",
 ) {
     /** 默认取第一个版本（索引中第一个为最新）。 */
     fun resolvedVersion(): ModelVersion? = versions.firstOrNull()

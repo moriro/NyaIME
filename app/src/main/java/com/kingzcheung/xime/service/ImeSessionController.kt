@@ -589,7 +589,8 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         // 日文的全角英数是常用写法，仍由引擎整段转成全角。
         val language = InputLanguage.forSchema(service.rimeEngine.getCurrentSchema())
         val japanese = language == InputLanguage.JAPANESE
-        service.rimeEngine.setOption(FULL_SHAPE_ASCII_OPTION, japanese)
+        val autoFull = SettingsPreferences.isAutoFullWidthEnabled(service)
+        service.rimeEngine.setOption(FULL_SHAPE_ASCII_OPTION, japanese || autoFull)
         // 英文单词方案不开 ascii 也是英文：和英文模式一样固定半角，不随中文的全角选择。
         if (asciiMode || language == InputLanguage.ENGLISH) {
             service.rimeEngine.setOption("full_shape", false)
@@ -597,11 +598,12 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
         }
         if (!SettingsPreferences.hasPunctuationFullWidth(service)) {
             service.rimeEngine.setOption("ascii_punct", false)
+            service.rimeEngine.setOption("full_shape", autoFull)
             return
         }
         val full = SettingsPreferences.punctuationFullWidth(service, true)
         service.rimeEngine.setOption("ascii_punct", !full)
-        service.rimeEngine.setOption("full_shape", full)
+        service.rimeEngine.setOption("full_shape", full || autoFull)
     }
 
     /**

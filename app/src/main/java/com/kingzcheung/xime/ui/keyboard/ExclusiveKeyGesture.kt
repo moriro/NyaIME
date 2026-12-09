@@ -177,6 +177,8 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         val down = handover ?: awaitNewDown()
         handover = null
         val actions = currentActions()
+        val letter = !actions.freeDirection && actions.octaChoices.isEmpty() &&
+            actions.text.length == 1 && actions.text[0].lowercaseChar() in 'a'..'z'
         val swipeThreshold = actions.verticalThresholdDp.dp.toPx()
         val horizontalThreshold = actions.horizontalThresholdDp.dp.toPx()
         down.consume()
@@ -280,17 +282,26 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
         try {
             while (true) {
                 val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                // 父层只接管旧指时，这一帧的新 DOWN 下一帧就找不到了。
+                val replacement = event.changes.firstOrNull { it.id != down.id && it.changedToDown() && !it.isConsumed }
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || press.invalidated) {
+                    handover = replacement
+                    break
+                }
                 lastAt = change.uptimeMillis
                 if (settled) {
                     // 字已经出过。同一个键上又按下一根手指时照旧换手，否则等这根手指抬起。
                     change.consume()
-                    handover = event.changes.firstOrNull { it.id != down.id && it.changedToDown() && !it.isConsumed }
+                    handover = replacement
                     if (!change.pressed || handover != null) break
                     continue
                 }
                 if (change.isConsumed) {
                     if (outcome != Outcome.LONG) outcome = Outcome.NONE_TAKEN
+                    // 只接管仍按住的旧指，不连带取消另一根手指已经完成的点按。系统取消不补字。
+                    if (change.pressed || replacement != null) press.releaseFollowing()
+                    handover = replacement
                     break
                 }
                 val dx = change.position.x - down.position.x
@@ -356,6 +367,10 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     (if (actions.octaChoices.isNotEmpty()) kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > swipeThreshold else maxOf(abs(dx), abs(dy)) > swipeThreshold)
                 crossedSwipeThreshold = if (actions.freeDirection || actions.octaChoices.isNotEmpty()) outsideCentre
                     else crossedSwipeThreshold || up || downSwipe || left || right || blockedUp || blockedDown
+                press.swipeScope = if (letter && !slid && !longPressed && !crossedSwipeThreshold && verticalDrag != null)
+                    gestureScope else null
+                // 已经滑出符号，先交付等待的字母，符号仍在松手时输入。
+                if (crossedSwipeThreshold || slid) press.releaseFollowing()
                 if (longPressed && items.isNotEmpty()) {
                     selectedIndex = if (menuUseNearest && menuCellWidth > 0f) {
                         KeyboardKeyMetrics.longPressNearestIndex(
@@ -390,13 +405,18 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         ) else null))
                 }
                 // 长按菜单正在选时不换手，保持原来的选择。
-                val nextDown = if (longPressed) null
-                    else event.changes.firstOrNull { it.id != down.id && it.changedToDown() && !it.isConsumed }
+                val nextDown = if (longPressed) null else replacement
                 if (!change.pressed || nextDown != null) {
                     change.consume()
                     handover = nextDown
-                    KeyPressOrder.settleOlderThan(press)
                     val tap = if (nextDown != null) Outcome.TAP_HANDOVER else Outcome.TAP
+                    val plainTap = !crossedSwipeThreshold && (actions.freeDirection || actions.octaChoices.isNotEmpty() || abs(dx) < horizontalCancelThreshold)
+                    if (letter && !longPressed && !slid && !reserveDragForGlide && plainTap &&
+                        KeyPressOrder.deferLetterTap(press, gestureScope) { actions.onTap() }) {
+                        outcome = tap
+                        break
+                    }
+                    KeyPressOrder.settleOlderThan(press)
                     outcome = when {
                         longPressed -> { items.getOrNull(selectedIndex)?.let { actions.onLongPressSelect?.invoke(it) }; Outcome.LONG }
                         slid -> { actions.slideRelease?.invoke(); Outcome.SLIDE }
@@ -411,11 +431,12 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                         reserveDragForGlide && moved ->
                             if (glideDriftIsTap(down.position, change.position, size.width.toFloat(), size.height.toFloat(),
                                     viewConfiguration.touchSlop, letterGlide)) { actions.onTap(); tap } else Outcome.NONE_DRIFT
-                        !crossedSwipeThreshold && (actions.freeDirection || actions.octaChoices.isNotEmpty() || abs(dx) < horizontalCancelThreshold) -> { actions.onTap(); tap }
+                        plainTap -> { actions.onTap(); tap }
                         // 没出字：滑过了阈值（那个方向没有动作），或者横着拖出了取消的距离。
                         crossedSwipeThreshold -> Outcome.NONE_BLOCKED
                         else -> Outcome.NONE_FAR
                     }
+                    press.releaseFollowing()
                     break
                 }
                 // Reserve paired-letter drags before the whole-keyboard cursor's
@@ -427,6 +448,7 @@ internal suspend fun PointerInputScope.detectExclusiveKeyGestures(
                     val finalChange = awaitPointerEvent(PointerEventPass.Final)
                         .changes.firstOrNull { it.id == down.id }
                     if (finalChange == null || finalChange.isConsumed) {
+                        if (finalChange?.pressed == true) press.releaseFollowing()
                         if (finalChange != null) outcome = Outcome.NONE_TAKEN
                         break
                     }

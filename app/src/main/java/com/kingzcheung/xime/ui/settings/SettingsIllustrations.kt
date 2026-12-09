@@ -647,7 +647,7 @@ internal fun LiquidGlassStrengthChoice(
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STANDARD -> "原来的样子：按键一道细亮边。"
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONG -> "按键边缘像透镜，带一点彩虹色。"
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STRONGEST -> "透镜更宽，彩虹色和高光更明显。"
-            } + "模糊和透明度不跟着变。", style = MaterialTheme.typography.bodySmall,
+            } + "模糊和不透明度不跟着变。", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             when (current) {
                 com.kingzcheung.xime.ui.theme.LiquidGlassStrength.STANDARD -> Unit

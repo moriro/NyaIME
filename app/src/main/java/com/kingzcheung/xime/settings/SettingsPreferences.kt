@@ -105,6 +105,22 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_SYMBOL_AUTO_EXPAND, enabled).apply()
     }
 
+    /** 符号面板记住上次拖拽/展开停驻的高度（dp）；默认关。 */
+    const val KEY_SYMBOL_REMEMBER_EXPANDED_HEIGHT = "symbol_remember_expanded_height"
+    fun isSymbolRememberExpandedHeightEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_SYMBOL_REMEMBER_EXPANDED_HEIGHT, false)
+    fun setSymbolRememberExpandedHeightEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_SYMBOL_REMEMBER_EXPANDED_HEIGHT, enabled).apply()
+    }
+
+    /** 符号面板上次停驻的高度（dp）；<= 0 表示未记录。 */
+    const val KEY_SYMBOL_REMEMBERED_HEIGHT_DP = "symbol_remembered_height_dp"
+    fun getSymbolRememberedHeightDp(context: Context): Int =
+        getPrefs(context).getInt(KEY_SYMBOL_REMEMBERED_HEIGHT_DP, 0)
+    fun setSymbolRememberedHeightDp(context: Context, heightDp: Int) {
+        getPrefs(context).edit().putInt(KEY_SYMBOL_REMEMBERED_HEIGHT_DP, heightDp.coerceAtLeast(0)).apply()
+    }
+
     /**
      * 回车发送：应用自己把回车设成发送时（微信「回车键发送消息」等），普通回车直接发送、键面写发送；
      * 默认关 = 回车换行、Ctrl+回车发送（用户 11-05）。见 EnterKeyAction。
@@ -277,13 +293,41 @@ object SettingsPreferences {
         getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW, enabled).apply()
     }
 
-    /** 「数字行和字母一样高」（#444，默认开）：数字行和字母行一样高，键盘总高不变，每排一样分。 */
+    /** 「数字行和字母一样高」（#444，默认开）以及新版百分比高度（50%..120%）。 */
     const val KEY_NUMBER_ROW_FULL_HEIGHT = "number_row_full_height"
+    const val KEY_NUMBER_ROW_HEIGHT_PERCENT = "number_row_height_percent"
 
-    fun isNumberRowFullHeight(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, true)
+    fun numberRowHeightPercent(context: Context): Int {
+        val prefs = getPrefs(context)
+        return if (prefs.contains(KEY_NUMBER_ROW_HEIGHT_PERCENT)) {
+            prefs.getInt(KEY_NUMBER_ROW_HEIGHT_PERCENT, 100).coerceIn(50, 120)
+        } else if (prefs.getBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, true)) {
+            100
+        } else {
+            80
+        }
+    }
+
+    fun setNumberRowHeightPercent(context: Context, percent: Int) {
+        val snapped = (((percent.coerceIn(50, 120) + 2) / 5) * 5).coerceIn(50, 120)
+        getPrefs(context).edit()
+            .putInt(KEY_NUMBER_ROW_HEIGHT_PERCENT, snapped)
+            .putBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, snapped >= 95)
+            .apply()
+    }
+
+    fun isNumberRowFullHeight(context: Context): Boolean = numberRowHeightPercent(context) >= 95
 
     fun setNumberRowFullHeight(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_NUMBER_ROW_FULL_HEIGHT, enabled).apply()
+        setNumberRowHeightPercent(context, if (enabled) 100 else 80)
+    }
+
+    const val KEY_AUTO_FULL_WIDTH = "auto_full_width"
+
+    fun isAutoFullWidthEnabled(context: Context): Boolean = getPrefs(context).getBoolean(KEY_AUTO_FULL_WIDTH, false)
+
+    fun setAutoFullWidthEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_AUTO_FULL_WIDTH, enabled).apply()
     }
 
     const val KEY_NUMBER_PAD_TOP_789 = "number_pad_top_789"
@@ -360,24 +404,51 @@ object SettingsPreferences {
     }
 
     private const val KEY_MENU_BUTTONS = "menu_buttons"
+    private const val KEY_BOTTOM_BUTTONS = "bottom_buttons"
+    const val KEY_BOTTOM_ROW_ENABLED = "bottom_row_enabled"
 
-    /** 菜单与工具栏共用一组入口；读出时去掉已在工具栏上的项，并保证“设置”可达。 */
+    fun isBottomRowEnabled(context: Context): Boolean =
+        getPrefs(context).getBoolean(KEY_BOTTOM_ROW_ENABLED, false) ||
+            !getPrefs(context).getString(KEY_BOTTOM_BUTTONS, null).isNullOrBlank()
+
+    fun setBottomRowEnabled(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_BOTTOM_ROW_ENABLED, enabled).apply()
+    }
+
+    fun getBottomButtons(context: Context): List<String> {
+        val toolbar = getToolbarButtons(context)
+        val menuRaw = getPrefs(context).getString(KEY_MENU_BUTTONS, null)?.split(",")?.filter { it.isNotEmpty() }
+            ?: com.kingzcheung.xime.keyboard.QuickActionLayout.defaultMenu(toolbar)
+        val bottomRaw = getPrefs(context).getString(KEY_BOTTOM_BUTTONS, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
+        return com.kingzcheung.xime.keyboard.QuickActionLayout.normalize(toolbar, menuRaw, bottomRaw).bottom
+    }
+
+    fun setBottomButtons(context: Context, buttons: List<String>) {
+        val normalized = com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(buttons)
+        getPrefs(context).edit()
+            .putString(KEY_BOTTOM_BUTTONS, normalized.joinToString(","))
+            .putBoolean(KEY_BOTTOM_ROW_ENABLED, normalized.isNotEmpty())
+            .apply()
+    }
+
+    /** 菜单与工具栏（上/下）共用一组入口；读出时去掉已在上/下工具栏上的项，并保证“设置”可达。 */
     fun getMenuButtons(context: Context): List<String> {
         val toolbar = getToolbarButtons(context)
+        val bottomRaw = getPrefs(context).getString(KEY_BOTTOM_BUTTONS, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
         restoreFullShapeMenuItemOnce(context, toolbar)
         // 悬浮、简繁：放在全角/半角后面（不在菜单里就放在“排列”前），与新装默认菜单同一位置。
         var after = com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE.id
         com.kingzcheung.xime.keyboard.QuickActionLayout.MENU_TOGGLES_1031.forEach {
-            insertMenuItemOnce(context, toolbar, it.id, "quick_actions_${it.id}_inserted", after)
+            insertMenuItemOnce(context, toolbar + bottomRaw, it.id, "quick_actions_${it.id}_inserted", after)
             after = it.id
         }
         com.kingzcheung.xime.keyboard.ToolbarButton.LAYOUT_GESTURES.forEach {
-            insertMenuItemOnce(context, toolbar, it.id, "quick_actions_${it.id}_inserted")
+            insertMenuItemOnce(context, toolbar + bottomRaw, it.id, "quick_actions_${it.id}_inserted")
         }
         val raw = getPrefs(context).getString(KEY_MENU_BUTTONS, null)
         val menu = raw?.split(",")?.filter { it.isNotEmpty() }
             ?: com.kingzcheung.xime.keyboard.QuickActionLayout.defaultMenu(toolbar)
-        return com.kingzcheung.xime.keyboard.QuickActionLayout.normalize(toolbar, menu).menu
+        return com.kingzcheung.xime.keyboard.QuickActionLayout.normalize(toolbar, menu, bottomRaw).menu
     }
 
     /**
@@ -431,7 +502,8 @@ object SettingsPreferences {
         if (fresh.isEmpty()) return false
         val toolbar = getToolbarButtons(context)
         val menu = getMenuButtons(context)
-        val updated = com.kingzcheung.xime.keyboard.QuickActionLayout.withPluginButtons(toolbar, menu, fresh)
+        val bottom = getBottomButtons(context)
+        val updated = com.kingzcheung.xime.keyboard.QuickActionLayout.withPluginButtons(toolbar, menu, fresh, bottom)
         val editor = prefs.edit().putString(KEY_PLUGIN_BUTTONS_PLACED, (placed + fresh).joinToString(","))
         if (updated != menu) editor.putString(KEY_MENU_BUTTONS, updated.joinToString(","))
         editor.apply()
@@ -451,7 +523,7 @@ object SettingsPreferences {
         // 字幕插件的按钮是内置的 caption：卸载时一起拿掉，再装上时放回菜单「排列」前。
         val caption = pluginId == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID
         val gone = buttonIds.toSet() + listOfNotNull(com.kingzcheung.xime.ui.caption.CaptionPlugin.BUTTON_ID.takeIf { caption })
-        for (key in listOf(KEY_TOOLBAR_BUTTONS, KEY_MENU_BUTTONS, KEY_PLUGIN_BUTTONS_PLACED)) {
+        for (key in listOf(KEY_TOOLBAR_BUTTONS, KEY_MENU_BUTTONS, KEY_BOTTOM_BUTTONS, KEY_PLUGIN_BUTTONS_PLACED)) {
             val raw = prefs.getString(key, null) ?: continue
             val ids = raw.split(",").filter { it.isNotEmpty() }
             val kept = ids.filter { it !in gone }
@@ -466,14 +538,18 @@ object SettingsPreferences {
     /** 插件按钮现在在哪：设置里「用法」那一行照这个写。 */
     fun pluginButtonPlace(context: Context, id: String): String = when (id) {
         in getToolbarButtons(context) -> "toolbar"
+        in getBottomButtons(context) -> "bottom"
         in getMenuButtons(context) -> "menu"
         else -> "unused"
     }
 
     fun setQuickActions(context: Context, layout: com.kingzcheung.xime.keyboard.QuickActionLayout) {
+        val bottom = com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(layout.bottom)
         getPrefs(context).edit()
             .putString(KEY_TOOLBAR_BUTTONS, com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(layout.toolbar).joinToString(","))
-            .putString(KEY_MENU_BUTTONS, layout.menu.joinToString(","))
+            .putString(KEY_MENU_BUTTONS, com.kingzcheung.xime.keyboard.ToolbarButton.normalizeIds(layout.menu).joinToString(","))
+            .putString(KEY_BOTTOM_BUTTONS, bottom.joinToString(","))
+            .putBoolean(KEY_BOTTOM_ROW_ENABLED, bottom.isNotEmpty())
             .apply()
     }
 

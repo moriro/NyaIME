@@ -724,7 +724,7 @@ internal fun KeySoundStyleSetting() {
         } + 4.dp + 32.dp + 6.dp + 4.dp
         Row(modifier = Modifier.fillMaxWidth().height(maxOf(104.dp, rowHeight)),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(Triple("mahjong", "Rain75 紫薇轴", "▣" to "默认 · 线性轴"), Triple("default", "经典音色", "♪" to "屏幕键盘原音")).forEach { (value, label, art) ->
+            listOf(Triple("mahjong", "Rain75 紫薇轴", "▣" to "线性轴"), Triple("default", "经典音色", "♪" to "屏幕键盘原音")).forEach { (value, label, art) ->
                 IllustratedChoiceCard(label, style == value, onClick = {
                     style = value
                     prefs.edit().putString(key, value).apply()

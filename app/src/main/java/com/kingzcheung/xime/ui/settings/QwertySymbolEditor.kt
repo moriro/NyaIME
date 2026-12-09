@@ -14,6 +14,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
@@ -104,6 +106,7 @@ private fun QwertySymbolEditorInternal(
     var savingNewPreset by remember { mutableStateOf(false) }
     var editingUserPreset by remember { mutableStateOf<CustomKeySymbols.UserPreset?>(null) }
     var sideReset by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var embeddedPanelSelected by rememberSaveable { mutableStateOf(false) }
 
     val boardTag = when {
         fourteen -> "k14"
@@ -113,7 +116,7 @@ private fun QwertySymbolEditorInternal(
     }
 
     fun back() { if (!busy) onBack() }
-    if (!embedded) BackHandler { back() }
+    if (!embedded) BackHandler { back() } else BackHandler(enabled = embeddedPanelSelected) { embeddedPanelSelected = false; editing = null; message = "" }
 
     LaunchedEffect(english, merged, variant, reload) {
         swipes = if (merged == null) LetterSwipeBindings.load(context, english) else emptyMap()
@@ -301,23 +304,33 @@ private fun QwertySymbolEditorInternal(
             val customIndex = if (symbolPanelTab) -1 else customLayouts.indexOfFirst { it.id == merged }
             val symbolPanelIndex = 3 + customLayouts.size + sideTargets.size
             if (embedded) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = !english,
-                        onClick = { changeTab(false, null, null, false) },
-                        enabled = !busy,
-                        label = { Text("中文主面板") },
-                    )
-                    FilterChip(
-                        selected = english,
-                        onClick = { changeTab(true, null, null, false) },
-                        enabled = !busy,
-                        label = { Text("英文主面板") },
-                    )
+                if (embeddedPanelSelected) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !busy) {
+                                embeddedPanelSelected = false
+                                editing = null
+                                message = ""
+                            }
+                            .testTag("main-panel-ext-back"),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "返回面板列表", modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "${if (english) "英文" else "中文"} / $tabName",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text("切换面板", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
             } else {
                 PrimaryScrollableTabRow(
@@ -345,7 +358,61 @@ private fun QwertySymbolEditorInternal(
                 }
             }
 
-            if (symbolPanelTab) {
+            if (embedded && !embeddedPanelSelected) {
+                @Composable
+                fun panelEntryRow(title: String, subtitle: String, tag: String, onSelect: () -> Unit) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !busy, onClick = onSelect)
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                            .testTag(tag),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(title, style = MaterialTheme.typography.bodyLarge)
+                            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                SettingsSection(title = "中文") {
+                    panelEntryRow("26 键", "标准全键盘（字母、数字行、功能键）", "ext-panel:zh:26") {
+                        changeTab(false, null, null, false)
+                        embeddedPanelSelected = true
+                    }
+                    HorizontalDivider()
+                    panelEntryRow("14 键", "双字母大键扩展符号与左右滑", "ext-panel:zh:14") {
+                        changeTab(false, null, FOURTEEN, false)
+                        embeddedPanelSelected = true
+                    }
+                    customLayouts.filter { it.targetLanguages.isEmpty() || "zh" in it.targetLanguages }.forEach { layout ->
+                        HorizontalDivider()
+                        panelEntryRow(layout.name, if (layout.fullPanel) "自建全键盘面板" else "自建面板", "ext-panel:zh:${layout.id}") {
+                            changeTab(false, null, layout.id, false)
+                            embeddedPanelSelected = true
+                        }
+                    }
+                }
+                SettingsSection(title = "英文") {
+                    panelEntryRow("26 键", "英文主键盘（字母、数字行、标点）", "ext-panel:en:26") {
+                        changeTab(true, null, null, false)
+                        embeddedPanelSelected = true
+                    }
+                    customLayouts.filter { it.targetLanguages.isEmpty() || "en" in it.targetLanguages }.forEach { layout ->
+                        HorizontalDivider()
+                        panelEntryRow(layout.name, if (layout.fullPanel) "自建全键盘面板" else "自建面板", "ext-panel:en:${layout.id}") {
+                            changeTab(true, null, layout.id, false)
+                            embeddedPanelSelected = true
+                        }
+                    }
+                }
+            } else if (symbolPanelTab) {
                 SymbolPanelTabEditor(showPanelToggles = false)
             } else if (side != null) {
                 SideSymbolEditor(side, onResetReady = { sideReset = it })
@@ -555,7 +622,7 @@ private fun QwertySymbolEditorInternal(
                         onClick = { choosingPreset = true; message = "" },
                         enabled = loaded && !busy,
                         modifier = Modifier.testTag("symbol-presets"),
-                    ) { Text("预设方案") }
+                    ) { Text(if (embedded) "预设" else "预设方案") }
                 }
             }
 
@@ -736,14 +803,13 @@ private fun QwertySymbolEditorInternal(
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = editCode,
-                        onValueChange = { editCode = it },
-                        label = { Text("方案代码") },
-                        textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
-                        minLines = 8,
-                        maxLines = 14,
-                        modifier = Modifier.fillMaxWidth(),
+                    NumberedSearchableEditor(
+                        text = editCode,
+                        onTextChange = { editCode = it },
+                        editable = true,
+                        isYaml = false,
+                        placeholderQuery = "搜索按键…",
+                        modifier = Modifier.fillMaxWidth().height(240.dp),
                     )
                     if (parsed.errors.isNotEmpty()) {
                         Text(parsed.errors.first(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
@@ -1042,13 +1108,13 @@ private fun KeySymbolCodeDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("每行 key = value，# 为注释。前 4 项对应左/上/右/下拂动（空位用 \\cyNone），其余为长按气泡。",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it; copiedHint = false },
-                    textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
-                    minLines = 10,
-                    maxLines = 16,
-                    modifier = Modifier.fillMaxWidth().testTag("symbol-code-input"),
+                NumberedSearchableEditor(
+                    text = code,
+                    onTextChange = { code = it; copiedHint = false },
+                    editable = true,
+                    isYaml = false,
+                    placeholderQuery = "搜索按键或符号…",
+                    modifier = Modifier.fillMaxWidth().height(260.dp).testTag("symbol-code-input"),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = {

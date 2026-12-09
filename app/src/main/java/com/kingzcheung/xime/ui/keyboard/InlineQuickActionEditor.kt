@@ -58,6 +58,8 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         private set
     var menu by mutableStateOf<List<String>>(emptyList())
         private set
+    var bottom by mutableStateOf<List<String>>(emptyList())
+        private set
     var unused by mutableStateOf<List<String>>(emptyList())
         private set
     var dragging by mutableStateOf<String?>(null)
@@ -70,10 +72,11 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     var dragFromToolbar by mutableStateOf(false)
         private set
     private var grabOffset = Offset.Zero
-    private var original = QuickActionLayout(emptyList(), emptyList())
+    private var original = QuickActionLayout(emptyList(), emptyList(), emptyList())
     private var hidden = emptySet<String>()
     private var dragStartToolbar = emptyList<String>()
     private var dragStartMenu = emptyList<String>()
+    private var dragStartBottom = emptyList<String>()
     private var lastHover: String? = null
     private var toolbarSize = androidx.compose.ui.geometry.Size.Zero
     private var menuSize = androidx.compose.ui.geometry.Size.Zero
@@ -85,14 +88,18 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     var rootCoordinates: LayoutCoordinates? = null
     var toolbarArea = Rect.Zero
     var menuArea = Rect.Zero
+    var bottomArea = Rect.Zero
+    var unusedArea = Rect.Zero
 
     fun start(saved: QuickActionLayout, visibleToolbar: List<String>, visibleMenu: List<String>,
-        available: List<String> = emptyList()) {
+        visibleBottom: List<String> = emptyList(), available: List<String> = emptyList()) {
         original = saved
+        availableIds = available.distinct()
         toolbar = visibleToolbar
         menu = visibleMenu
-        unused = available.distinct().filter { it !in saved.toolbar && it !in saved.menu }
-        hidden = (saved.toolbar + saved.menu).toSet() - (toolbar + menu).toSet()
+        bottom = visibleBottom
+        unused = availableIds.filter { it !in saved.toolbar && it !in saved.menu && it !in saved.bottom }
+        hidden = (saved.toolbar + saved.menu + saved.bottom).toSet() - (toolbar + menu + bottom).toSet()
         bounds.clear()
         coordinates.clear()
         owners.clear()
@@ -105,6 +112,24 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         active = true
     }
 
+    private var availableIds: List<String> = emptyList()
+
+    /** 重置工具栏与菜单排列为默认配置，并把剩余项收进「隐藏」。 */
+    fun reset() {
+        if (!active || dragging != null) return
+        val visibleSet = (toolbar + menu + bottom + unused).toSet()
+        val defBar = ToolbarButton.DEFAULT_VISIBLE.map { it.id }.filter { it in visibleSet }
+        val defMenu = QuickActionLayout.defaultMenu(defBar).filter { it in visibleSet && it !in defBar }
+        val bar = defBar.ifEmpty { toolbar }
+        val nextMenu = defMenu
+        val nextUnused = availableIds.filter { it !in bar && it !in nextMenu && it !in hidden }
+        orderRevision++
+        toolbar = bar
+        menu = nextMenu
+        bottom = emptyList()
+        unused = nextUnused
+    }
+
     /** Hidden entries remain in the editor and rejoin the end of the visible menu. */
     fun toggleVisibility(id: String) {
         if (!active || dragging != null) return
@@ -112,23 +137,25 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         if (id == QuickActionLayout.PINNED && id !in unused) return
         when (id) {
             in menu -> { menu = menu - id; unused = unused + id }
+            in bottom -> { bottom = bottom - id; unused = unused + id }
             in unused -> { unused = unused - id; menu = menu + id }
         }
     }
 
     fun finish(): QuickActionLayout {
-        val result = QuickActionLayout.restoreHidden(QuickActionLayout(toolbar, menu), original, hidden)
+        val result = QuickActionLayout.restoreHidden(QuickActionLayout(toolbar, menu, bottom), original, hidden)
         cancel()
         return result
     }
 
     fun cancel() {
         active = false; dragging = null; bounds.clear(); coordinates.clear(); owners.clear()
+        bottomArea = Rect.Zero
         motions.values.forEach { it.job?.cancel() }; motions.clear()
     }
     fun register(id: String, rect: Rect) {
         bounds[id] = rect
-        if (id in toolbar) toolbarSize = rect.size else if (id in menu) menuSize = rect.size
+        if (id in toolbar || id in bottom) toolbarSize = rect.size else if (id in menu) menuSize = rect.size
     }
     fun registerMenuSize(rect: Rect) { if (rect.width > 0 && rect.height > 0) menuSize = rect.size }
     fun register(id: String, layout: LayoutCoordinates, owner: Any) {
@@ -157,9 +184,11 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         val entry = bounds.entries.firstOrNull { it.value.contains(point) }
         dragging = entry?.key
         if (entry != null) {
-            dragFromToolbar = entry.key in toolbar
+            dragFromToolbar = entry.key in toolbar || entry.key in bottom
             dragStartToolbar = toolbar
             dragStartMenu = menu
+            dragStartBottom = bottom
+            dragStartUnused = unused
             lastHover = null
             val root = rootCoordinates?.takeIf { it.isAttached }
             val item = coordinates[entry.key]?.takeIf { it.isAttached }
@@ -180,15 +209,18 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     } ?: point
     fun dragTopLeft(): Offset = toLocal(pointer) - grabOffset
     fun motionFor(id: String): QuickActionMotion = motions.getOrPut(id) { QuickActionMotion() }
+    private var dragStartUnused = emptyList<String>()
+
     fun cancelDrag() {
-        if (dragging != null) { toolbar = dragStartToolbar; menu = dragStartMenu }
+        if (dragging != null) { toolbar = dragStartToolbar; menu = dragStartMenu; bottom = dragStartBottom; unused = dragStartUnused }
         dragging = null
         lastHover = null
     }
     fun drop(point: Offset) {
         if (point != pointer) move(point)
         val onItem = bounds.values.any { it.inflate(minOf(it.width, it.height) * .3f).contains(point) }
-        if (!onItem && !toolbarArea.contains(point) && !menuArea.contains(point)) { cancelDrag(); return }
+        if (!onItem && !toolbarArea.contains(point) && !menuArea.contains(point) &&
+            !bottomArea.contains(point) && !unusedArea.contains(point)) { cancelDrag(); return }
         dragging = null
         lastHover = null
     }
@@ -198,11 +230,47 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
             ?: bounds.entries.filter { (_, rect) -> rect.inflate(minOf(rect.width, rect.height) * .3f).contains(point) }
                 .minByOrNull { (_, rect) -> (rect.center - point).getDistanceSquared() }?.key
         if (target == source) { lastHover = null; return }
-        if (target != null || toolbarArea.contains(point) || menuArea.contains(point)) {
-            val inToolbar = if (target != null) target in toolbar else toolbarArea.contains(point)
-            if (dragFromToolbar != inToolbar) {
-                val size = if (inToolbar) {
-                    val raw = toolbarSize.takeIf { it.width > 0f } ?: androidx.compose.ui.geometry.Size(toolbarArea.height, toolbarArea.height)
+        val inToolbarArea = toolbarArea.contains(point)
+        val inBottomArea = bottomArea.contains(point)
+        val inMenuArea = menuArea.contains(point)
+        val inUnusedArea = unusedArea.contains(point)
+        if (target != null || inToolbarArea || inMenuArea || inBottomArea || inUnusedArea) {
+            val destZone = when {
+                target != null && target in toolbar -> 0
+                target != null && target in bottom -> 1
+                target != null && target in unused -> 3
+                target != null -> 2
+                inToolbarArea -> 0
+                inBottomArea -> 1
+                inUnusedArea && !inMenuArea -> 3
+                else -> 2
+            }
+            if (destZone == 3) {
+                if (source == QuickActionLayout.PINNED) return
+                if (source in unused && target == null) { lastHover = null; return }
+                val hover = target ?: "#unused"
+                if (hover == lastHover) return
+                lastHover = hover
+                val bar = toolbar.toMutableList().apply { remove(source) }
+                val cards = menu.toMutableList().apply { remove(source) }
+                val bot = bottom.toMutableList().apply { remove(source) }
+                val nextUnused = unused.toMutableList().apply {
+                    remove(source)
+                    val idx = target?.let { indexOf(it).takeIf { i -> i >= 0 } } ?: size
+                    add(idx, source)
+                }
+                orderRevision++
+                toolbar = bar
+                menu = cards
+                bottom = bot
+                unused = nextUnused
+                return
+            }
+            val inCompactBar = destZone == 0 || destZone == 1
+            if (dragFromToolbar != inCompactBar) {
+                val size = if (inCompactBar) {
+                    val area = if (destZone == 1) bottomArea else toolbarArea
+                    val raw = toolbarSize.takeIf { it.width > 0f } ?: androidx.compose.ui.geometry.Size(area.height, area.height)
                     val side = minOf(raw.width, raw.height)
                     androidx.compose.ui.geometry.Size(side, side)
                 } else {
@@ -212,24 +280,44 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
                     dragBounds = Rect(Offset.Zero, size)
                     grabOffset = Offset(size.width / 2f, size.height / 2f)
                 }
-                dragFromToolbar = inToolbar
+                dragFromToolbar = inCompactBar
             }
-            // A blank area can accept an item from the other section, but hovering over
-            // whitespace in its current section must not repeatedly jump it to the end.
-            if (target == null && (source in toolbar) == inToolbar) { lastHover = null; return }
-            val hover = target ?: if (inToolbar) "#toolbar" else "#menu"
+            val sourceZone = when (source) {
+                in toolbar -> 0
+                in bottom -> 1
+                in unused -> 3
+                else -> 2
+            }
+            if (target == null && sourceZone == destZone) { lastHover = null; return }
+            val hover = target ?: when (destZone) {
+                0 -> "#toolbar"
+                1 -> "#bottom"
+                else -> "#menu"
+            }
             if (hover == lastHover) return
             lastHover = hover
-            val oldDestination = if (inToolbar) toolbar else menu
+            val oldDestination = when (destZone) {
+                0 -> toolbar
+                1 -> bottom
+                else -> menu
+            }
             val targetIndex = target?.let { oldDestination.indexOf(it) }?.takeIf { it >= 0 }
             val bar = toolbar.toMutableList().apply { remove(source) }
             val cards = menu.toMutableList().apply { remove(source) }
-            val destination = if (inToolbar) bar else cards
+            val bot = bottom.toMutableList().apply { remove(source) }
+            val nextUnused = unused.toMutableList().apply { remove(source) }
+            val destination = when (destZone) {
+                0 -> bar
+                1 -> bot
+                else -> cards
+            }
             destination.add((targetIndex ?: destination.size).coerceAtMost(destination.size), source)
-            if (toolbar != bar || menu != cards) {
+            if (toolbar != bar || menu != cards || bottom != bot || unused != nextUnused) {
                 orderRevision++
                 toolbar = bar
                 menu = cards
+                bottom = bot
+                unused = nextUnused
             }
         } else lastHover = null
     }

@@ -2,6 +2,7 @@ package com.kingzcheung.xime.ui.settings
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,8 +33,10 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.twotone.AspectRatio
 import androidx.compose.material.icons.twotone.DataObject
 import androidx.compose.material.icons.twotone.Dialpad
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.twotone.Lock
 import androidx.compose.material.icons.twotone.ScreenRotation
 import androidx.compose.material.icons.twotone.Spellcheck
 import androidx.compose.material.icons.twotone.Straighten
+import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material.icons.twotone.ViewWeek
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -55,12 +59,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -91,7 +99,10 @@ import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.SpellingPatches
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.CursorChoices
+import com.kingzcheung.xime.ui.keyboard.GlideGestureMode
 import com.kingzcheung.xime.ui.keyboard.InputGestureLocks
+import com.kingzcheung.xime.ui.keyboard.KeyboardTopStyle
+import com.kingzcheung.xime.ui.keyboard.MainTapGestureMode
 import com.kingzcheung.xime.ui.keyboard.SpaceHoldAction
 import com.kingzcheung.xime.ui.keyboard.SymbolInputMode
 import com.kingzcheung.xime.ui.keyboard.normalizeCursorSwipeLines
@@ -99,7 +110,9 @@ import com.kingzcheung.xime.ui.keyboard.normalizeSymbolKeyHoldSeconds
 import com.kingzcheung.xime.ui.keyboard.normalizeSymbolLongPressSeconds
 import com.kingzcheung.xime.ui.keyboard.normalizeSymbolSwipeDistance
 import com.kingzcheung.xime.ui.keyboard.rememberFloatingGeometryLocked
+import com.kingzcheung.xime.ui.keyboard.rememberGlassSoftTopEdge
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
+import com.kingzcheung.xime.ui.keyboard.rememberRoundedKeyboardTop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -140,23 +153,22 @@ fun GeneralSettingsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding(),
         ) {
-            // 1. 主面板输入方式
+            // 1. 主面板手势
+            // 1. 主面板手势（设置层级样式 #fg_ys_261209045119）
             item(key = "sec-main-input-method") {
                 SettingsSection(
-                    title = "主面板输入方式",
-                    searchKey = "主面板输入方式",
+                    title = "主面板手势",
+                    searchKey = "主面板手势",
                     onReset = {
-                        InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.SWIPE_UP).copy(
-                            cornerSymbolInput = true,
-                            leftRightFlickInput = false,
-                            crossFlickInput = false,
-                            octaFlickInput = false,
+                        prefs.copy(
                             glideTyping = false,
                             chineseGlideTyping = false,
                             t9GlideTyping = false,
-                            symbolSwipeDp = 50f,
-                            symbolLongPressSeconds = 0.5f,
-                        ).save(context)
+                            cornerSymbolInput = true,
+                            reverseSymbolSwipe = false,
+                        ).withMainTapGestureMode(MainTapGestureMode.CROSS)
+                            .withGlideGestureMode(GlideGestureMode.LONG_PRESS)
+                            .save(context)
                     },
                 ) {
                     Column(
@@ -167,180 +179,64 @@ fun GeneralSettingsContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            "主面板外全为长按气泡",
+                            "主面板外全为长按气泡；工具栏切换滑行输入时，将在以下两种预设间自动切换",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         val glideActive = prefs.glideTyping || prefs.chineseGlideTyping
-                        val tapMode = when {
-                            glideActive || prefs.symbolInputMode == SymbolInputMode.LONG_PRESS -> 4
-                            prefs.octaFlickInput -> 3
-                            prefs.crossFlickInput -> 2
-                            prefs.leftRightFlickInput -> 1
-                            else -> 0
-                        }
-                        LiveInputModeCard(tapMode = tapMode, glideActive = glideActive)
-
-                        Text("使用点击输入时", style = MaterialTheme.typography.titleSmall)
-                        val tapModes = listOf(
-                            0 to "上下拂动",
-                            1 to "左右拂动",
-                            2 to "十字拂动",
-                            3 to "米字拂动",
-                            4 to "长按气泡",
+                        LiveMainGestureDiagramCard(
+                            tapMode = prefs.mainTapGestureMode,
+                            glideMode = prefs.glideGestureMode,
+                            glideActive = glideActive,
                         )
+
+                        SettingsSubGroupTitle("禁用滑行输入时")
                         HorizontalRadioRow(
-                            options = tapModes.map { (id, label) ->
-                                HorizontalRadioOption(id, label, testTag = "main-tap-mode:$id")
+                            options = MainTapGestureMode.entries.map { mode ->
+                                HorizontalRadioOption(
+                                    mode,
+                                    mode.label,
+                                    testTag = "main-tap-mode:${mode.name}",
+                                )
                             },
-                            selected = tapMode,
-                            onSelect = { id ->
-                                val next = when (id) {
-                                    0 -> InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.SWIPE_UP).copy(
-                                        cornerSymbolInput = true,
-                                        leftRightFlickInput = false,
-                                        crossFlickInput = false,
-                                        octaFlickInput = false,
-                                        glideTyping = false,
-                                        chineseGlideTyping = false,
-                                    )
-                                    1 -> InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.SWIPE_UP).copy(
-                                        cornerSymbolInput = true,
-                                        leftRightFlickInput = true,
-                                        crossFlickInput = false,
-                                        octaFlickInput = false,
-                                        glideTyping = false,
-                                        chineseGlideTyping = false,
-                                    )
-                                    2 -> InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.SWIPE_UP).copy(
-                                        cornerSymbolInput = true,
-                                        leftRightFlickInput = false,
-                                        crossFlickInput = true,
-                                        octaFlickInput = false,
-                                        flickDirectionDisc = true,
-                                        glideTyping = false,
-                                        chineseGlideTyping = false,
-                                    )
-                                    3 -> InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.SWIPE_UP).copy(
-                                        cornerSymbolInput = true,
-                                        leftRightFlickInput = false,
-                                        crossFlickInput = false,
-                                        octaFlickInput = true,
-                                        octaFlickDisc = true,
-                                        glideTyping = false,
-                                        chineseGlideTyping = false,
-                                    )
-                                    else -> InputGestureLocks.withSymbolInputMode(prefs, SymbolInputMode.LONG_PRESS).copy(
-                                        cornerSymbolInput = true,
-                                        leftRightFlickInput = false,
-                                        crossFlickInput = false,
-                                        octaFlickInput = false,
-                                    )
-                                }
-                                next.save(context)
-                            },
-                            expandedContent = { id ->
-                                val desc = when (id) {
-                                    0 -> "在按键上上下拂动输入上下角标符号"
-                                    1 -> "左右拂动触发扩展符号或快捷操作"
-                                    2 -> "从 9 点钟顺时针四向拂动，显示十字轮盘"
-                                    3 -> "八向放射拂动，展示米字轮盘"
-                                    else -> "长按弹出气泡选择扩展字符与角标"
-                                }
-                                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (glideActive && id != 4) {
-                                    SettingsConflictNote("滑行输入", "开启滑行时默认使用「长按气泡」，切换拂动将关闭滑行")
-                                }
+                            selected = prefs.mainTapGestureMode,
+                            onSelect = { mode ->
+                                prefs.withMainTapGestureMode(mode).save(context)
                             },
                         )
 
                         HorizontalDivider()
 
-                        Text("使用点击+滑行输入时", style = MaterialTheme.typography.titleSmall)
-                        HorizontalCheckboxRow(
-                            options = listOf(
-                                HorizontalCheckboxOption("zh", "中文滑行", checked = prefs.chineseGlideTyping, searchAnchor = "中文滑行"),
-                                HorizontalCheckboxOption("en", "英文滑行", checked = prefs.glideTyping, searchAnchor = "英文滑行"),
-                                HorizontalCheckboxOption("t9", "九键滑行", checked = prefs.t9GlideTyping, searchAnchor = "九键滑行"),
-                            ),
-                            onToggle = { which, on ->
-                                val base = when (which) {
-                                    "zh" -> prefs.copy(chineseGlideTyping = on)
-                                    "en" -> prefs.copy(glideTyping = on)
-                                    "t9" -> prefs.copy(t9GlideTyping = on)
-                                    else -> prefs
-                                }
-                                val updated = if (on) {
-                                    InputGestureLocks
-                                        .withSymbolInputMode(base, SymbolInputMode.LONG_PRESS)
-                                        .copy(
-                                            cornerSymbolInput = true,
-                                            crossFlickInput = false,
-                                            octaFlickInput = false,
-                                            letterLongPressMenu = false,
-                                        )
-                                } else {
-                                    base
-                                }
-                                updated.save(context)
+                        SettingsSubGroupTitle("启用滑行输入时")
+                        HorizontalRadioRow(
+                            options = GlideGestureMode.entries.map { mode ->
+                                HorizontalRadioOption(
+                                    mode,
+                                    mode.label,
+                                    testTag = "glide-gesture-mode:${mode.name}",
+                                )
                             },
-                            expandedContent = if (glideActive || prefs.t9GlideTyping) {
-                                {
-                                    Text(
-                                        "当前滑行启用中：自动锁定为「长按气泡」模式以防误触。",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    HorizontalCheckboxRow(
-                                        options = listOf(
-                                            HorizontalCheckboxOption("live", "滑行时实时显示词", checked = prefs.glidePreview, searchAnchor = "滑行时实时显示词"),
-                                            HorizontalCheckboxOption("del", "逐字删除中文滑行", checked = prefs.deleteChineseGlideCharacter, searchAnchor = "逐字删除中文滑行"),
-                                        ),
-                                        onToggle = { key, checked ->
-                                            when (key) {
-                                                "live" -> prefs.copy(glidePreview = checked).save(context)
-                                                "del" -> prefs.copy(deleteChineseGlideCharacter = checked).save(context)
-                                            }
-                                        },
-                                    )
-                                }
-                            } else null,
+                            selected = prefs.glideGestureMode,
+                            onSelect = { mode ->
+                                prefs.withGlideGestureMode(mode).save(context)
+                            },
                         )
 
                         HorizontalDivider()
 
-                        var flickDp by remember(prefs.symbolSwipeDp) { mutableFloatStateOf(prefs.symbolSwipeDp) }
-                        NumericSliderRow(
-                            title = "拂动灵敏度",
-                            subtitle = "上下滑触发距离：${flickDp.toInt()} dp（越小越灵敏）",
-                            value = flickDp,
-                            valueRange = 20f..80f,
-                            step = 4f,
-                            unit = "dp",
-                            defaultValue = 50f,
-                            onValueChange = { flickDp = normalizeSymbolSwipeDistance(it) },
-                            onValueChangeFinished = { prefs.copy(symbolSwipeDp = flickDp).save(context) },
-                            modifier = Modifier.settingsSearchAnchor("拂动灵敏度"),
+                        SettingsToggleItem(
+                            icon = Icons.Outlined.SwapVert,
+                            title = "拂动反向",
+                            subtitle = "开启后对调上滑与下滑、左滑与右滑的输入方向",
+                            checked = prefs.reverseSymbolSwipe,
+                            onCheckedChange = { prefs.copy(reverseSymbolSwipe = it).save(context) },
+                            searchKey = "拂动反向",
                         )
 
-                        var longPressSec by remember(prefs.symbolLongPressSeconds) { mutableFloatStateOf(prefs.symbolLongPressSeconds) }
-                        NumericSliderRow(
-                            title = "长按时长",
-                            subtitle = "长按气泡触发时长",
-                            value = longPressSec,
-                            valueRange = 0.05f..1.0f,
-                            step = 0.05f,
-                            decimals = 2,
-                            unit = "秒",
-                            defaultValue = 0.5f,
-                            onValueChange = { longPressSec = normalizeSymbolLongPressSeconds(it) },
-                            onValueChangeFinished = { prefs.copy(symbolLongPressSeconds = longPressSec).save(context) },
-                            modifier = Modifier.settingsSearchAnchor("长按时长"),
-                        )
-
-                        SettingsNote(
-                            "字体、轮盘与气泡样式请前往「样式偏好 › 角标、轮盘、气泡」",
+                        SettingsJumpText(
+                            text = "跳转至「样式偏好 › 角标、轮盘、气泡」",
                             jumps = listOf("样式偏好 › 角标、轮盘、气泡"),
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -348,7 +244,8 @@ fun GeneralSettingsContent(
 
             // 2. 键盘
             item(key = "sec-keyboard") {
-                var showShapeDetails by rememberSaveable { mutableStateOf(false) }
+                var showTopStyleDetails by rememberSaveable { mutableStateOf(false) }
+                var showBottomStyleDetails by rememberSaveable { mutableStateOf(false) }
                 var showBottomGapDetails by rememberSaveable { mutableStateOf(false) }
                 val floatingLocked = rememberFloatingGeometryLocked()
                 SettingsSection(
@@ -371,67 +268,100 @@ fun GeneralSettingsContent(
                         LiveKeyboardOutlineCard(split = prefs.splitKeyboardEnabled, wideKeys = prefs.wideKeys)
                         SettingsItem(
                             Icons.TwoTone.AspectRatio,
-                            "调节尺寸与位置 ↗",
-                            "进入键盘界面直接拖动调整高度、宽度与悬浮位置",
+                            "键盘调节 ↗",
+                            "调节高度、宽度与悬浮位置",
                             onClick = onOpenResize,
                             showArrow = true,
                             searchKey = "调节键盘尺寸位置 ↗",
                         )
                         HorizontalDivider()
+                        val roundedTop = rememberRoundedKeyboardTop()
+                        val softTopEdge = rememberGlassSoftTopEdge()
+                        val glassOn = prefs.frostedGlass.enabled
+                        val topStyle = KeyboardTopStyle.of(roundedTop, softTopEdge, glassOn)
                         SettingsItem(
                             Icons.TwoTone.Keyboard,
-                            "键盘外形样式",
-                            if (showShapeDetails) "收起顶部/底部圆角与分体/加宽设置" else "顶部样式、底部圆角、分体键盘、加宽与 14 键均匀排布",
-                            onClick = { showShapeDetails = !showShapeDetails },
+                            "键盘顶部样式",
+                            "当前：${topStyle.label}",
+                            onClick = { showTopStyleDetails = !showTopStyleDetails },
+                            showArrow = true,
+                            searchKey = "键盘顶部样式",
+                        )
+                        if (showTopStyleDetails) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HorizontalRadioRow(
+                                    options = KeyboardTopStyle.entries.map { style ->
+                                        val enabled = style != KeyboardTopStyle.SOFT || glassOn
+                                        HorizontalRadioOption(style, style.label, enabled = enabled, testTag = "keyboard-top-style:${style.name}")
+                                    },
+                                    selected = topStyle,
+                                    onSelect = { style ->
+                                        SettingsPreferences.setRoundedKeyboardTop(context, style.roundedTop)
+                                        SettingsPreferences.setGlassSoftTopEdge(context, style.softTopEdge)
+                                    },
+                                )
+                                if (!glassOn) SettingsConflictNote("玻璃效果", "选择「柔化」需先开启")
+                            }
+                        }
+                        HorizontalDivider()
+                        var roundedBottom by remember { mutableStateOf(SettingsPreferences.roundedKeyboardBottom(context)) }
+                        SettingsItem(
+                            Icons.TwoTone.Keyboard,
+                            "键盘底部样式",
+                            if (roundedBottom) "底部圆角，导航栏透明" else "底部直角，导航栏同色",
+                            onClick = { showBottomStyleDetails = !showBottomStyleDetails },
                             showArrow = true,
                         )
-                        if (showShapeDetails) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                KeyboardTopAndBottomStyleSection()
-                                SettingsSection(title = "分体与宽度") {
-                                    SettingsToggleItem(
-                                        SplitKeyboardIcon,
-                                        "分体键盘",
-                                        "26 键和 14 键分成左右两半，屏幕窄时不分",
-                                        checked = prefs.splitKeyboardEnabled,
-                                        onCheckedChange = { SettingsPreferences.setSplitKeyboardEnabled(context, it) },
-                                    )
-                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                    SettingsToggleItem(
-                                        Icons.TwoTone.Keyboard,
-                                        "右半边也放 G 键",
-                                        "分体时右半边也有一个 G 键",
-                                        checked = prefs.splitRightG,
-                                        onCheckedChange = { SettingsPreferences.setSplitRightGEnabled(context, it) },
-                                        lockMessage = if (prefs.splitKeyboardEnabled) null else "打开上面的「分体键盘」后可用",
-                                    )
-                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                    SettingsToggleItem(
-                                        Icons.TwoTone.FormatColorFill,
-                                        "填满留空处",
-                                        "用键盘背景填满分体中缝和两侧空白",
-                                        checked = prefs.fillBlankAreas,
-                                        onCheckedChange = { SettingsPreferences.setKeyboardBlankFilled(context, it) },
-                                    )
-                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                    SettingsToggleItem(
-                                        Icons.TwoTone.Straighten,
-                                        "加宽按键",
-                                        "缩小边距和键缝，按键更宽",
-                                        checked = prefs.wideKeys,
-                                        onCheckedChange = { SettingsPreferences.setWideKeysEnabled(context, it) },
-                                    )
-                                    HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                                    SettingsToggleItem(
-                                        Icons.TwoTone.ViewWeek,
-                                        "14键均匀排布",
-                                        "14 键等合并键布局里，各键宽度更均匀",
-                                        checked = prefs.evenMergedKeys,
-                                        onCheckedChange = { SettingsPreferences.setEvenMergedKeysEnabled(context, it) },
-                                        conflictWith = if (prefs.splitKeyboardEnabled) "分体键盘" else null,
-                                        conflictDetail = "请先关闭分体键盘",
-                                    )
-                                }
+                        if (showBottomStyleDetails) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SettingsToggleItem(
+                                    Icons.TwoTone.Keyboard,
+                                    "底部圆角与透明导航栏",
+                                    if (roundedBottom) "底部圆角，导航栏透明" else "底部直角，导航栏跟键盘同色",
+                                    checked = roundedBottom,
+                                    onCheckedChange = {
+                                        roundedBottom = it
+                                        SettingsPreferences.setRoundedKeyboardBottom(context, it)
+                                    },
+                                )
+                                SettingsToggleItem(
+                                    SplitKeyboardIcon,
+                                    "分体键盘",
+                                    "26 键和 14 键分成左右两半",
+                                    checked = prefs.splitKeyboardEnabled,
+                                    onCheckedChange = { SettingsPreferences.setSplitKeyboardEnabled(context, it) },
+                                )
+                                SettingsToggleItem(
+                                    Icons.TwoTone.Keyboard,
+                                    "右半边也放 G 键",
+                                    "分体时右半边也有一个 G 键",
+                                    checked = prefs.splitRightG,
+                                    onCheckedChange = { SettingsPreferences.setSplitRightGEnabled(context, it) },
+                                    lockMessage = if (prefs.splitKeyboardEnabled) null else "打开「分体键盘」后可用",
+                                )
+                                SettingsToggleItem(
+                                    Icons.TwoTone.FormatColorFill,
+                                    "填满留空处",
+                                    "填满分体中缝和两侧空白",
+                                    checked = prefs.fillBlankAreas,
+                                    onCheckedChange = { SettingsPreferences.setKeyboardBlankFilled(context, it) },
+                                )
+                                SettingsToggleItem(
+                                    Icons.TwoTone.Straighten,
+                                    "加宽按键",
+                                    "缩小边距和键缝",
+                                    checked = prefs.wideKeys,
+                                    onCheckedChange = { SettingsPreferences.setWideKeysEnabled(context, it) },
+                                )
+                                SettingsToggleItem(
+                                    Icons.TwoTone.ViewWeek,
+                                    "14键均匀排布",
+                                    "合并键宽度更均匀",
+                                    checked = prefs.evenMergedKeys,
+                                    onCheckedChange = { SettingsPreferences.setEvenMergedKeysEnabled(context, it) },
+                                    conflictWith = if (prefs.splitKeyboardEnabled) "分体键盘" else null,
+                                    conflictDetail = "请先关闭分体键盘",
+                                )
                             }
                         }
                         HorizontalDivider()
@@ -453,43 +383,11 @@ fun GeneralSettingsContent(
                         if (showBottomGapDetails) {
                             FixedBottomCalibrationSettings()
                         }
-                        SettingsNote(
-                            "主题配色与材质透明度请前往「样式偏好 › 主题配色」",
-                            jumps = listOf("样式偏好 › 主题配色"),
-                        )
                     }
                 }
             }
 
-            // 3. 工具栏（同键盘界面点铅笔一样的设置方式，直接在此显示）
-            item(key = "sec-toolbar") {
-                var layoutRevision by remember { mutableIntStateOf(0) }
-                SettingsSection(
-                    title = "工具栏",
-                    searchKey = "工具栏",
-                    onReset = {
-                        val defBar = ToolbarButton.DEFAULT_VISIBLE.map { it.id }
-                        SettingsPreferences.setQuickActions(
-                            context,
-                            QuickActionLayout(defBar, QuickActionLayout.defaultMenu(defBar)),
-                        )
-                        layoutRevision++
-                    },
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        InlineToolbarSettingsEditor(
-                            revision = layoutRevision,
-                            onChanged = { layoutRevision++ },
-                        )
-                        SettingsNote(
-                            "更多工具插件与扩展入口见「插件 › 工具」",
-                            jumps = listOf("插件 › 工具"),
-                        )
-                    }
-                }
-            }
-
-            // 4. 候选栏
+            // 3. 候选栏
             item(key = "sec-candidate-bar") {
                 var barConfig by remember { mutableStateOf(CandidateBarLayoutConfig.read(context)) }
                 var inputTextLocation by remember { mutableStateOf(SettingsPreferences.getInputTextLocation(context)) }
@@ -520,6 +418,8 @@ fun GeneralSettingsContent(
                     },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // 子组 1：栏位排布
+                        SettingsSubGroupTitle("栏位排布")
                         CandidateBarDropEditor(
                             config = barConfig,
                             inputTextLocation = inputTextLocation,
@@ -546,7 +446,7 @@ fun GeneralSettingsContent(
                             options = listOf(
                                 HorizontalCheckboxOption(
                                     value = "merge",
-                                    label = "关闭候选、展开收起候选、收起键盘 使用同一个按钮",
+                                    label = "合并右侧收起按钮",
                                     checked = barConfig.mergeRightButtons,
                                     testTag = "candidate-merge-right-checkbox",
                                 ),
@@ -582,10 +482,11 @@ fun GeneralSettingsContent(
                             } else null,
                         )
 
-                        // 当编码在左/中/右时出现：气泡 / 小标签 / 方块 / 整行
+                        HorizontalDivider()
+
+                        // 子组 2：编码显示
+                        SettingsSubGroupTitle("编码显示")
                         if (inputTextLocation == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR) {
-                            HorizontalDivider()
-                            Text("编码显示样式（左 / 中 / 右）", style = MaterialTheme.typography.titleSmall)
                             val styles = listOf(
                                 SettingsPreferences.PREEDIT_STYLE_BUBBLE to "气泡",
                                 SettingsPreferences.PREEDIT_STYLE_LINE to "小标签",
@@ -626,14 +527,12 @@ fun GeneralSettingsContent(
                                 },
                             )
                         }
-
-                        HorizontalDivider()
-
                         DoublePinyinRawPreeditToggle()
 
                         HorizontalDivider()
 
-                        // 长按操作 & 候选辅助设置
+                        // 子组 3：候选交互
+                        SettingsSubGroupTitle("候选交互")
                         var sentenceDragEdit by remember { mutableStateOf(SettingsPreferences.isSentenceDragEdit(context)) }
                         SettingsToggleItem(
                             icon = Icons.TwoTone.Keyboard,
@@ -647,6 +546,10 @@ fun GeneralSettingsContent(
                             searchKey = "长按操作",
                         )
 
+                        HorizontalDivider()
+
+                        // 子组 4：候选注释
+                        SettingsSubGroupTitle("候选注释")
                         var commentMode by remember { mutableStateOf(SettingsPreferences.candidateCommentMode(context)) }
                         var commentContent by remember { mutableStateOf(SettingsPreferences.candidateCommentContent(context)) }
                         var glossDownloadRequest by remember { mutableIntStateOf(0) }
@@ -715,9 +618,10 @@ fun GeneralSettingsContent(
                             } else null,
                         )
 
-                        SettingsNote(
-                            "编码字体、候选字体与字号见「样式偏好 › 候选栏」",
-                            jumps = listOf("样式偏好 › 候选栏"),
+                        SettingsJumpText(
+                            text = "跳转至「样式偏好 › 候选栏字体样式」",
+                            jumps = listOf("样式偏好 › 候选栏字体样式"),
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -734,6 +638,7 @@ fun GeneralSettingsContent(
                             cursorStepDp = 10f,
                             cursorSwipeLines = 1f,
                             symbolKeyHoldSeconds = 1f,
+                            longPressModifierLatch = false,
                             edgeGestureExclusion = false,
                         ).save(context)
                         SettingsPreferences.setPunctuationCommitsCandidateEnabled(context, false)
@@ -751,7 +656,7 @@ fun GeneralSettingsContent(
                         Text("空格功能", style = MaterialTheme.typography.titleSmall)
                         HorizontalRadioRow(
                             options = listOf(
-                                HorizontalRadioOption(SpaceHoldAction.CURSOR, "移动光标", subtitle = "默认", testTag = "space-fn:cursor"),
+                                HorizontalRadioOption(SpaceHoldAction.CURSOR, "移动光标", testTag = "space-fn:cursor"),
                                 HorizontalRadioOption(SpaceHoldAction.VOICE_TOGGLE, "语音", testTag = "space-fn:voice"),
                             ),
                             selected = currentSpaceMode,
@@ -796,11 +701,21 @@ fun GeneralSettingsContent(
 
                         HorizontalDivider()
 
+                        var modifierLatch by remember(prefs.longPressModifierLatch) { mutableStateOf(prefs.longPressModifierLatch) }
                         var ctrlHoldSec by remember(prefs.symbolKeyHoldSeconds) { mutableFloatStateOf(prefs.symbolKeyHoldSeconds) }
-                        Text("符号面板键长按触发 ctrl", style = MaterialTheme.typography.titleSmall)
+                        SettingsToggleItem(
+                            icon = Icons.TwoTone.Keyboard,
+                            title = "长按触发按住修饰键(shift, ctrl, alt)",
+                            subtitle = "shift 为 shift，符号面板键为 ctrl，数字面板键为 alt，使用一次后恢复",
+                            checked = modifierLatch,
+                            onCheckedChange = {
+                                modifierLatch = it
+                                prefs.copy(longPressModifierLatch = it).save(context)
+                            },
+                            searchKey = "长按触发按住修饰键",
+                        )
                         NumericSliderRow(
                             title = "长按时长",
-                            subtitle = "按住符号键超过该时长后作为 Ctrl 组合键使用",
                             value = ctrlHoldSec,
                             valueRange = 0.2f..2.0f,
                             step = 0.1f,
@@ -897,148 +812,6 @@ fun GeneralSettingsContent(
 }
 
 /**
- * 与键盘铅笔编辑一致的直接可视化工具栏/菜单编辑器（无需「点此保存弹窗」，实时落盘）。
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun InlineToolbarSettingsEditor(
-    revision: Int,
-    onChanged: () -> Unit,
-) {
-    val context = LocalContext.current
-    val plugins = remember(context, revision) {
-        ExtensionManager.getAllInstalledPlugins()
-            .filter { SettingsPreferences.isPluginEnabled(context, it.id) }
-            .flatMap { info -> info.toolbarButtons.map { it.id to it.label.ifBlank { it.id } } }
-    }
-    val allIds = remember(plugins) {
-        (ToolbarButton.CUSTOMIZABLE.map { it.id } + plugins.map { it.first }).distinct()
-    }
-    var toolbar by remember(revision) { mutableStateOf(SettingsPreferences.getToolbarButtons(context).distinct()) }
-    var menu by remember(revision) { mutableStateOf(SettingsPreferences.getMenuButtons(context).filter { it !in toolbar }.distinct()) }
-    val unused = remember(toolbar, menu, allIds) { allIds.filter { it !in toolbar && it !in menu } }
-
-    fun persist(newToolbar: List<String>, newMenu: List<String>) {
-        val norm = QuickActionLayout.normalize(newToolbar, newMenu)
-        toolbar = norm.toolbar
-        menu = norm.menu
-        SettingsPreferences.setQuickActions(context, norm)
-        onChanged()
-    }
-
-    fun labelOf(id: String): String =
-        ToolbarButton.fromId(id)?.label
-            ?: plugins.firstOrNull { it.first == id }?.second
-            ?: id
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("工具栏（点击移至菜单，左右箭头排序）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (toolbar.isEmpty()) {
-                    Text("工具栏为空，点击下方按钮加入", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                toolbar.forEachIndexed { idx, id ->
-                    val btn = ToolbarButton.fromId(id)
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            if (idx > 0) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = "左移",
-                                    modifier = Modifier.size(16.dp).clickable {
-                                        val m = toolbar.toMutableList()
-                                        m.add(idx - 1, m.removeAt(idx))
-                                        persist(m, menu)
-                                    },
-                                )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .clickable { persist(toolbar - id, menu + id) }
-                                    .padding(horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                if (btn != null) {
-                                    Icon(btn.icon, contentDescription = null, modifier = Modifier.size(16.dp))
-                                }
-                                Text(labelOf(id), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                            }
-                            if (idx < toolbar.lastIndex) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "右移",
-                                    modifier = Modifier.size(16.dp).clickable {
-                                        val m = toolbar.toMutableList()
-                                        m.add(idx + 1, m.removeAt(idx))
-                                        persist(m, menu)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Text("菜单（点按加入工具栏，右下移除到未使用）", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            menu.forEach { id ->
-                val pinned = id in QuickActionLayout.PINNED_IDS
-                FilterChip(
-                    selected = true,
-                    onClick = { persist(toolbar + id, menu - id) },
-                    label = { Text(labelOf(id)) },
-                    trailingIcon = if (!pinned) {
-                        {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = "隐藏到未使用",
-                                modifier = Modifier.size(15.dp).clickable {
-                                    persist(toolbar, menu - id)
-                                },
-                            )
-                        }
-                    } else null,
-                )
-            }
-        }
-
-        if (unused.isNotEmpty()) {
-            Text("未使用（点击恢复到工具栏）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                unused.forEach { id ->
-                    FilterChip(
-                        selected = false,
-                        onClick = { persist(toolbar + id, menu) },
-                        label = { Text("+ ${labelOf(id)}") },
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * 候选栏交互式排布区：
  * - 上方「输入框」及「左 / 中 / 右」位置：点击或将「编码icon」拖到此处切换编码归属
  * - 下方 6 槽位 `[菜单] [编码] [候选词] [关闭候选] [展开收起] [收起键盘]`：点击显隐，长按拖动排序
@@ -1057,17 +830,24 @@ private fun CandidateBarDropEditor(
     var inputBoxBounds by remember { mutableStateOf(Rect.Zero) }
     val alignBounds = remember { mutableMapOf<String, Rect>() }
     val slotBounds = remember { mutableMapOf<CandidateBarSlot, Rect>() }
+    val latestConfig by rememberUpdatedState(config)
+    val latestOnConfigChange by rememberUpdatedState(onConfigChange)
+    val latestOnPlaceComposing by rememberUpdatedState(onPlaceComposing)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 1. 输入框放置目标
         val inInputBox = inputTextLocation == SettingsPreferences.INPUT_TEXT_INPUT_BOX
+        val hoverInputBox = draggingSlot == CandidateBarSlot.COMPOSING && inputBoxBounds.contains(dragPointerRoot)
         Surface(
             shape = RoundedCornerShape(10.dp),
-            color = if (inInputBox) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-            else MaterialTheme.colorScheme.surfaceContainer,
+            color = when {
+                hoverInputBox -> MaterialTheme.colorScheme.primaryContainer
+                inInputBox -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                else -> MaterialTheme.colorScheme.surfaceContainer
+            },
             border = BorderStroke(
-                if (inInputBox) 1.5.dp else 1.dp,
-                if (inInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                if (inInputBox || hoverInputBox) 1.5.dp else 1.dp,
+                if (inInputBox || hoverInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -1098,12 +878,14 @@ private fun CandidateBarDropEditor(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             aligns.forEach { (alignId, alignLabel) ->
                 val active = inputTextLocation == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR && preeditAlign == alignId
+                val hovered = draggingSlot == CandidateBarSlot.COMPOSING &&
+                    alignBounds[alignId]?.contains(dragPointerRoot) == true
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                    color = if (active || hovered) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                     border = BorderStroke(
-                        if (active) 1.5.dp else 1.dp,
-                        if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        if (active || hovered) 1.5.dp else 1.dp,
+                        if (active || hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -1116,7 +898,7 @@ private fun CandidateBarDropEditor(
                             if (active) "$alignLabel ✓" else alignLabel,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                            color = if (active || hovered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
@@ -1124,6 +906,21 @@ private fun CandidateBarDropEditor(
         }
 
         // 3. 候选栏 6 槽位可视化条
+        val rightMergedSlots = config.order.filter {
+            it !in config.hidden && (it == CandidateBarSlot.CLOSE || it == CandidateBarSlot.EXPAND || it == CandidateBarSlot.HIDE_KEYBOARD)
+        }
+        val firstMergedRightSlot = if (config.mergeRightButtons) rightMergedSlots.firstOrNull() else null
+        var mergedCycleIndex by remember { mutableIntStateOf(0) }
+        LaunchedEffect(config.mergeRightButtons, rightMergedSlots) {
+            if (config.mergeRightButtons && rightMergedSlots.size > 1) {
+                while (true) {
+                    kotlinx.coroutines.delay(1200L)
+                    mergedCycleIndex = (mergedCycleIndex + 1) % rightMergedSlots.size
+                }
+            } else {
+                mergedCycleIndex = 0
+            }
+        }
         Surface(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1138,92 +935,112 @@ private fun CandidateBarDropEditor(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 config.order.forEach { slot ->
-                    val hidden = slot in config.hidden && slot.optional
-                    val isSelected = selectedSlot == slot || draggingSlot == slot
-                    val bg = when {
-                        isSelected -> MaterialTheme.colorScheme.primaryContainer
-                        hidden -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f)
-                        else -> MaterialTheme.colorScheme.surface
-                    }
-                    val fg = when {
-                        hidden -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                        isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-                        else -> MaterialTheme.colorScheme.onSurface
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = bg,
-                        border = BorderStroke(
-                            if (isSelected) 1.5.dp else 1.dp,
-                            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hidden) 0.35f else 0.8f),
-                        ),
-                        modifier = (if (slot == CandidateBarSlot.CANDIDATES) Modifier.weight(1f) else Modifier)
-                            .height(36.dp)
-                            .onGloballyPositioned { slotBounds[slot] = it.boundsInRoot() }
-                            .pointerInput(slot, config.order) {
-                                detectDragGesturesAfterLongPress(
-                                    onDragStart = { localOffset ->
-                                        draggingSlot = slot
-                                        selectedSlot = slot
-                                        val b = slotBounds[slot]
-                                        if (b != null) dragPointerRoot = b.topLeft + localOffset
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragPointerRoot += dragAmount
-                                        val hoveredSlot = slotBounds.entries.firstOrNull { (other, rect) ->
-                                            other != slot && dragPointerRoot.x in rect.left..rect.right &&
-                                                dragPointerRoot.y in rect.top..rect.bottom
-                                        }?.key
-                                        if (hoveredSlot != null) {
-                                            val targetIdx = config.order.indexOf(hoveredSlot)
-                                            if (targetIdx >= 0) onConfigChange(config.moveToIndex(slot, targetIdx))
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        if (slot == CandidateBarSlot.COMPOSING) {
-                                            when {
-                                                inputBoxBounds.contains(dragPointerRoot) ->
-                                                    onPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null)
-                                                else -> {
-                                                    val alignTarget = alignBounds.entries.firstOrNull { it.value.contains(dragPointerRoot) }?.key
-                                                    if (alignTarget != null) {
-                                                        onPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignTarget)
+                    key(slot) {
+                        val hidden = slot in config.hidden && slot.optional
+                        val isSelected = selectedSlot == slot || draggingSlot == slot
+                        val bg = when {
+                            isSelected -> MaterialTheme.colorScheme.primaryContainer
+                            hidden -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f)
+                            else -> MaterialTheme.colorScheme.surface
+                        }
+                        val fg = when {
+                            hidden -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = bg,
+                            border = BorderStroke(
+                                if (isSelected) 1.5.dp else 1.dp,
+                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hidden) 0.35f else 0.8f),
+                            ),
+                            modifier = (if (slot == CandidateBarSlot.CANDIDATES) Modifier.weight(1f) else Modifier)
+                                .height(36.dp)
+                                .onGloballyPositioned { slotBounds[slot] = it.boundsInRoot() }
+                                .pointerInput(slot) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = { localOffset ->
+                                            draggingSlot = slot
+                                            selectedSlot = slot
+                                            val b = slotBounds[slot]
+                                            if (b != null) dragPointerRoot = b.topLeft + localOffset
+                                        },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragPointerRoot += dragAmount
+                                            val hoveredSlot = slotBounds.entries.firstOrNull { (other, rect) ->
+                                                other != slot && dragPointerRoot.x in rect.left..rect.right &&
+                                                    dragPointerRoot.y in rect.top..rect.bottom
+                                            }?.key
+                                            if (hoveredSlot != null) {
+                                                val currentOrder = latestConfig.order
+                                                val targetIdx = currentOrder.indexOf(hoveredSlot)
+                                                if (targetIdx >= 0) {
+                                                    latestOnConfigChange(latestConfig.moveToIndex(slot, targetIdx))
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (slot == CandidateBarSlot.COMPOSING) {
+                                                when {
+                                                    inputBoxBounds.contains(dragPointerRoot) ->
+                                                        latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null)
+                                                    else -> {
+                                                        val alignTarget = alignBounds.entries.firstOrNull { it.value.contains(dragPointerRoot) }?.key
+                                                        if (alignTarget != null) {
+                                                            latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignTarget)
+                                                        }
                                                     }
                                                 }
                                             }
-                                        }
-                                        draggingSlot = null
-                                    },
-                                    onDragCancel = { draggingSlot = null },
-                                )
-                            }
-                            .clickable {
-                                selectedSlot = slot
-                                if (slot.optional) {
-                                    onConfigChange(config.toggleVisibility(slot))
+                                            draggingSlot = null
+                                        },
+                                        onDragCancel = { draggingSlot = null },
+                                    )
                                 }
-                            }
-                            .testTag("general-candidate-slot:${slot.id}"),
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                            when (slot) {
-                                CandidateBarSlot.MENU -> Icon(
-                                    painterResource(R.drawable.cyime_toolbar_mark),
-                                    contentDescription = slot.label,
-                                    tint = fg,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                CandidateBarSlot.COMPOSING -> Text("编码", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                CandidateBarSlot.CANDIDATES -> Text("候选词", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                CandidateBarSlot.CLOSE -> Icon(Icons.Default.Close, contentDescription = slot.label, tint = fg, modifier = Modifier.size(16.dp))
-                                CandidateBarSlot.EXPAND -> Icon(Icons.Default.KeyboardArrowDown, contentDescription = slot.label, tint = fg, modifier = Modifier.size(18.dp))
-                                CandidateBarSlot.HIDE_KEYBOARD -> Icon(Icons.Default.KeyboardArrowDown, contentDescription = slot.label, tint = fg, modifier = Modifier.size(18.dp))
+                                .clickable {
+                                    selectedSlot = slot
+                                    if (slot.optional) {
+                                        onConfigChange(config.toggleVisibility(slot))
+                                    }
+                                }
+                                .testTag("general-candidate-slot:${slot.id}"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                val showCyclingMerged = config.mergeRightButtons &&
+                                    slot == firstMergedRightSlot &&
+                                    rightMergedSlots.size > 1
+                                if (showCyclingMerged) {
+                                    val cycleSlot = rightMergedSlots[mergedCycleIndex % rightMergedSlots.size]
+                                    Crossfade(targetState = cycleSlot, label = "merged-right-slot-icon") { iconSlot ->
+                                        CandidateBarSlotIcon(iconSlot, fg)
+                                    }
+                                } else {
+                                    CandidateBarSlotIcon(slot, fg)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CandidateBarSlotIcon(slot: CandidateBarSlot, fg: Color) {
+    when (slot) {
+        CandidateBarSlot.MENU -> Icon(
+            painterResource(R.drawable.cyime_toolbar_mark),
+            contentDescription = slot.label,
+            tint = fg,
+            modifier = Modifier.size(16.dp),
+        )
+        CandidateBarSlot.COMPOSING -> Text("编码", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        CandidateBarSlot.CANDIDATES -> Text("候选词", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        CandidateBarSlot.CLOSE -> Icon(Icons.Default.Close, contentDescription = slot.label, tint = fg, modifier = Modifier.size(16.dp))
+        CandidateBarSlot.EXPAND -> Icon(Icons.Default.KeyboardArrowDown, contentDescription = slot.label, tint = fg, modifier = Modifier.size(18.dp))
+        CandidateBarSlot.HIDE_KEYBOARD -> Icon(Icons.Default.KeyboardHide, contentDescription = slot.label, tint = fg, modifier = Modifier.size(16.dp))
     }
 }

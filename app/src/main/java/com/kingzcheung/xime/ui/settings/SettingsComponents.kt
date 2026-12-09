@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,7 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -81,6 +85,13 @@ import com.kingzcheung.xime.ui.theme.visualMaterial
 import com.kingzcheung.xime.ui.theme.VisualStyles
 import com.kingzcheung.xime.ui.keyboard.legibleForTheme
 
+/**
+ * 标准设置分组容器（设置层级样式 `#fg_ys_261209045119`）：
+ * 1. `labelLarge` 主标题 + 右侧可选重置按钮；
+ * 2. `surfaceContainerLow` 圆角卡片（16dp 内边距 / 12dp 垂直间距）；
+ * 3. 卡片内部可用 [SettingsSubGroupTitle]（`titleSmall`）划分同组子项，以 `HorizontalDivider()` 分隔；
+ *    控件按「预览图 → 胶囊单选/多选（可选 `expandedContent`）→ 开关 / 滑条 → 底部跳转链接」组织。
+ */
 @Composable
 fun SettingsSection(
     title: String,
@@ -126,6 +137,20 @@ fun SettingsSection(
                 .visualMaterial(VisualStyles.current, 12.dp, level = com.kingzcheung.xime.ui.theme.MaterialLevel.RAISED), content = content)
         }
     }
+}
+
+/** 卡片内子分组标题（遵循 `#fg_ys_261209045119` 层次标准：`titleSmall`）。 */
+@Composable
+internal fun SettingsSubGroupTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    searchKey: String? = null,
+) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        modifier = if (searchKey != null) modifier.settingsSearchAnchor(searchKey) else modifier,
+    )
 }
 
 /**
@@ -428,8 +453,9 @@ internal data class HorizontalRadioOption<T>(
 )
 
 /**
- * 横向单选控件（○ / ◉）：选项横向排列，选中项下方可直接在 [expandedContent] 中展开对应的细项设置（如透明度、强度等）。
+ * 横向单选控件：选项横向流式排列并自动换行，选中项下方可直接在 [expandedContent] 中展开对应的细项设置（如透明度、强度等）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> HorizontalRadioRow(
     options: List<HorizontalRadioOption<T>>,
@@ -439,21 +465,20 @@ internal fun <T> HorizontalRadioRow(
     expandedContent: (@Composable (T) -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val outline = MaterialTheme.colorScheme.outline
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { opt ->
                 val isSelected = selected == opt.value
                 val bg = when {
                     !opt.enabled -> MaterialTheme.colorScheme.surfaceContainerLowest
-                    isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    else -> MaterialTheme.colorScheme.surface
+                    isSelected -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
                 val borderColor = when {
                     isSelected -> primary
@@ -466,12 +491,12 @@ internal fun <T> HorizontalRadioRow(
                     else -> MaterialTheme.colorScheme.onSurface
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     color = bg,
                     border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, borderColor),
                     modifier = Modifier
                         .heightIn(min = if (opt.subtitle != null) 48.dp else 38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(50))
                         .let { m -> if (opt.searchAnchor != null) m.settingsSearchAnchor(opt.searchAnchor) else m }
                         .selectable(
                             selected = isSelected,
@@ -481,49 +506,31 @@ internal fun <T> HorizontalRadioRow(
                         )
                         .let { m -> if (opt.testTag != null) m.testTag(opt.testTag) else m },
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = if (opt.subtitle == null) Alignment.CenterHorizontally else Alignment.Start,
                     ) {
-                        // 圆形单选框 ○ / ◉
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = if (isSelected) primary else if (opt.enabled) outline else outline.copy(alpha = 0.4f),
-                                    shape = CircleShape,
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(primary),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(7.dp))
-                        Column {
+                        Text(
+                            text = opt.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!opt.subtitle.isNullOrEmpty()) {
                             Text(
-                                text = opt.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = fgColor,
+                                text = opt.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (opt.enabled) 0.85f else 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f)
+                                },
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (!opt.subtitle.isNullOrEmpty()) {
-                                Text(
-                                    text = opt.subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                         }
                     }
                 }
@@ -558,8 +565,9 @@ internal data class HorizontalCheckboxOption<T>(
 )
 
 /**
- * 横向多选控件（☐ / ☑）：选项横向排列，勾选后下方可直接在 [expandedContent] 中展开对应的细项设置。
+ * 横向多选控件：选项横向流式排列并自动换行，勾选后下方可直接在 [expandedContent] 中展开对应的细项设置。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> HorizontalCheckboxRow(
     options: List<HorizontalCheckboxOption<T>>,
@@ -568,20 +576,17 @@ internal fun <T> HorizontalCheckboxRow(
     expandedContent: (@Composable () -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    val outline = MaterialTheme.colorScheme.outline
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             options.forEach { opt ->
                 val bg = when {
                     !opt.enabled -> MaterialTheme.colorScheme.surfaceContainerLowest
-                    opt.checked -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    else -> MaterialTheme.colorScheme.surface
+                    opt.checked -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
                 }
                 val borderColor = when {
                     opt.checked -> primary
@@ -594,12 +599,12 @@ internal fun <T> HorizontalCheckboxRow(
                     else -> MaterialTheme.colorScheme.onSurface
                 }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = bg,
                     border = BorderStroke(if (opt.checked) 1.5.dp else 1.dp, borderColor),
                     modifier = Modifier
                         .heightIn(min = if (opt.subtitle != null) 48.dp else 38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .let { m -> if (opt.searchAnchor != null) m.settingsSearchAnchor(opt.searchAnchor) else m }
                         .toggleable(
                             value = opt.checked,
@@ -612,31 +617,12 @@ internal fun <T> HorizontalCheckboxRow(
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        // 方形多选框 ☐ / ☑
-                        Box(
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(if (opt.checked) primary else Color.Transparent)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = if (opt.checked) primary else if (opt.enabled) outline else outline.copy(alpha = 0.4f),
-                                    shape = RoundedCornerShape(4.dp),
-                                ),
-                            contentAlignment = Alignment.Center,
+                        Column(
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.Start,
                         ) {
-                            if (opt.checked) {
-                                Icon(
-                                    imageVector = Icons.Default.Check,
-                                    contentDescription = null,
-                                    tint = onPrimary,
-                                    modifier = Modifier.size(12.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(7.dp))
-                        Column {
                             Text(
                                 text = opt.label,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -649,7 +635,11 @@ internal fun <T> HorizontalCheckboxRow(
                                 Text(
                                     text = opt.subtitle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f),
+                                    color = if (opt.checked) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (opt.enabled) 0.85f else 0.55f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (opt.enabled) 1f else 0.55f)
+                                    },
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1105,7 +1095,7 @@ fun CodeDisplayCard(
                             if (showCodeInInputBox) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = "CyIME shu ru fa",
+                                        text = "NyaIME shu ru fa",
                                         fontSize = 12.sp,
                                         color = onSurface,
                                         maxLines = 1
@@ -1203,14 +1193,13 @@ fun PreeditStyleCard(
     align: String = com.kingzcheung.xime.settings.SettingsPreferences.PREEDIT_ALIGN_LEFT,
     testTag: String = "preedit-style:$style",
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
-    // 键盘和后面的「应用」底色要明显分开，小签贴在它上面才看得出是键盘长出来的。原来用 outlineVariant，
-    // 深色主题下和应用底色几乎一样，三种贴边样式看着全是「拼音平铺在候选上面」（11-21 他：「这三个一样」）。
-    // 改成从应用底色往字色推一截：深色时亮一档、浅色时暗一档。
+    val palette = rememberPreviewPalette()
+    val preeditBubbleOpacity = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences().preeditBubbleOpacity
+    val primary = palette.accent
+    val onSurface = palette.text
     val app = MaterialTheme.colorScheme.surfaceVariant
-    val keyboard = androidx.compose.ui.graphics.lerp(app, onSurface, 0.22f)
-    val key = MaterialTheme.colorScheme.surface
+    val keyboard = palette.surface
+    val key = palette.key.copy(alpha = preeditBubbleOpacity.coerceIn(0.2f, 1f))
     val prefs = com.kingzcheung.xime.settings.SettingsPreferences
     val bubble = style == prefs.PREEDIT_STYLE_BUBBLE
     val strip = style == prefs.PREEDIT_STYLE_STRIP
@@ -1317,7 +1306,7 @@ fun PreeditStyleCard(
 fun CodeDisplayCardPreview_SelectedWithCode() {
     XimeTheme {
         CodeDisplayCard(
-            title = "CyIME",
+            title = "NyaIME",
             isSelected = true,
             showCodeInInputBox = true,
             onClick = {},
@@ -1333,7 +1322,7 @@ fun CodeDisplayCardPreview_SelectedWithCode() {
 fun CodeDisplayCardPreview_NotSelectedNoCode() {
     XimeTheme {
         CodeDisplayCard(
-            title = "CyIME",
+            title = "NyaIME",
             isSelected = true,
             showCodeInInputBox = false,
             onClick = {},
@@ -1766,6 +1755,7 @@ internal fun FontStyleSelectorCard(
     importedFonts: List<String>,
     onValueChange: (FontStyleConfig) -> Unit,
     onImportFontClick: () -> Unit,
+    onDeleteImportedFont: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     showStyleSliders: Boolean = true,
 ) {
@@ -1775,12 +1765,7 @@ internal fun FontStyleSelectorCard(
         add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SYSTEM to "系统默认")
         add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SERIF to "衬线")
         add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_SANS to "非衬线")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_NORMAL to "Normal")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_MEDIUM to "Medium")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CONDENSED to "Condensed")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_LIGHT to "Light")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_ITALIC to "Italic")
-        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_BOLD to "Bold")
+        add(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_MONOSPACE to "等宽")
         importedFonts.forEach { fileName ->
             val key = com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CUSTOM_PREFIX + fileName
             add(key to com.kingzcheung.xime.ui.keyboard.AppFonts.customFontDisplayName(key))
@@ -1816,6 +1801,7 @@ internal fun FontStyleSelectorCard(
                     onDismissRequest = { expanded = false },
                 ) {
                     builtinOptions.forEach { (id, label) ->
+                        val isImported = id.startsWith(com.kingzcheung.xime.ui.keyboard.AppFonts.FONT_CUSTOM_PREFIX)
                         DropdownMenuItem(
                             text = { Text(label) },
                             onClick = {
@@ -1823,8 +1809,23 @@ internal fun FontStyleSelectorCard(
                                 onValueChange(value.copy(choice = id))
                             },
                             trailingIcon = {
-                                if (value.choice == id) {
-                                    Icon(Icons.Default.Check, contentDescription = null)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (value.choice == id) {
+                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    }
+                                    if (isImported && onDeleteImportedFont != null) {
+                                        IconButton(
+                                            onClick = { onDeleteImportedFont(id) },
+                                            modifier = Modifier.size(30.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Close,
+                                                contentDescription = "删除字体",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
                                 }
                             },
                         )
@@ -1877,7 +1878,7 @@ internal fun FontStyleSelectorCard(
                     steps = 7,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("透明度", style = MaterialTheme.typography.bodySmall)
+                    Text("不透明度", style = MaterialTheme.typography.bodySmall)
                     Text("${(value.alpha * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
                 Slider(

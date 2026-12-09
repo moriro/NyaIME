@@ -54,6 +54,12 @@ internal val LocalTypingTrialOpen = compositionLocalOf { false }
 /** 直接在当前设置页内拉起键盘内置编辑面板（如调整尺寸、编辑工具栏），无需跳到空白中转页。 */
 internal val LocalKeyboardPanelLauncher = staticCompositionLocalOf<((KeyboardPanelLaunch.Panel) -> Unit)?> { null }
 
+/** 切换当前设置页的真实输入法键盘预览显示状态（如在「主题配色」点击 Preview 卡时唤起/收起真实键盘）。 */
+internal val LocalKeyboardPreviewToggle = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** 当前设置页是否正在显示真实输入法键盘预览。 */
+internal val LocalKeyboardPreviewActive = compositionLocalOf { false }
+
 /** 悬浮「显示键盘」按钮离页面底边的距离。 */
 internal val SHOW_KEYBOARD_BUTTON_MARGIN = 12.dp
 
@@ -202,6 +208,24 @@ internal fun KeyboardSettingsScaffold(
         }
     }
     val visible = preview && selected && KeyboardPanelLaunch.previewVisible
+    val toggleRealPreview: () -> Unit = {
+        when {
+            selected -> {
+                if (visible || autoShow) {
+                    autoShow = false
+                    activePanel = editPanel
+                    editor?.hidePreview()
+                } else {
+                    typing = false
+                    activePanel = editPanel
+                    autoShow = true
+                    editor?.showPreview(tool = editPanel, example = example)
+                }
+            }
+            enabled -> imm?.showInputMethodPicker()
+            else -> context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+    }
     val imeBottom = WindowInsets.ime.getBottom(LocalDensity.current)
     var trialOwnsIme by remember { mutableStateOf(false) }
     var previewOwnsIme by remember { mutableStateOf(false) }
@@ -239,6 +263,8 @@ internal fun KeyboardSettingsScaffold(
                   LocalKeyboardPreviewInset provides listEndInset,
                   LocalTypingTrialOpen provides typing,
                   LocalKeyboardPanelLauncher provides launchInlinePanel,
+                  LocalKeyboardPreviewToggle provides toggleRealPreview,
+                  LocalKeyboardPreviewActive provides visible,
               ) {
                 if (editPanel == null) content(Modifier.fillMaxSize())
                 else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = listEndInset)) {
@@ -266,7 +292,7 @@ internal fun KeyboardSettingsScaffold(
                         }
                         autoShow = true
                     },
-                ) { Text(if (selected) "显示键盘" else if (enabled) "选择 CyIME" else "启用 CyIME") }
+                ) { Text(if (selected) "显示键盘" else if (enabled) "选择 NyaIME" else "启用 NyaIME") }
               }
             }
         }

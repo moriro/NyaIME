@@ -3,44 +3,44 @@
   "settings": [
     {
       "settings": {
-        "background": "#FFFFFF",
-        "foreground": "#000000"
+        "background": "#FAF9F6",
+        "foreground": "#24292F"
       }
     },
     {
       "name": "Comment",
       "scope": "comment",
-      "settings": { "foreground": "#008000" }
+      "settings": { "foreground": "#6E7781" }
     },
     {
       "name": "Keyword",
       "scope": "keyword",
-      "settings": { "foreground": "#0000FF" }
+      "settings": { "foreground": "#2B5B84" }
     },
     {
       "name": "String",
       "scope": "string",
-      "settings": { "foreground": "#A31515" }
+      "settings": { "foreground": "#8C3B2B" }
     },
     {
       "name": "Number",
       "scope": "constant.numeric",
-      "settings": { "foreground": "#098658" }
+      "settings": { "foreground": "#1F6F5B" }
     },
     {
       "name": "Boolean",
       "scope": "constant.language",
-      "settings": { "foreground": "#0000FF" }
+      "settings": { "foreground": "#2B5B84" }
     },
     {
       "name": "Operator",
       "scope": "keyword.operator",
-      "settings": { "foreground": "#000000" }
+      "settings": { "foreground": "#4B5563" }
     },
     {
       "name": "YAML Key",
       "scope": "entity.name.tag.yaml",
-      "settings": { "foreground": "#881280" }
+      "settings": { "foreground": "#6639BA" }
     }
   ]
 }

@@ -259,9 +259,9 @@ class MainActivity : ComponentActivity() {
                                 visible = !wizardToSettings,
                                 onNavigateToSchemaSettings = { wizardToSettings = true },
                                 onCompleted = {
+                                    com.kingzcheung.xime.model.SetupGuide.markShown(context)
                                     showWizard = false
-                                    // 老人包按规格固定配置，不在首次设置后弹出推荐配置。
-                                    showGuide = !BuildConfig.ELDER && !com.kingzcheung.xime.model.SetupGuide.isShown(context)
+                                    showGuide = false
                                 }
                             )
                             if (wizardToSettings) {

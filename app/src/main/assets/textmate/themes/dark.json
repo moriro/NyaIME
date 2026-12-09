@@ -1,0 +1,46 @@
+{
+  "name": "Dark",
+  "settings": [
+    {
+      "settings": {
+        "background": "#1A1C1E",
+        "foreground": "#DCE0E6"
+      }
+    },
+    {
+      "name": "Comment",
+      "scope": "comment",
+      "settings": { "foreground": "#8B949E" }
+    },
+    {
+      "name": "Keyword",
+      "scope": "keyword",
+      "settings": { "foreground": "#79B8FF" }
+    },
+    {
+      "name": "String",
+      "scope": "string",
+      "settings": { "foreground": "#D8A175" }
+    },
+    {
+      "name": "Number",
+      "scope": "constant.numeric",
+      "settings": { "foreground": "#7CC4A6" }
+    },
+    {
+      "name": "Boolean",
+      "scope": "constant.language",
+      "settings": { "foreground": "#79B8FF" }
+    },
+    {
+      "name": "Operator",
+      "scope": "keyword.operator",
+      "settings": { "foreground": "#9CA3AF" }
+    },
+    {
+      "name": "YAML Key",
+      "scope": "entity.name.tag.yaml",
+      "settings": { "foreground": "#B497E7" }
+    }
+  ]
+}

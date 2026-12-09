@@ -41,12 +41,25 @@ import com.kingzcheung.xime.ui.keyboard.SideSymbolTarget
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun KeyExtensionsScreen(onBack: () -> Unit) {
+fun KeyExtensionsScreen(
+    onBack: () -> Unit,
+    initialTarget: String? = null,
+) {
     val context = LocalContext.current
     val tabs = remember { listOf("主面板", "数字面板", "符号面板") }
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable(initialTarget) {
+        mutableIntStateOf(
+            when (initialTarget) {
+                "symbol_panel" -> 2
+                SideSymbolTarget.NUMBER.key -> 1
+                else -> 0
+            },
+        )
+    }
     val safeTab = selectedTab.coerceIn(0, tabs.lastIndex)
     var resetNumberPanel by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var isDraggingSymbolTab by remember { mutableStateOf(false) }
+    val scrollState = rememberScrollState()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surface,
@@ -90,7 +103,7 @@ fun KeyExtensionsScreen(onBack: () -> Unit) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(scrollState, enabled = !isDraggingSymbolTab)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -117,7 +130,10 @@ fun KeyExtensionsScreen(onBack: () -> Unit) {
                         }
                     }
                     2 -> {
-                        SymbolPanelTabEditor(showPanelToggles = true)
+                        SymbolPanelTabEditor(
+                            showPanelToggles = true,
+                            onDraggingChange = { isDraggingSymbolTab = it },
+                        )
                     }
                 }
             }

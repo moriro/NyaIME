@@ -85,6 +85,8 @@ data class KeyboardUiState(
     val isSttEnabled: Boolean = true,
     val toolbarButtons: List<String> = ToolbarButton.DEFAULT_VISIBLE.map { it.id },
     val menuButtons: List<String> = ToolbarButton.DEFAULT_MENU.map { it.id },
+    val bottomButtons: List<String> = emptyList(),
+    val bottomRowDp: Int = 0,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     /** 已启用插件声明的工具栏按钮（候选池），渲染时与内置按钮合并。 */

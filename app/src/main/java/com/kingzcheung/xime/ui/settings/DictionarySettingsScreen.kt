@@ -1,5 +1,6 @@
 package com.kingzcheung.xime.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -88,6 +89,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kingzcheung.xime.ui.menubar.dragOrderItem
+import com.kingzcheung.xime.ui.menubar.rememberDragOrder
+import com.kingzcheung.xime.ui.menubar.reorderOnDragHandle
 import com.kingzcheung.xime.viewmodel.CustomPhraseUiState
 import com.kingzcheung.xime.viewmodel.CustomPhraseViewModel
 import com.kingzcheung.xime.viewmodel.MAX_PHRASE_PLACE
@@ -112,6 +116,7 @@ fun DictionarySettingsContent(
     val customPhraseState by customPhraseVM.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { customPhraseVM.loadShared() }
     var extraSheet by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = extraSheet != null) { extraSheet = null }
 
     Scaffold(
         modifier = Modifier.imePadding(),
@@ -175,7 +180,23 @@ private fun SelfLearningTabContent(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val prefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
+    val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
+    var unlearnRejected by remember {
+        mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.isUnlearnRejectedCommit(context))
+    }
+    var minLearnCount by remember {
+        mutableIntStateOf(
+            if (com.kingzcheung.xime.settings.SettingsPreferences.isMinLearnCountEnabled(context)) {
+                com.kingzcheung.xime.settings.SettingsPreferences.getMinLearnCount(context).coerceIn(2, 10)
+            } else 1
+        )
+    }
+    var lockWordOrder by remember {
+        mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.isLockWordOrder(context))
+    }
+    var showLearnedMark by remember {
+        mutableStateOf(com.kingzcheung.xime.settings.SettingsPreferences.showLearnedMark(context))
+    }
     var query by remember { mutableStateOf("") }
     var words by remember { mutableStateOf<List<com.kingzcheung.xime.settings.DictEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -208,28 +229,81 @@ private fun SelfLearningTabContent(
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HorizontalCheckboxRow(
                         options = listOf(
-                            HorizontalCheckboxOption("incognito", "无痕模式", checked = prefs.incognitoMode, testTag = "dict-incognito"),
-                            HorizontalCheckboxOption("skip_del", "删掉刚打的词不学习", checked = prefs.skipLearningDeletedWord, testTag = "dict-skip-deleted"),
+                            HorizontalCheckboxOption("incognito", "无痕模式", checked = toggles.incognito, searchAnchor = "无痕模式", testTag = "dict-incognito"),
+                            HorizontalCheckboxOption(
+                                "skip_del",
+                                "删掉刚打的词不学习",
+                                checked = unlearnRejected,
+                                enabled = !toggles.incognito,
+                                searchAnchor = "删掉刚打的词不学习",
+                                testTag = "dict-skip-deleted",
+                            ),
+                            HorizontalCheckboxOption(
+                                "lock_order",
+                                "固定词序",
+                                checked = lockWordOrder,
+                                enabled = !toggles.incognito,
+                                searchAnchor = "固定词序",
+                                testTag = "dict-lock-order",
+                            ),
+                            HorizontalCheckboxOption(
+                                "learned_mark",
+                                "显示自学习角标",
+                                checked = showLearnedMark,
+                                searchAnchor = "显示自学习角标",
+                                testTag = "dict-learned-mark",
+                            ),
                         ),
                         onToggle = { id, on ->
                             when (id) {
-                                "incognito" -> prefs.copy(incognitoMode = on).save(context)
-                                "skip_del" -> prefs.copy(skipLearningDeletedWord = on).save(context)
+                                "incognito" -> com.kingzcheung.xime.settings.SettingsPreferences.setIncognito(context, on)
+                                "skip_del" -> {
+                                    unlearnRejected = on
+                                    com.kingzcheung.xime.settings.SettingsPreferences.setUnlearnRejectedCommit(context, on)
+                                }
+                                "lock_order" -> {
+                                    lockWordOrder = on
+                                    com.kingzcheung.xime.settings.SettingsPreferences.setLockWordOrder(context, on)
+                                }
+                                "learned_mark" -> {
+                                    showLearnedMark = on
+                                    com.kingzcheung.xime.settings.SettingsPreferences.setShowLearnedMark(context, on)
+                                }
                             }
                         },
                     )
+                    if (toggles.incognito) {
+                        Text(
+                            "无痕模式已开启：不会记录新词或调整词序（与「删掉刚打的词不学习」「固定词序」互斥）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("自学习最少输入次数", style = MaterialTheme.typography.bodyMedium)
-                        Text("${prefs.minLearnInputCount} 次", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (minLearnCount <= 1) "1 次（每次都学）" else "$minLearnCount 次",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                     Slider(
-                        value = prefs.minLearnInputCount.toFloat(),
-                        onValueChange = { c ->
-                            prefs.copy(minLearnInputCount = com.kingzcheung.xime.ui.keyboard.normalizeMinLearnInputCount(c.toInt())).save(context)
+                        value = minLearnCount.toFloat(),
+                        onValueChange = { raw ->
+                            val c = kotlin.math.round(raw).toInt().coerceIn(1, 10)
+                            minLearnCount = c
+                            if (c <= 1) {
+                                com.kingzcheung.xime.settings.SettingsPreferences.setMinLearnCountEnabled(context, false)
+                            } else {
+                                com.kingzcheung.xime.settings.SettingsPreferences.setMinLearnCountEnabled(context, true)
+                                com.kingzcheung.xime.settings.SettingsPreferences.setMinLearnCount(context, c)
+                            }
                         },
+                        enabled = !toggles.incognito,
                         valueRange = 1f..10f,
                         steps = 8,
+                        modifier = Modifier.settingsSearchAnchor("输入少于x次的不学习"),
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(onClick = onOpenSuppressed) { Text("管理隐藏/删掉的候选 ›") }
@@ -323,13 +397,12 @@ private fun CustomDictionariesTabContent(
     val sortedInstalled = remember(state.dictionaries.installed) {
         state.dictionaries.installed.sortedBy { it.priority }
     }
-    var dragOrderIds by remember(sortedInstalled) { mutableStateOf(sortedInstalled.map { it.id }) }
-    var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragAccumulatorPx by remember { mutableStateOf(0f) }
-    val rowStepPx = with(LocalDensity.current) { 70.dp.toPx() }
-    val displayInstalled = remember(sortedInstalled, dragOrderIds) {
-        val byId = sortedInstalled.associateBy { it.id }
-        dragOrderIds.mapNotNull { byId[it] } + sortedInstalled.filter { it.id !in dragOrderIds }
+    val dragOrder = rememberDragOrder(sortedInstalled.map { it.id }) { reordered ->
+        model.reorder(reordered)
+    }
+    val byId = remember(sortedInstalled) { sortedInstalled.associateBy { it.id } }
+    val displayInstalled = remember(dragOrder.order, sortedInstalled) {
+        dragOrder.order.mapNotNull { byId[it] } + sortedInstalled.filter { it.id !in dragOrder.order }
     }
     val schemas = remember(context) { com.kingzcheung.xime.settings.SchemaManager.discoverSchemas(context) }
 
@@ -343,6 +416,7 @@ private fun CustomDictionariesTabContent(
     }
 
     LazyColumn(
+        state = dragOrder.list,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -395,7 +469,7 @@ private fun CustomDictionariesTabContent(
             itemsIndexed(displayInstalled, key = { _, d -> d.id }) { idx, dict ->
                 val isNetwork = dict.sourceUrl.isNotBlank() || dict.id.startsWith("sogou_") || dict.id.startsWith("builtin_")
                 val isLocal = !isNetwork
-                val isDragging = draggingId == dict.id
+                val isDragging = dragOrder.dragging == dict.id
                 var scopeMenuOpen by remember { mutableStateOf(false) }
                 val scopeLabel = when {
                     dict.scope == "all" -> "全部(all)"
@@ -407,13 +481,7 @@ private fun CustomDictionariesTabContent(
                 SettingsGroupRow(
                     index = idx,
                     count = displayInstalled.size,
-                    modifier = Modifier
-                        .zIndex(if (isDragging) 1f else 0f)
-                        .graphicsLayer {
-                            translationY = if (isDragging) dragAccumulatorPx.coerceIn(-rowStepPx * 0.45f, rowStepPx * 0.45f) else 0f
-                            scaleX = if (isDragging) 1.01f else 1f
-                            scaleY = if (isDragging) 1.01f else 1f
-                        },
+                    modifier = dragOrderItem(dragOrder, dict.id, displayInstalled.size > 1),
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -471,42 +539,7 @@ private fun CustomDictionariesTabContent(
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
-                                .pointerInput(dict.id, sortedInstalled) {
-                                    detectVerticalDragGestures(
-                                        onDragStart = {
-                                            draggingId = dict.id
-                                            dragAccumulatorPx = 0f
-                                        },
-                                        onVerticalDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragAccumulatorPx += dragAmount
-                                            val curIdx = dragOrderIds.indexOf(dict.id)
-                                            if (curIdx >= 0) {
-                                                if (dragAccumulatorPx > rowStepPx * 0.65f && curIdx < dragOrderIds.lastIndex) {
-                                                    val next = dragOrderIds.toMutableList()
-                                                    next.add(curIdx + 1, next.removeAt(curIdx))
-                                                    dragOrderIds = next
-                                                    dragAccumulatorPx -= rowStepPx
-                                                } else if (dragAccumulatorPx < -rowStepPx * 0.65f && curIdx > 0) {
-                                                    val next = dragOrderIds.toMutableList()
-                                                    next.add(curIdx - 1, next.removeAt(curIdx))
-                                                    dragOrderIds = next
-                                                    dragAccumulatorPx += rowStepPx
-                                                }
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            draggingId = null
-                                            dragAccumulatorPx = 0f
-                                            model.reorder(dragOrderIds)
-                                        },
-                                        onDragCancel = {
-                                            draggingId = null
-                                            dragAccumulatorPx = 0f
-                                            dragOrderIds = sortedInstalled.map { it.id }
-                                        },
-                                    )
-                                }
+                                .reorderOnDragHandle(dragOrder, dict.id, displayInstalled.size > 1)
                                 .testTag("dict-drag:${dict.id}"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -590,15 +623,12 @@ private fun CustomDictionariesTabContent(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
-                            value = editBodyText,
-                            onValueChange = { editBodyText = it },
-                            label = { Text("词条正文（每行：词<Tab>编码[<Tab>词频]）") },
-                            textStyle = TextStyle(
-                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            ),
+                        NumberedSearchableEditor(
+                            text = editBodyText,
+                            onTextChange = { editBodyText = it },
+                            editable = true,
+                            isYaml = false,
+                            placeholderQuery = "搜索词条…",
                             modifier = Modifier.weight(1f).fillMaxWidth().testTag("dict-text-editor"),
                         )
                     } else {
@@ -935,15 +965,13 @@ private fun LuaHotstringsTabContent() {
         item {
             SettingsSection(title = "Lua 脚本") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = scriptText,
-                        onValueChange = { scriptText = it; statusMessage = "" },
-                        textStyle = androidx.compose.ui.text.TextStyle(
-                            fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily,
-                        ),
-                        minLines = 12,
-                        maxLines = 24,
-                        modifier = Modifier.fillMaxWidth().testTag("lua-hotstrings-script"),
+                    NumberedSearchableEditor(
+                        text = scriptText,
+                        onTextChange = { scriptText = it; statusMessage = "" },
+                        editable = true,
+                        isYaml = false,
+                        placeholderQuery = "搜索 Lua 脚本…",
+                        modifier = Modifier.fillMaxWidth().height(280.dp).testTag("lua-hotstrings-script"),
                     )
                     var snippetMenuExpanded by remember { mutableStateOf(false) }
                     Row(

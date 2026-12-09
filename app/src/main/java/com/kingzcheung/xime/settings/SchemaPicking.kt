@@ -22,6 +22,13 @@ object SchemaPicking {
         return installed.filter { it.schemaId in ids }.distinctBy { it.schemaId }
     }
 
+    /** 设置页「语言方案 › 某语言」用：列当前启用方案及所有已安装/内置的键盘方案，便于一步开启并选用。 */
+    fun pickableInSettings(installed: List<SchemaInfo>, enabled: Collection<String>): List<SchemaInfo> {
+        val offeredList = offered(installed, enabled)
+        val keyboardAll = installed.filter { it.profile.mode == InputMode.KEYBOARD }
+        return (offeredList + keyboardAll).distinctBy { it.schemaId }
+    }
+
     /**
      * 方案一行：只列在当前布局上真能打字的方案（设置页和键盘面板同一个函数）。
      * 用户 11-23：九键下面列出五笔，点了打不了字。别的布局才有的方案（五笔、仓颉只在 26 键和自建字母布局，

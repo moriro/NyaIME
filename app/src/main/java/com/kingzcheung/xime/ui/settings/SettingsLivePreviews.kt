@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -31,52 +32,96 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.SharedPreferences
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.kingzcheung.xime.settings.CandidateBarLayoutConfig
 import com.kingzcheung.xime.settings.CandidateBarSlot
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.AppFonts
 import com.kingzcheung.xime.ui.keyboard.FlickVisualEffect
+import com.kingzcheung.xime.ui.keyboard.GlideGestureMode
 import com.kingzcheung.xime.ui.keyboard.KeyBorderColorMode
+import com.kingzcheung.xime.ui.keyboard.MainTapGestureMode
 import com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition
 import com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle
+import com.kingzcheung.xime.ui.keyboard.frostedKeyColor
 import com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences
-import com.kingzcheung.xime.ui.theme.KeyboardColorScheme
+import com.kingzcheung.xime.ui.keyboard.toAlignment
+import com.kingzcheung.xime.ui.theme.KeyShapes
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
+import com.kingzcheung.xime.ui.theme.VisualStyles
+import com.kingzcheung.xime.ui.theme.resolveKeyboardPalette
+import com.kingzcheung.xime.ui.theme.visualMaterial
 
 @Composable
-private fun rememberPreviewPalette(): PreviewPalette {
+internal fun rememberPreviewPalette(): PreviewPalette {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val schemeId = SettingsPreferences.getKeyboardTheme(context)
-    val darkMode = SettingsPreferences.getDarkMode(context)
+    val sharedPrefs = remember(context) { SettingsPreferences.getPrefsPublic(context) }
+    var rev by remember { mutableIntStateOf(0) }
+    DisposableEffect(sharedPrefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null ||
+                key == "dark_mode" ||
+                key == "keyboard_theme" ||
+                key == "cyime_visual_style" ||
+                key == "key_shape" ||
+                key.startsWith("cyime_") ||
+                key.startsWith("custom_theme") ||
+                key.startsWith("keyboard_") ||
+                key.startsWith("frosted_") ||
+                key.startsWith("theme_")
+            ) {
+                rev++
+            }
+        }
+        sharedPrefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { sharedPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val schemeId = remember(rev) { SettingsPreferences.getKeyboardTheme(context) }
+    val darkMode = remember(rev) { SettingsPreferences.getDarkMode(context) }
+    val systemDark = isSystemInDarkTheme()
     val dark = when (darkMode) {
         1 -> true
         0 -> false
-        else -> isSystemInDarkTheme()
+        else -> systemDark
     }
-    val scheme = KeyboardThemes.getThemeById(schemeId)
     val inputPrefs = rememberKeyboardInputPreferences()
-    return PreviewPalette(
-        bg = if (dark) scheme.keyboardBgDark else scheme.keyboardBgLight,
-        key = if (dark) scheme.keyBgDark else scheme.keyBgLight,
-        special = if (dark) scheme.specialKeyDark else scheme.specialKeyLight,
-        accent = if (dark) scheme.accentDark else scheme.accentLight,
-        text = if (dark) scheme.keyTextColorDark else scheme.keyTextColorLight,
-        bar = if (dark) scheme.candidateBarBgDark else scheme.candidateBarBgLight,
-        cornerDp = inputPrefs.keyCornerRadiusDp.coerceIn(0f, 16f),
-        borderAlpha = inputPrefs.keyBorderOpacity,
-        scheme = scheme,
-        dark = dark,
-    )
+    val glass = inputPrefs.frostedGlass
+    val cornerDp = KeyShapes.current.radius(inputPrefs.keyCornerRadiusDp.dp).value.coerceIn(0f, 16f)
+    return remember(schemeId, dark, glass, cornerDp, inputPrefs.keyBorderOpacity) {
+        val pal = resolveKeyboardPalette(schemeId, dark)
+        val resolvedKey = frostedKeyColor(pal.key, pal.text, glass)
+        val resolvedSpecial = frostedKeyColor(pal.function, pal.functionText, glass)
+        PreviewPalette(
+            bg = pal.background,
+            surface = pal.surface,
+            key = resolvedKey,
+            special = resolvedSpecial,
+            accent = pal.accent,
+            text = pal.text,
+            bar = pal.surface,
+            cornerDp = cornerDp,
+            borderAlpha = inputPrefs.keyBorderOpacity,
+            dark = dark,
+        )
+    }
 }
 
-private data class PreviewPalette(
+internal data class PreviewPalette(
     val bg: Color,
+    val surface: Color,
     val key: Color,
     val special: Color,
     val accent: Color,
@@ -84,7 +129,6 @@ private data class PreviewPalette(
     val bar: Color,
     val cornerDp: Float,
     val borderAlpha: Float,
-    val scheme: KeyboardColorScheme,
     val dark: Boolean,
 )
 
@@ -94,16 +138,20 @@ internal fun LiveMainPanelCard(
     title: String,
     subtitle: String,
     rows: List<List<String>>,
+    isSelected: Boolean = false,
     onClick: () -> Unit,
 ) {
     val p = rememberPreviewPalette()
     val borderStroke = if (p.borderAlpha > 0.01f) BorderStroke(0.6.dp, p.text.copy(alpha = p.borderAlpha * 0.6f)) else null
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            if (isSelected) 1.5.dp else 1.dp,
+            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
         modifier = Modifier
-            .width(152.dp)
+            .width(164.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
@@ -134,14 +182,17 @@ internal fun LiveMainPanelCard(
                                     border = borderStroke,
                                     modifier = Modifier
                                         .weight(if (label == "␣") 2.6f else if (isFn) 1.25f else 1f)
-                                        .height(14.dp),
+                                        .height(17.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         androidx.compose.material3.Text(
                                             text = label,
-                                            fontSize = 6.5.sp,
+                                            fontSize = 7.sp,
+                                            lineHeight = 8.sp,
+                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                                             color = if (label == "↵") Color.White else p.text,
                                             maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
@@ -152,6 +203,142 @@ internal fun LiveMainPanelCard(
             }
             Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+/** 常规设置 › 主面板手势：3×3 按键方向图实时示意。 */
+@Composable
+internal fun LiveMainGestureDiagramCard(
+    tapMode: MainTapGestureMode,
+    glideMode: GlideGestureMode,
+    glideActive: Boolean,
+) {
+    val p = rememberPreviewPalette()
+    val corner = (p.cornerDp * 0.85f).coerceIn(4f, 14f).dp
+    val activeSlots: Set<Int> = if (glideActive) {
+        if (glideMode == GlideGestureMode.LONG_PRESS) setOf(2, 3, 4, 5, 6, 7, 8, 9) else emptySet()
+    } else {
+        when (tapMode) {
+            MainTapGestureMode.NONE -> emptySet()
+            MainTapGestureMode.UP_DOWN -> setOf(4, 8)
+            MainTapGestureMode.LEFT_RIGHT -> setOf(2, 6)
+            MainTapGestureMode.CROSS -> setOf(2, 4, 6, 8)
+            MainTapGestureMode.OCTA, MainTapGestureMode.LONG_PRESS -> setOf(2, 3, 4, 5, 6, 7, 8, 9)
+        }
+    }
+    val showBubble = if (glideActive) glideMode == GlideGestureMode.LONG_PRESS else tapMode == MainTapGestureMode.LONG_PRESS
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = p.bg,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(72.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(corner),
+                    color = p.key,
+                    border = BorderStroke(1.dp, p.accent.copy(alpha = 0.55f)),
+                    modifier = Modifier.size(60.dp),
+                ) {
+                    val gridRows = listOf(
+                        listOf(3, 4, 5),
+                        listOf(2, 0, 6),
+                        listOf(9, 8, 7),
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        gridRows.forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                row.forEach { slot ->
+                                    if (slot == 0) {
+                                        androidx.compose.material3.Text(
+                                            text = "A",
+                                            fontSize = 14.sp,
+                                            lineHeight = 15.sp,
+                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = AppFonts.keyFontFamily,
+                                            color = p.text,
+                                        )
+                                    } else {
+                                        val hit = slot in activeSlots
+                                        androidx.compose.material3.Text(
+                                            text = slot.toString(),
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                            fontWeight = if (hit) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (hit) p.accent else p.text.copy(alpha = 0.22f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (glideActive) {
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val path = Path().apply {
+                            moveTo(size.width * 0.14f, size.height * 0.72f)
+                            quadraticTo(size.width * 0.45f, size.height * 0.15f, size.width * 0.86f, size.height * 0.45f)
+                        }
+                        drawPath(path, p.accent.copy(alpha = 0.75f), style = Stroke(width = 4f, cap = StrokeCap.Round))
+                    }
+                }
+                if (showBubble) {
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = p.key,
+                        border = BorderStroke(0.8.dp, p.text.copy(alpha = (p.borderAlpha * 0.6f).coerceAtLeast(0.18f))),
+                        modifier = Modifier.align(Alignment.TopCenter).offset(y = (-6).dp),
+                    ) {
+                        androidx.compose.material3.Text(
+                            "! @ #",
+                            fontSize = 8.sp,
+                            fontFamily = AppFonts.keyLabelFontFamily,
+                            color = p.text,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (glideActive) "点击+滑行：${glideMode.label}" else "点击输入：${tapMode.label}",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = p.text,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    when {
+                        glideActive && glideMode == GlideGestureMode.NONE -> "仅滑行轨迹输入，长按不触发气泡"
+                        glideActive -> "手指滑行输入，长按弹出气泡选择角标与扩展符号"
+                        tapMode == MainTapGestureMode.NONE -> "仅点击主字符，不触发拂动与长按角标"
+                        tapMode == MainTapGestureMode.UP_DOWN -> "A + 上下拂动 (4 / 8)"
+                        tapMode == MainTapGestureMode.LEFT_RIGHT -> "A + 左右拂动 (2 / 6)"
+                        tapMode == MainTapGestureMode.CROSS -> "A + 十字四向拂动 (2 / 4 / 6 / 8)"
+                        tapMode == MainTapGestureMode.OCTA -> "A + 米字八向拂动 (2~9)"
+                        else -> "A + 长按弹出扩展气泡 (2~9)"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.text.copy(alpha = 0.75f),
+                )
+            }
         }
     }
 }
@@ -205,7 +392,13 @@ internal fun LiveInputModeCard(tapMode: Int, glideActive: Boolean) {
                                 }
                             }
                         }
-                        androidx.compose.material3.Text("A", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text)
+                        androidx.compose.material3.Text(
+                            "A",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = AppFonts.keyFontFamily,
+                            color = p.text,
+                        )
                     }
                 }
                 if (glideActive) {
@@ -219,13 +412,15 @@ internal fun LiveInputModeCard(tapMode: Int, glideActive: Boolean) {
                 } else if (tapMode == 4) {
                     Surface(
                         shape = RoundedCornerShape(7.dp),
-                        color = p.accent,
+                        color = p.key,
+                        border = BorderStroke(0.8.dp, p.text.copy(alpha = (p.borderAlpha * 0.6f).coerceAtLeast(0.18f))),
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = (-6).dp),
                     ) {
                         androidx.compose.material3.Text(
                             "! @ #",
                             fontSize = 9.sp,
-                            color = Color.White,
+                            fontFamily = AppFonts.keyLabelFontFamily,
+                            color = p.text,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                         )
                     }
@@ -402,6 +597,8 @@ internal fun LiveKeyStyleCard(
 ) {
     val p = rememberPreviewPalette()
     val borderColor = if (borderColorMode == KeyBorderColorMode.ACCENT) p.accent else p.text
+    val effectiveRadius = KeyShapes.current.radius(cornerRadiusDp.dp)
+    val keySpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.KEY)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = p.bg,
@@ -417,7 +614,7 @@ internal fun LiveKeyStyleCard(
         ) {
             listOf("Q", "W", "E", "↵").forEachIndexed { idx, k ->
                 val active = idx == 1 && (glowEnabled || animationEnabled)
-                val shape = RoundedCornerShape(cornerRadiusDp.dp)
+                val shape = RoundedCornerShape(effectiveRadius)
                 val bgBrush = if (active && glowEnabled) {
                     Brush.radialGradient(listOf(p.accent.copy(alpha = 0.32f), p.key))
                 } else null
@@ -428,6 +625,7 @@ internal fun LiveKeyStyleCard(
                         .height(42.dp)
                         .clip(shape)
                         .then(if (bgBrush != null) Modifier.background(bgBrush) else Modifier.background(boxBg))
+                        .visualMaterial(VisualStyles.current, effectiveRadius)
                         .then(
                             if (borderOpacity > 0.005f) {
                                 Modifier.border(1.2.dp, borderColor.copy(alpha = borderOpacity), shape)
@@ -437,9 +635,10 @@ internal fun LiveKeyStyleCard(
                 ) {
                     androidx.compose.material3.Text(
                         text = k,
-                        fontSize = 15.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        color = if (idx == 3) Color.White else p.text,
+                        fontFamily = AppFonts.keyFontFamily,
+                        fontSize = (15f * keySpec.sizeScale).coerceIn(10f, 24f).sp,
+                        fontWeight = AppFonts.targetFontWeight(keySpec, if (active) FontWeight.Bold else FontWeight.Medium),
+                        color = (if (idx == 3) Color.White else p.text).copy(alpha = keySpec.alpha),
                     )
                 }
             }
@@ -455,8 +654,15 @@ internal fun LiveCornerWheelBubbleCard(
     fullWidthBoxOpacity: Float,
     flickEffect: FlickVisualEffect,
     pressBubbleCornerDp: Float,
+    cornerBadgeEnabled: Boolean = true,
+    badgeStyle: SymbolBadgeStyle = SymbolBadgeStyle.DOT,
+    badgePositions: Set<SymbolBadgePosition> = setOf(SymbolBadgePosition.BOTTOM_RIGHT),
+    wheelOpacity: Float = 1.0f,
+    bubbleOpacity: Float = 1.0f,
 ) {
     val p = rememberPreviewPalette()
+    val cornerSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CORNER)
+    val keySpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.KEY)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = p.bg,
@@ -475,21 +681,52 @@ internal fun LiveCornerWheelBubbleCard(
                 modifier = Modifier.size(58.dp),
             ) {
                 Box(Modifier.fillMaxWidth().padding(4.dp)) {
+                    val cornerTextColor = p.text.copy(alpha = (cornerOpacity * cornerSpec.alpha).coerceIn(0f, 1f))
                     val cornerBoxMod = if (fullWidthBox) {
                         Modifier
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(p.accent.copy(alpha = (fullWidthBoxOpacity * 0.25f).coerceIn(0.08f, 0.55f)))
-                            .border(0.6.dp, p.accent.copy(alpha = fullWidthBoxOpacity), RoundedCornerShape(3.dp))
-                            .padding(horizontal = 3.dp)
+                            .border(0.7.dp, cornerTextColor.copy(alpha = (cornerTextColor.alpha * fullWidthBoxOpacity).coerceIn(0f, 1f)), RoundedCornerShape(2.dp))
+                            .padding(horizontal = 2.dp)
                     } else Modifier
+                    if (cornerBadgeEnabled) {
+                        val contentGlyphs = listOf("。", "(", "№", "*", "?", "!", "~", "§")
+                        badgePositions.forEachIndexed { idx, pos ->
+                            val align = pos.toAlignment()
+                            when (badgeStyle) {
+                                SymbolBadgeStyle.DOT -> Box(
+                                    modifier = Modifier
+                                        .align(align)
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(cornerTextColor),
+                                )
+                                SymbolBadgeStyle.ELLIPSIS -> androidx.compose.material3.Text(
+                                    "…",
+                                    fontSize = 8.sp,
+                                    color = cornerTextColor,
+                                    modifier = Modifier.align(align),
+                                )
+                                SymbolBadgeStyle.CONTENT -> {
+                                    val glyph = contentGlyphs[idx % contentGlyphs.size]
+                                    androidx.compose.material3.Text(
+                                        glyph,
+                                        fontSize = (8.5f * cornerSpec.sizeScale).coerceIn(6.5f, 13f).sp,
+                                        fontFamily = AppFonts.keyLabelFontFamily,
+                                        color = cornerTextColor,
+                                        modifier = Modifier.align(align).then(if (idx == 0) cornerBoxMod else Modifier),
+                                    )
+                                }
+                                SymbolBadgeStyle.NONE -> Unit
+                            }
+                        }
+                    }
                     androidx.compose.material3.Text(
-                        "。",
-                        fontSize = 9.sp,
-                        color = p.text.copy(alpha = cornerOpacity),
-                        modifier = Modifier.align(Alignment.TopEnd).then(cornerBoxMod),
+                        "K",
+                        fontSize = (16f * keySpec.sizeScale).coerceIn(11f, 24f).sp,
+                        fontWeight = AppFonts.targetFontWeight(keySpec, FontWeight.Bold),
+                        fontFamily = AppFonts.keyFontFamily,
+                        color = p.text.copy(alpha = keySpec.alpha),
+                        modifier = Modifier.align(Alignment.Center),
                     )
-                    androidx.compose.material3.Text("K", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.text, modifier = Modifier.align(Alignment.Center))
-                    androidx.compose.material3.Text("(", fontSize = 8.sp, color = p.text.copy(alpha = cornerOpacity), modifier = Modifier.align(Alignment.BottomStart))
                 }
             }
 
@@ -499,14 +736,14 @@ internal fun LiveCornerWheelBubbleCard(
                     if (flickEffect == FlickVisualEffect.SECTOR) {
                         Canvas(modifier = Modifier.size(54.dp)) {
                             drawArc(
-                                color = p.accent.copy(alpha = 0.28f),
+                                color = p.accent.copy(alpha = (0.28f * wheelOpacity).coerceIn(0f, 1f)),
                                 startAngle = -135f,
                                 sweepAngle = 90f,
                                 useCenter = true,
                             )
                         }
                     } else if (flickEffect == FlickVisualEffect.CHAR_FADE) {
-                        Surface(shape = CircleShape, color = p.accent.copy(alpha = 0.18f), modifier = Modifier.size(38.dp)) {}
+                        Surface(shape = CircleShape, color = p.accent.copy(alpha = (0.18f * wheelOpacity).coerceIn(0f, 1f)), modifier = Modifier.size(38.dp)) {}
                     }
                     androidx.compose.material3.Text("!", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = p.accent)
                 }
@@ -517,12 +754,14 @@ internal fun LiveCornerWheelBubbleCard(
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Surface(
                     shape = RoundedCornerShape(pressBubbleCornerDp.dp),
-                    color = p.accent,
+                    color = p.key.copy(alpha = (p.key.alpha * bubbleOpacity).coerceIn(0f, 1f)),
+                    border = BorderStroke(0.8.dp, p.text.copy(alpha = (p.borderAlpha * 0.6f).coerceAtLeast(0.18f))),
                 ) {
                     androidx.compose.material3.Text(
                         "① ② ③",
                         fontSize = 12.sp,
-                        color = Color.White,
+                        fontFamily = AppFonts.keyLabelFontFamily,
+                        color = p.text,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
@@ -536,6 +775,8 @@ internal fun LiveCornerWheelBubbleCard(
 @Composable
 internal fun LiveCandidateBarStyleCard(candidateTextSizeSp: Float) {
     val p = rememberPreviewPalette()
+    val composingSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.COMPOSING)
+    val candidateSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CANDIDATE)
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = p.bar,
@@ -549,9 +790,10 @@ internal fun LiveCandidateBarStyleCard(candidateTextSizeSp: Float) {
             ) {
                 androidx.compose.material3.Text(
                     text = "ni'hao",
-                    fontFamily = AppFonts.commentFontFamily,
-                    fontSize = 12.sp,
-                    color = p.accent,
+                    fontFamily = AppFonts.composingFontFamily,
+                    fontSize = (12f * composingSpec.sizeScale).coerceIn(9f, 20f).sp,
+                    fontWeight = AppFonts.targetFontWeight(composingSpec),
+                    color = p.accent.copy(alpha = composingSpec.alpha),
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -560,9 +802,9 @@ internal fun LiveCandidateBarStyleCard(candidateTextSizeSp: Float) {
                     androidx.compose.material3.Text(
                         text = word,
                         fontFamily = AppFonts.candidateFontFamily,
-                        fontSize = candidateTextSizeSp.coerceIn(14f, 24f).sp,
-                        fontWeight = if (i == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (i == 0) p.accent else p.text,
+                        fontSize = (candidateTextSizeSp * candidateSpec.sizeScale).coerceIn(12f, 28f).sp,
+                        fontWeight = AppFonts.targetFontWeight(candidateSpec, if (i == 0) FontWeight.SemiBold else FontWeight.Normal),
+                        color = (if (i == 0) p.accent else p.text).copy(alpha = candidateSpec.alpha),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

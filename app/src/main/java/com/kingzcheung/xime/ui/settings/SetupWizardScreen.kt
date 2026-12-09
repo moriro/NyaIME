@@ -8,7 +8,18 @@ import com.kingzcheung.xime.platform.AndroidPlatform
 import com.kingzcheung.xime.platform.DeviceVendor
 import android.util.Log
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.twotone.Draw
+import androidx.compose.material.icons.twotone.GraphicEq
+import androidx.compose.material.icons.twotone.RecordVoiceOver
+import androidx.compose.material.icons.twotone.Vibration
+import androidx.compose.material.icons.twotone.VolumeUp
 import androidx.compose.material3.*
 import com.kingzcheung.xime.ui.i18n.Text
 import androidx.compose.runtime.*
@@ -25,6 +36,8 @@ import com.kingzcheung.xime.rime.RimeConfigHelper
 import com.kingzcheung.xime.rime.RimeEngine
 import com.kingzcheung.xime.settings.ChineseSchemas
 import com.kingzcheung.xime.settings.DoublePinyinScheme
+import com.kingzcheung.xime.settings.InputLanguage
+import com.kingzcheung.xime.settings.LanguagePreferences
 import com.kingzcheung.xime.settings.SchemaManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import kotlinx.coroutines.Dispatchers
@@ -85,7 +98,7 @@ private fun exportPreparationLog(context: Context) {
         val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "CyIME 准备词库日志 - ${file.name}")
+            putExtra(Intent.EXTRA_SUBJECT, "NyaIME 准备词库日志 - ${file.name}")
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = android.content.ClipData.newRawUri(null, uri)
@@ -102,7 +115,7 @@ private fun exportPreparationLog(context: Context) {
  * 原生编译卡住时没法在进程里打断，只有重开进程；librime 按校验和判断，已经编完的词库一般不重编。
  */
 private fun restartForPreparation(context: Context) {
-    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted CyIME after preparation stalled")
+    com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User restarted NyaIME after preparation stalled")
     com.kingzcheung.xime.util.FileLogger.flushNow()
     val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
         ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK) ?: return
@@ -118,7 +131,7 @@ private fun restartForPreparation(context: Context) {
  */
 internal fun imePickerFallbackHint(vendor: DeviceVendor): String? {
     return if (vendor == DeviceVendor.VIVO) "vivo / iQOO(OriginOS)的输入法选择框可能是空的。请点下面按钮打开系统输入法设置，" +
-        "在「默认输入法」(或「当前输入法」)里选 CyIME；如果打开的页面里没有，就进" +
+        "在「默认输入法」(或「当前输入法」)里选 NyaIME；如果打开的页面里没有，就进" +
         "「设置 → 系统管理(或更多设置)→ 语言与输入法 → 默认输入法」，也可以在设置顶部搜索「默认输入法」。"
     else null
 }
@@ -137,6 +150,7 @@ fun SetupWizardScreen(
     visible: Boolean = true,
     onNavigateToSchemaSettings: () -> Unit,
     onCompleted: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -264,6 +278,7 @@ fun SetupWizardScreen(
             if (status.complete) finishSetup()
         },
         showSkipDetection = showSkipDetection(visitedSystemSettings, status),
+        onBack = onBack,
         onSkipDetection = {
             com.kingzcheung.xime.util.FileLogger.w("SetupWizard", "User skipped IME detection: ${imeStatusReport(context)}")
             finishSetup()
@@ -271,10 +286,6 @@ fun SetupWizardScreen(
     )
 }
 
-/**
- * 纯函数，可单测：去过系统设置、词库已准备好、还是认不出启用或切换时，给出口（#508 红米 Turbo5 / Android 17：
- * 已启用、已设默认、能打字，引导还说没启用，进不了设置）。没去过系统设置的新用户看不到，照常按三步走。
- */
 internal fun showSkipDetection(visitedSystemSettings: Boolean, status: SetupStatus): Boolean =
     visitedSystemSettings && status.ready && !status.complete
 
@@ -295,41 +306,68 @@ internal fun SetupWizardContent(
     onExportLog: () -> Unit = {},
     onRestart: () -> Unit = {},
     showSkipDetection: Boolean = false,
+    onBack: (() -> Unit)? = null,
     onSkipDetection: () -> Unit = {},
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("设置向导") }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).settingsVerticalScroll()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("按顺序完成下面三项，即可开始输入。", style = MaterialTheme.typography.bodyLarge)
-            SetupCard(1, "启用 CyIME", status.imeEnabled,
-                if (status.imeEnabled) "已启用" else "待启用") {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var enabledLanguages by remember { mutableStateOf(LanguagePreferences.enabled(context)) }
+    var handwritingExpanded by remember { mutableStateOf(false) }
+    var speechExpanded by remember { mutableStateOf(false) }
+    var audioVibeExpanded by remember { mutableStateOf(false) }
+    var sttEnabled by remember { mutableStateOf(SettingsPreferences.isSttEnabled(context)) }
+    var sttContinuous by remember { mutableStateOf(SettingsPreferences.isSttPillResume(context)) }
+    var soundEnabled by remember { mutableStateOf(SettingsPreferences.isSoundEnabled(context)) }
+    var vibrationEnabled by remember { mutableStateOf(SettingsPreferences.isVibrationEnabled(context)) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("快速设置") },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).settingsVerticalScroll()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SetupCard(
+                number = 1,
+                title = "启用并选用 NyaIME",
+                complete = status.complete,
+                state = when {
+                    status.complete -> "已启用并选用"
+                    !status.imeEnabled -> "待启用"
+                    status.preparing -> "准备词库中"
+                    status.error != null -> "需重试"
+                    else -> "待选用"
+                },
+            ) {
                 if (!status.imeEnabled) {
-                    Text("在系统输入法列表中打开 CyIME，返回后会自动检查。")
-                    Button(onClick = onEnable) { Text("去系统设置启用") }
+                    Text("在系统输入法列表中开启 NyaIME，返回后自动识别。")
+                    Button(onClick = onEnable) { Text("启用输入法") }
                 }
-            }
-            SetupCard(2, "准备输入方案", status.ready,
-                when { status.preparing -> "准备中"; status.error != null -> "需要处理"; status.ready -> "已就绪"; else -> "待准备" }) {
                 when {
                     status.preparing -> {
                         val step = progress.step?.takeIf { it != PreparationProgress.Step.DONE }
                         if (step == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         else LinearProgressIndicator(progress = { PreparationProgress.fraction(progress) }, modifier = Modifier.fillMaxWidth())
-                        Text("正在准备词库，首次使用可能需要几分钟…")
-                        // 现在在做哪一步、哪个文件、这一步用了多久：卡住时一眼看出停在哪（11-20 用户反馈）。
+                        Text("正在准备输入方案与词库，请稍候…", style = MaterialTheme.typography.bodySmall)
                         if (step != null) {
-                            Text("第 ${step.ordinal + 1}/${PreparationProgress.Step.entries.size - 1} 步：${step.label}（${stepElapsedMs / 1000} 秒）",
-                                style = MaterialTheme.typography.bodyMedium)
-                            if (step == PreparationProgress.Step.COMPILE && progress.total > 0)
-                                Text("已编译词典 ${progress.done}/${progress.total}", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (progress.detail.isNotEmpty()) Text(progress.detail, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                "第 ${step.ordinal + 1}/${PreparationProgress.Step.entries.size - 1} 步：${step.label}（${stepElapsedMs / 1000} 秒）",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         status.detail?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         stall?.let { PreparationStallNotice(it, onExportLog, onRestart) }
                     }
@@ -337,40 +375,178 @@ internal fun SetupWizardContent(
                         Text(status.error, color = MaterialTheme.colorScheme.error)
                         OutlinedButton(onClick = onRetry) { Text("重试准备") }
                     }
-                    else -> Text(status.schemas.joinToString(" · "))
                 }
-                // 老人包不出下一页（按设备推荐配置）。
-                if (!com.kingzcheung.xime.BuildConfig.ELDER) Text("用全拼、双拼还是五笔，26 键、14 键还是九键，完成后下一页会问你。",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onSchemas, enabled = !status.preparing) { Text("选择其他方案(可选)") }
-            }
-            SetupCard(3, "切换到 CyIME", status.imeEnabled && status.imeSelected,
-                if (status.imeEnabled && status.imeSelected) "已切换" else "待切换") {
-                if (!status.imeEnabled || !status.imeSelected) {
-                    val canSwitch = status.imeEnabled && status.ready
+                if (status.imeEnabled && !status.imeSelected) {
+                    val canSwitch = status.ready
                     if (pickerFallbackHint == null) {
-                        Text("启用并准备完成后，在输入法选择器中选中 CyIME。")
-                        Button(onClick = onSwitch, enabled = canSwitch) { Text("选择 CyIME") }
+                        Button(onClick = onSwitch, enabled = canSwitch) { Text("选择 NyaIME") }
                     } else {
-                        Text(pickerFallbackHint)
-                        Button(onClick = onOpenImeSettings, enabled = canSwitch) { Text("去系统设置选择 CyIME") }
-                        TextButton(onClick = onSwitch, enabled = canSwitch) { Text("仍用输入法选择框") }
+                        Text(pickerFallbackHint, style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = onOpenImeSettings, enabled = canSwitch) { Text("去系统设置选择 NyaIME") }
+                        TextButton(onClick = onSwitch, enabled = canSwitch) { Text("打开输入法选择框") }
                     }
                 }
             }
-            if (status.complete) {
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
-                    Text("✓ 设置成功，可以开始输入了", Modifier.fillMaxWidth().padding(16.dp),
-                        color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
+
+            SetupCard(
+                number = 2,
+                title = "语言 → 布局 → 方案",
+                complete = enabledLanguages.isNotEmpty() && status.ready,
+                state = "${enabledLanguages.count { it != InputLanguage.UNSPECIFIED }} 种语言",
+            ) {
+                Text(
+                    "多选常用键盘语言（默认含英文与系统语言），再配置布局与方案：",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HorizontalCheckboxRow(
+                    options = InputLanguage.supported.map { lang ->
+                        HorizontalCheckboxOption(
+                            value = lang,
+                            label = lang.displayName,
+                            checked = lang in enabledLanguages,
+                            enabled = lang != InputLanguage.ENGLISH,
+                            subtitle = if (lang == InputLanguage.ENGLISH) "必选" else null,
+                        )
+                    },
+                    onToggle = { lang, checked ->
+                        LanguagePreferences.save(context, lang, checked)
+                        enabledLanguages = LanguagePreferences.enabled(context)
+                    },
+                )
+                if (status.schemas.isNotEmpty()) {
+                    Text(
+                        "已启用方案：${status.schemas.joinToString(" · ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onSchemas, enabled = !status.preparing) {
+                    Text("选择布局与方案 ↗")
                 }
             }
-            Button(onClick = onFinish, enabled = status.complete, modifier = Modifier.fillMaxWidth()) {
-                Text(if (status.complete) "开始使用" else "完成三项后即可开始使用")
+
+            CollapsibleSetupCard(
+                title = "手写",
+                expanded = handwritingExpanded,
+                onToggle = { handwritingExpanded = !handwritingExpanded },
+            ) {
+                HandwritingSettings()
+            }
+
+            CollapsibleSetupCard(
+                title = "语音",
+                expanded = speechExpanded,
+                onToggle = { speechExpanded = !speechExpanded },
+            ) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.GraphicEq,
+                    title = "语音转文本",
+                    subtitle = if (sttEnabled) "点工具栏麦克风说话，转成文字" else "关着时不显示麦克风，也不下载语音模型",
+                    checked = sttEnabled,
+                    onCheckedChange = {
+                        sttEnabled = it
+                        SettingsPreferences.setSttEnabled(context, it)
+                    },
+                )
+                if (sttEnabled) {
+                    SettingsToggleItem(
+                        icon = Icons.TwoTone.RecordVoiceOver,
+                        title = "连续语音",
+                        subtitle = "发完消息后在同一个输入框里接着听",
+                        checked = sttContinuous,
+                        onCheckedChange = {
+                            sttContinuous = it
+                            SettingsPreferences.setSttPillResume(context, it)
+                        },
+                    )
+                }
+            }
+
+            CollapsibleSetupCard(
+                title = "音效振动",
+                expanded = audioVibeExpanded,
+                onToggle = { audioVibeExpanded = !audioVibeExpanded },
+            ) {
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.VolumeUp,
+                    title = "按键音效",
+                    subtitle = "按下按键时播放提示音",
+                    checked = soundEnabled,
+                    onCheckedChange = {
+                        soundEnabled = it
+                        SettingsPreferences.setSoundEnabled(context, it)
+                    },
+                )
+                SettingsToggleItem(
+                    icon = Icons.TwoTone.Vibration,
+                    title = "振动反馈",
+                    subtitle = "按下按键时提供触觉反馈",
+                    checked = vibrationEnabled,
+                    onCheckedChange = {
+                        vibrationEnabled = it
+                        SettingsPreferences.setVibrationEnabled(context, it)
+                    },
+                )
+            }
+
+            if (status.complete && onBack == null) {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
+                    Text(
+                        "✓ 设置成功，可以开始输入了",
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (onBack == null) {
+                Button(onClick = onFinish, enabled = status.complete, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (status.complete) "开始使用" else "启用并选用后即可开始使用")
+                }
+            } else {
+                Button(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                    Text("完成")
+                }
             }
             if (showSkipDetection) {
-                Text("已经在系统设置里启用、也能用 CyIME 打字，这里还是没变？有的手机读不到启用状态。",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onSkipDetection, modifier = Modifier.fillMaxWidth()) { Text("已经能用了，直接开始使用") }
+                Text(
+                    "已经在系统设置里启用、也能用 NyaIME 打字，这里还是没变？有的手机读不到启用状态。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                TextButton(onClick = onSkipDetection, modifier = Modifier.fillMaxWidth()) {
+                    Text("已经能用了，直接开始使用")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSetupCard(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "收起" else "展开",
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), content = content)
             }
         }
     }

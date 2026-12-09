@@ -272,6 +272,11 @@ class RimeEngine {
     }
 
     private val candidateRevision = java.util.concurrent.atomic.AtomicLong(1L)
+    private val candidateRefinements = CandidateRefinements()
+
+    /** Only a tap may use this hint, and it must still verify the candidate in the new menu. */
+    internal fun refinedRevision(revision: Long): Long? =
+        candidateRefinements.resolve(revision, candidateRevision.get())
 
     /**
      * 长按整句点词重选时挪到词后面的光标位置和当时的编码；没在重选时为 -1。
@@ -1721,10 +1726,11 @@ class RimeEngine {
     @androidx.annotation.WorkerThread
     internal fun selectCandidateAtRevision(index: Int, revision: Long, global: Boolean = false): RimeProcessResult? = locked {
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining()) return@locked null
+        val selected = if (global) nativeSelectCandidateByGlobalIndex(index) else nativeSelectCandidate(index)
+        // Context::Select rejects a missing candidate before changing the composition.
+        if (!selected) return@locked null
         candidateRevision.incrementAndGet()
         val caret = reselectCaret.also { reselectCaret = -1 }
-        val selected = if (global) nativeSelectCandidateByGlobalIndex(index) else nativeSelectCandidate(index)
-        if (!selected) return@locked null
         if (caret > 0) resumeCaretAfterPartialReselect(caret, reselectInput)
         withDisplayPreedit(nativeGetProcessResult(true))
     }
@@ -2052,7 +2058,7 @@ class RimeEngine {
         val after = nativeGetProcessResult(true)
         // 重排没有改变候选与编码时不升版本、不重新发布：此前看到的候选仍然有效，点击不会被当作过期丢弃。
         if (before.preeditText == after.preeditText && before.candidates.contentEquals(after.candidates)) return@locked null
-        candidateRevision.incrementAndGet()
+        candidateRefinements.record(revision, candidateRevision.incrementAndGet())
         withDisplayPreedit(after)
     }
     private external fun nativeReloadSessionAfterMaintenance(): Boolean
@@ -2064,7 +2070,7 @@ class RimeEngine {
         if (!isCandidateRevisionCurrent(revision) || !isInitialized || !nativeHasSession() || nativeIsMaintaining())
             return@locked false
         if (!nativeRefineOmission()) return@locked false
-        candidateRevision.incrementAndGet()
+        candidateRefinements.record(revision, candidateRevision.incrementAndGet())
         true
     }
 

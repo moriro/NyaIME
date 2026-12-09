@@ -29,32 +29,63 @@ internal class ShiftSlideTargets(
     /** 按住符号键当 Ctrl：字母键改显示快捷键，拖到字母上松手发 Ctrl+字母，不选候选（用户 10-24）。 */
     var ctrl by mutableStateOf(false)
         private set
+    /** 按住 123 数字面板键当 Alt：字母键显示 Alt+字母并发送 Alt 组合键。 */
+    var alt by mutableStateOf(false)
+        private set
     /**
      * 字母键现在是否换成快捷键键面。按下符号键先不换：点一下就开符号时键盘不闪「复制」「粘贴」；
      * 按满符号键时限（同长按）或拖出符号键才换（用户 10-31）。拖动、另一根手指点字母照样立刻发 Ctrl+字母。
      */
     var ctrlFaces by mutableStateOf(false)
         private set
+    var altFaces by mutableStateOf(false)
+        private set
     private var ctrlShortcut: ((Char) -> Unit)? = null
+    private var altShortcut: ((Char) -> Unit)? = null
     /** 这次按住符号键已经用另一根手指点过字母：松手不再当点按打开符号。 */
     var ctrlUsed = false
         private set
-    /** 快速双击符号键进入单次 Ctrl 锁定态：使用一次或再点一次符号键恢复。 */
+    var altUsed = false
+        private set
+    /** 快速双击或长按进入单次 Ctrl 锁定态：使用一次或再点一次符号键恢复。 */
     var ctrlLatched by mutableStateOf(false)
         private set
+    /** 长按 123 数字面板键进入单次 Alt 锁定态：使用一次或再点一次 123 键恢复。 */
+    var altLatched by mutableStateOf(false)
+        private set
     fun beginCtrl(shortcut: (Char) -> Unit) {
+        KeyPressOrder.flushDeferredTaps()
         ctrl = true
+        alt = altLatched
         ctrlFaces = ctrlLatched
+        altFaces = false
         ctrlShortcut = shortcut
+        if (!altLatched) altShortcut = null
         ctrlUsed = false
+        altUsed = false
         SpaceCursorShift.ctrlHolder = this
+    }
+    fun beginAlt(shortcut: (Char) -> Unit) {
+        alt = true
+        ctrl = ctrlLatched
+        altFaces = altLatched
+        ctrlFaces = false
+        altShortcut = shortcut
+        if (!ctrlLatched) ctrlShortcut = null
+        altUsed = false
+        ctrlUsed = false
     }
     fun latchCtrl(shortcut: (Char) -> Unit) {
         ctrlLatched = true
+        altLatched = false
         ctrl = true
+        alt = false
         ctrlFaces = true
+        altFaces = false
         ctrlShortcut = shortcut
+        altShortcut = null
         ctrlUsed = false
+        altUsed = false
         SpaceCursorShift.ctrlHolder = this
     }
     fun clearCtrlLatch() {
@@ -65,41 +96,94 @@ internal class ShiftSlideTargets(
         ctrlUsed = false
         if (SpaceCursorShift.ctrlHolder === this) SpaceCursorShift.ctrlHolder = null
     }
+    fun latchAlt(shortcut: (Char) -> Unit) {
+        altLatched = true
+        ctrlLatched = false
+        alt = true
+        ctrl = false
+        altFaces = true
+        ctrlFaces = false
+        altShortcut = shortcut
+        ctrlShortcut = null
+        altUsed = false
+        ctrlUsed = false
+        if (SpaceCursorShift.ctrlHolder === this) SpaceCursorShift.ctrlHolder = null
+    }
+    fun clearAltLatch() {
+        altLatched = false
+        alt = false
+        altFaces = false
+        altShortcut = null
+        altUsed = false
+    }
     /** 按满时限：字母键渐变成快捷键键面；不在按住符号键时什么都不做。 */
     fun showCtrlFaces() {
         if (ctrl) ctrlFaces = true
     }
+    /** 按满时限：字母键渐变成 Alt+字母键面；不在按住 123 键时什么都不做。 */
+    fun showAltFaces() {
+        if (alt) altFaces = true
+    }
     /** 这个字母键按住 !@# 时发 Ctrl+几；没有时 null（见 [ctrlLetterOf]）。 */
     fun ctrlLetter(letter: Char): Char? = ctrlLetterOf(letter)
 
-    /** 按住符号键时另一根手指点字母：和按住 Shift 再点一样，发 Ctrl+这个字母（用户 10-24）。 */
+    /** 按住符号键/123 键时另一根手指点字母：发 Ctrl+字母 或 Alt+字母。 */
     fun ctrlTap(letters: String): Boolean {
-        val letter = letters.singleOrNull()?.takeIf { ctrl }?.let(ctrlLetterOf) ?: return false
-        val send = ctrlShortcut ?: return false
-        ctrlUsed = true
-        send(letter)
-        if (ctrlLatched) clearCtrlLatch()
-        return true
+        if (ctrl) {
+            val letter = letters.singleOrNull()?.let(ctrlLetterOf) ?: return false
+            val send = ctrlShortcut ?: return false
+            ctrlUsed = true
+            send(letter)
+            if (ctrlLatched) clearCtrlLatch()
+            return true
+        }
+        if (alt) {
+            val letter = letters.singleOrNull()?.let(ctrlLetterOf) ?: return false
+            val send = altShortcut ?: return false
+            altUsed = true
+            send(letter)
+            if (altLatched) clearAltLatch()
+            return true
+        }
+        return false
     }
 
-    /** 按住符号键时另一根手指点回车：Ctrl+回车，发送（用户 11-03）。不在按住符号键时返回 false，回车照常。 */
+    /** 按住符号键/123 键时另一根手指点回车：Ctrl+回车 / Alt+回车。 */
     fun ctrlEnter(): Boolean {
-        if (!ctrl) return false
-        val send = ctrlShortcut ?: return false
-        ctrlUsed = true
-        send(com.kingzcheung.xime.keyboard.CtrlShortcuts.ENTER)
-        if (ctrlLatched) clearCtrlLatch()
-        return true
+        if (ctrl) {
+            val send = ctrlShortcut ?: return false
+            ctrlUsed = true
+            send(com.kingzcheung.xime.keyboard.CtrlShortcuts.ENTER)
+            if (ctrlLatched) clearCtrlLatch()
+            return true
+        }
+        if (alt) {
+            val send = altShortcut ?: return false
+            altUsed = true
+            send(com.kingzcheung.xime.keyboard.CtrlShortcuts.ENTER)
+            if (altLatched) clearAltLatch()
+            return true
+        }
+        return false
     }
 
-    /** 按住符号键时另一根手指点删除键：Ctrl+删除（用户 11-13）。不在按住符号键时返回 false，删除照常。 */
+    /** 按住符号键/123 键时另一根手指点删除键：Ctrl+删除 / Alt+删除。 */
     fun ctrlBackspace(): Boolean {
-        if (!ctrl) return false
-        val send = ctrlShortcut ?: return false
-        ctrlUsed = true
-        send(com.kingzcheung.xime.keyboard.CtrlShortcuts.BACKSPACE)
-        if (ctrlLatched) clearCtrlLatch()
-        return true
+        if (ctrl) {
+            val send = ctrlShortcut ?: return false
+            ctrlUsed = true
+            send(com.kingzcheung.xime.keyboard.CtrlShortcuts.BACKSPACE)
+            if (ctrlLatched) clearCtrlLatch()
+            return true
+        }
+        if (alt) {
+            val send = altShortcut ?: return false
+            altUsed = true
+            send(com.kingzcheung.xime.keyboard.CtrlShortcuts.BACKSPACE)
+            if (altLatched) clearAltLatch()
+            return true
+        }
+        return false
     }
 
     /** 长按空格移光标时按住符号键：和按住 Shift 一样扩选；算用过 Ctrl，松手不开符号（用户 11-03）。 */
@@ -189,9 +273,12 @@ internal class ShiftSlideTargets(
         slideHovered = null
         sliding = false
     }
-    fun at(point: Offset): Target? = if (!keyboardBounds.contains(point)) candidateAt(point)?.takeUnless { ctrl }
-        else targets.entries.asSequence().filter { (id, _) -> ctrl || id !in ctrlOnly }.flatMap { (_, cells) -> cells.asSequence() }
-            .firstOrNull { it.bounds.contains(point) }?.takeUnless { ctrl && it.ctrl == null }
+    fun at(point: Offset): Target? {
+        val modActive = ctrl || alt
+        return if (!keyboardBounds.contains(point)) candidateAt(point)?.takeUnless { modActive }
+        else targets.entries.asSequence().filter { (id, _) -> modActive || id !in ctrlOnly }.flatMap { (_, cells) -> cells.asSequence() }
+            .firstOrNull { it.bounds.contains(point) }?.takeUnless { modActive && it.ctrl == null }
+    }
 
     /** 拖出键盘、落在候选上：松手等于按住 Shift 点这个候选（释义模式上屏英文）。 */
     private fun candidateAt(point: Offset): Target? =
@@ -217,16 +304,22 @@ internal class ShiftSlideTargets(
         // Pointer motion redraws the line; keys recompose only when the target changes.
         if (hovered?.key != target?.key || hovered?.bounds != target?.bounds) hovered = target
         if (ctrl) ctrlFaces = true
+        else if (alt) altFaces = true
         else {
             candidates.dragLine = drag?.let { it.origin to it.pointer }
             candidates.hoveredBounds = target?.takeIf { it.key == CANDIDATE_KEY }?.bounds
         }
         return target
     }
-    /** 松开 Shift / 符号键：清掉拖线；处于双击 Ctrl 锁定态时保留 Ctrl 直到使用一次或再次点击。 */
+    /** 松开 Shift / 符号键 / 123 键：清掉拖线；处于锁定态时保留直到使用一次或再次点击。 */
     fun finish() {
         clearDrag()
         dragging = false
+        if (!altLatched) {
+            alt = false
+            altFaces = false
+            altShortcut = null
+        }
         if (!ctrlLatched) {
             ctrl = false
             ctrlFaces = false

@@ -62,10 +62,16 @@ class NumberRowTest {
         assertTrue(b > a)
     }
 
-    @Test fun fullHeightNumberRowIsOffByDefaultAndMatchesLetterRows() {
-        assertFalse(KeyboardInputPreferences().numberRowFullHeight)
+    @Test fun fullHeightNumberRowDefaultsToHundredPercentAndSupportsPercentScale() {
+        val defaults = KeyboardInputPreferences()
+        assertTrue(defaults.numberRowFullHeight)
+        assertEquals(100, defaults.numberRowHeightPercent)
         assertEquals(NUMBER_ROW_HEIGHT_WEIGHT, numberRowHeightWeight(false))
         assertEquals(1f, numberRowHeightWeight(true))
+        assertEquals(0.5f, numberRowHeightWeightPercent(20), 1e-5f)
+        assertEquals(0.8f, numberRowHeightWeightPercent(80), 1e-5f)
+        assertEquals(1.0f, numberRowHeightWeightPercent(100), 1e-5f)
+        assertEquals(1.2f, numberRowHeightWeightPercent(150), 1e-5f)
         val full = KeyboardSquareSnap.forLayout(LayoutKind.ALPHABETIC, false, numberRow = true, numberRowFullHeight = true)!!
         assertEquals(5f, full.rows)
         // 只开「一样高」没开数字行：什么都不变。

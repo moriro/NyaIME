@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -127,9 +128,9 @@ fun MarketHubContent(
     onNavigateToLanguages: () -> Unit = {},
     initialTab: Int = 0,
 ) {
-    // 三页可左右滑动切换，标签跟随；分页状态随返回栈保存，进详情再返回仍回到刚才那页。
+    // 四页可左右滑动切换：词库 | 方案 | 工具 | 模型；分页状态随返回栈保存。
     val context = LocalContext.current
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialTab) { 3 }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(initialPage = initialTab.coerceIn(0, 3)) { 4 }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val tabIndex = pagerState.currentPage
 
@@ -145,7 +146,8 @@ fun MarketHubContent(
                 actions = {
                     TextButton(modifier = Modifier.testTag("market-installed"), onClick = when (tabIndex) {
                         0 -> onNavigateToLocal
-                        1 -> onNavigateToPlugins
+                        1 -> onNavigateToLocal
+                        2 -> onNavigateToPlugins
                         else -> onNavigateToModelLocal
                     }) {
                         Text("已安装", style = MaterialTheme.typography.labelMedium)
@@ -172,11 +174,16 @@ fun MarketHubContent(
                 Tab(
                     selected = tabIndex == 1,
                     onClick = { scope.launch { pagerState.animateScrollToPage(1) } },
-                    text = { Text("工具") },
+                    text = { Text("方案") },
                 )
                 Tab(
                     selected = tabIndex == 2,
                     onClick = { scope.launch { pagerState.animateScrollToPage(2) } },
+                    text = { Text("工具") },
+                )
+                Tab(
+                    selected = tabIndex == 3,
+                    onClick = { scope.launch { pagerState.animateScrollToPage(3) } },
                     text = { Text("模型") },
                 )
             }
@@ -186,11 +193,12 @@ fun MarketHubContent(
                 beyondViewportPageCount = 0,
             ) { page ->
                 when (page) {
-                    0 -> DictionariesPluginTab(
+                    0 -> DictionariesPluginTab()
+                    1 -> SchemesMarketTab(
                         onNavigateToDetail = onNavigateToDetail,
                         onNavigateToLanguages = onNavigateToLanguages,
                     )
-                    1 -> PluginsMarketTab(
+                    2 -> PluginsMarketTab(
                         onInstalledDetail = onNavigateToPluginDetail,
                     )
                     else -> ModelsMarketTab(
@@ -204,12 +212,8 @@ fun MarketHubContent(
 }
 
 @Composable
-private fun DictionariesPluginTab(
-    onNavigateToDetail: (String) -> Unit,
-    onNavigateToLanguages: () -> Unit,
-) {
+private fun DictionariesPluginTab() {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    var subMode by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -222,29 +226,12 @@ private fun DictionariesPluginTab(
                 onClick = {
                     runCatching { uriHandler.openUri(com.kingzcheung.xime.settings.CellDictionaryCatalog.SOURCE_URL) }
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("搜狗词库 ↗")
             }
-            FilterChip(
-                selected = subMode == 0,
-                onClick = { subMode = 0 },
-                label = { Text("在线词库") },
-            )
-            FilterChip(
-                selected = subMode == 1,
-                onClick = { subMode = 1 },
-                label = { Text("方案扩展") },
-            )
         }
-        if (subMode == 0) {
-            CellDictionarySettingsContent(onBack = {}, embedded = true)
-        } else {
-            SchemesMarketTab(
-                onNavigateToDetail = onNavigateToDetail,
-                onNavigateToLanguages = onNavigateToLanguages,
-            )
-        }
+        CellDictionarySettingsContent(onBack = {}, embedded = true)
     }
 }
 
@@ -353,6 +340,11 @@ private fun SchemesMarketTab(
                                 item(key = "section:$sectionLabel") { MarketSectionLabel(sectionLabel) }
                                 items(group, key = { it.scheme.id }) { item ->
                             val (iconContainer, iconContent) = schemeCategoryColors(item.scheme.tags.firstOrNull())
+                            val sourceUrl = item.scheme.homepage.ifBlank { "https://github.com/Cyletix/CyIME" }
+                            val sourceLabel = listOfNotNull(
+                                item.scheme.author.takeIf { it.isNotBlank() }?.let { "作者：$it" },
+                                if (item.scheme.homepage.isNotBlank()) "主页" else "来源",
+                            ).joinToString(" · ")
                             MarketStoreCard(
                                 icon = schemeCategoryIcon(item.scheme.tags.firstOrNull()),
                                 iconContainerColor = iconContainer,
@@ -377,6 +369,8 @@ private fun SchemesMarketTab(
                                     ?: item.scheme.currentVersion,
                                 onSelectVersion = { viewModel.selectVersion(item.scheme.id, it) },
                                 onCardClick = { onNavigateToDetail(item.scheme.id) },
+                                sourceLabel = sourceLabel,
+                                sourceUrl = sourceUrl,
                                 trailing = {
                                     SchemeTrailingButton(
                                         item = item,
@@ -392,7 +386,7 @@ private fun SchemesMarketTab(
                         item {
                             Spacer(Modifier.height(8.dp))
                             val updatedAt = uiState.updatedAt.takeIf { it.isNotBlank() }
-                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自 CyIME 官方源"
+                            val sourceLabel = if (uiState.source.isNotBlank()) "来源：${uiState.source}" else "来自官方源"
                             val footerText = buildString {
                                 append("共 ${uiState.filteredSchemes.size} 个方案($sourceLabel")
                                 if (updatedAt != null) append(" · 更新于 $updatedAt")
@@ -607,6 +601,14 @@ private fun ModelsMarketTab(
                                 item(key = "section:$sectionLabel") { MarketSectionLabel(sectionLabel) }
                                 items(group, key = { it.model.id }) { item ->
                             val (iconContainer, iconContent) = modelCategoryColors(item.model.category)
+                            val modelSourceUrl = item.model.sourceUrl.ifBlank {
+                                item.model.resolvedVersion()?.files?.firstOrNull()?.downloadUrl?.takeIf { it.startsWith("http") }
+                                    ?: "https://github.com/moriro/NyaIME"
+                            }
+                            val modelSourceLabel = listOfNotNull(
+                                item.model.author.takeIf { it.isNotBlank() }?.let { "作者：$it" },
+                                "来源",
+                            ).joinToString(" · ")
                             MarketStoreCard(
                                 icon = modelCategoryIcon(item.model.category),
                                 iconContainerColor = iconContainer,
@@ -629,6 +631,8 @@ private fun ModelsMarketTab(
                                     ?: item.model.downloadableVersions.firstOrNull()?.version.orEmpty(),
                                 onSelectVersion = { viewModel.selectVersion(item.model.id, it) },
                                 onCardClick = { onNavigateToDetail(item.model.id) },
+                                sourceLabel = modelSourceLabel,
+                                sourceUrl = modelSourceUrl,
                                 trailing = {
                                     ModelTrailingButton(
                                         item = item,
@@ -748,8 +752,11 @@ internal fun MarketStoreCard(
     selectedVersion: String,
     onSelectVersion: (String) -> Unit,
     onCardClick: () -> Unit,
+    sourceLabel: String = "",
+    sourceUrl: String = "",
     trailing: @Composable () -> Unit,
 ) {
+    val uriHandler = LocalUriHandler.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -804,6 +811,19 @@ internal fun MarketStoreCard(
                 }
                 Spacer(Modifier.width(10.dp))
                 trailing()
+            }
+
+            if (sourceLabel.isNotBlank() && sourceUrl.isNotBlank()) {
+                Text(
+                    text = "$sourceLabel ↗",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .clickable { runCatching { uriHandler.openUri(sourceUrl) } },
+                )
             }
 
             if (metaLine.isNotEmpty() || versions.isNotEmpty()) {

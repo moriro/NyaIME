@@ -74,7 +74,12 @@ data class CustomKeyboardLayout(
     val numberRow: List<String>? = null,
     /** 全键盘模式下底栏按键（!@# / 123 / 逗号 / 空格 / 句号 / 🌐 / 回车）。 */
     val bottomRow: List<String>? = null,
+    /** 适用的输入语言 ID 集合；为空表示应用于全部语言。 */
+    val targetLanguages: Set<String> = emptySet(),
 ) {
+    fun appliesToLanguage(language: InputLanguage): Boolean =
+        targetLanguages.isEmpty() || language == InputLanguage.UNSPECIFIED ||
+            language.id in targetLanguages || language.name in targetLanguages
     /** Precomputed for the per-key preedit path; copies rebuild it with the new rows. */
     val mergedGroups: List<String> = rows.flatten().filter { isLetterKey(it) && it.length > 1 }
     /** Four staggered rows of single letters (6/7/6/7, Typewise): a honeycomb, not the ten-unit frame. */
@@ -571,7 +576,10 @@ object CustomKeyboardLayouts {
                 val bottomRow = if (fullPanel && o.has("bottomRow") && !o.isNull("bottomRow")) {
                     o.optJSONArray("bottomRow")?.let { arr -> (0 until arr.length()).map { idx -> arr.getString(idx) } }
                 } else null
-                // 版本 3 才有键宽；版本 4 增加全键盘数字行与底栏键宽。
+                val targetLanguages = if (version >= 5 && o.has("targetLanguages") && !o.isNull("targetLanguages")) {
+                    o.optJSONArray("targetLanguages")?.let { arr -> (0 until arr.length()).mapTo(LinkedHashSet()) { idx -> arr.getString(idx) } } ?: emptySet()
+                } else emptySet()
+                // 版本 3 才有键宽；版本 4 增加全键盘数字行与底栏键宽；版本 5 增加应用语言范围。
                 val widths = if (version >= 3) {
                     val cells = migratedRows.flatten() + numberRow.orEmpty() + bottomRow.orEmpty()
                     val saved = o.optJSONObject("widths")
@@ -593,6 +601,7 @@ object CustomKeyboardLayouts {
                     fullPanel = fullPanel,
                     numberRow = numberRow,
                     bottomRow = bottomRow,
+                    targetLanguages = targetLanguages,
                 )
             }.also { list -> require(list.all { it.valid() } && list.map { it.id }.distinct().size == list.size) }
         }
@@ -602,7 +611,7 @@ object CustomKeyboardLayouts {
         val array = JSONArray()
         layouts.forEach { layout ->
             val obj = JSONObject()
-                .put("formatVersion", 4)
+                .put("formatVersion", 5)
                 .put("id", layout.id)
                 .put("name", layout.name)
                 .put("rows", layout.rows.joinToString("/") { it.joinToString(",") })
@@ -610,6 +619,9 @@ object CustomKeyboardLayouts {
                 .put("redMoved", layout.redMoved)
                 .put("widths", JSONObject().apply { layout.widths.forEach { (key, width) -> put(key, width.toDouble()) } })
                 .put("fullPanel", layout.fullPanel)
+            if (layout.targetLanguages.isNotEmpty()) {
+                obj.put("targetLanguages", JSONArray(layout.targetLanguages.sorted()))
+            }
             if (layout.fullPanel) {
                 layout.numberRow?.let { obj.put("numberRow", JSONArray(it)) }
                 layout.bottomRow?.let { obj.put("bottomRow", JSONArray(it)) }

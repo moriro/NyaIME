@@ -1,6 +1,7 @@
 package com.kingzcheung.xime.ui.menubar
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +30,36 @@ internal fun Modifier.reorderOnLongPress(
             onDrag = { change, amount -> change.consume(); drag(amount.y) },
             onDragEnd = { end() },
             onDragCancel = { cancel() },
+        )
+    }
+}
+
+/** Grabbing an explicit drag handle icon starts vertical reordering immediately without waiting for long press. */
+@Composable
+internal fun Modifier.reorderOnDragHandle(
+    state: DragOrderState,
+    id: String,
+    enabled: Boolean = true,
+): Modifier {
+    if (!enabled) return this
+    val latestState by rememberUpdatedState(state)
+    val haptic = LocalHapticFeedback.current
+    return pointerInput(id) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                latestState.start(id)
+            },
+            onVerticalDrag = { change, dragAmount ->
+                change.consume()
+                latestState.drag(dragAmount)
+            },
+            onDragEnd = {
+                if (latestState.dragging == id) latestState.finish()
+            },
+            onDragCancel = {
+                if (latestState.dragging == id) latestState.cancel()
+            },
         )
     }
 }

@@ -243,9 +243,16 @@ private fun EntryEditorCard(
             OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true,
                 label = { Text("名字") }, placeholder = { Text("按钮上显示的字") },
                 modifier = Modifier.fillMaxWidth().testTag("entry-name"))
-            OutlinedTextField(value = text, onValueChange = { text = it }, minLines = 2, maxLines = 8,
-                label = { Text("提示词") }, placeholder = placeholder?.let { { Text(it) } },
-                modifier = Modifier.fillMaxWidth().testTag("entry-text"))
+            NumberedSearchableComposeField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 2,
+                maxLines = 8,
+                label = { Text("提示词") },
+                placeholder = placeholder?.let { { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+                fieldModifier = Modifier.testTag("entry-text"),
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onClick = onDelete) {
                     Text("删除", color = MaterialTheme.colorScheme.error)

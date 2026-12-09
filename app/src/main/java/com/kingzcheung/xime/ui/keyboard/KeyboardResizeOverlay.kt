@@ -903,12 +903,12 @@ internal fun KeyboardResizeOverlay(
                     )
                     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides opacityHeight) {
                         Slider(
-                            value = 1f - opacity,
+                            value = opacity,
                             onValueChange = {
-                                opacity = 1f - it
+                                opacity = it
                                 currentOnPreviewOpacity(opacity)
                             },
-                            valueRange = 0f..0.7f,
+                            valueRange = 0.3f..1f,
                             interactionSource = opacityInteraction,
                             colors = sliderColors,
                             // 圆形滑块，自己画，按住、拖动都不变形。
@@ -940,7 +940,7 @@ internal fun KeyboardResizeOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(opacityHeight)
-                                .semantics { contentDescription = "键盘透明度" }
+                                .semantics { contentDescription = "键盘不透明度" }
                                 .testTag("keyboard-opacity-slider"),
                         )
                     }
@@ -957,10 +957,10 @@ internal fun KeyboardResizeOverlay(
                         softWrap = false,
                         textAlign = TextAlign.End,
                     )
-                    // 按最宽的「透明度 70%」占位，数字变化时滑条长度不跳。
+                    // 按最宽的「不透明度 100%」占位，数字变化时滑条长度不跳。
                     Box(contentAlignment = Alignment.CenterEnd) {
-                        OpacityLabel("透明度 70%", Modifier.alpha(0f).clearAndSetSemantics { })
-                        OpacityLabel("透明度 ${((1f - opacity) * 100).roundToInt()}%",
+                        OpacityLabel("不透明度 100%", Modifier.alpha(0f).clearAndSetSemantics { })
+                        OpacityLabel("不透明度 ${(opacity * 100).roundToInt()}%",
                             Modifier.testTag("keyboard-opacity-overlay-label"))
                     }
                 }

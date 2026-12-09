@@ -201,9 +201,10 @@ object SpellingPatches {
     internal fun otherFullPinyinSchemas(rimeDir: File, known: Set<String>): List<String> = rimeDir.listFiles().orEmpty()
         .mapNotNull { file -> file.name.removeSuffix(".schema.yaml").takeIf { file.isFile && file.name.endsWith(".schema.yaml") } }
         .filter { id ->
-            id !in known && id !in CyimeInputDefaults.dependencies && InputProfiles.describe(id).let {
-                it.language == InputLanguage.CHINESE && it.scheme == InputScheme.PINYIN && it.layout.kind != LayoutKind.T9
-            }
+            id !in known && id !in CyimeInputDefaults.dependencies && !DoublePinyinSchemes.isOnLayout(id) &&
+                InputProfiles.describe(id).let {
+                    it.language == InputLanguage.CHINESE && it.scheme == InputScheme.PINYIN && it.layout.kind != LayoutKind.T9
+                }
         }.sorted()
 
     /**
@@ -304,8 +305,7 @@ object SpellingPatches {
             changed = write(rimeDir, id) { schema ->
                 val lines = if (groups.isEmpty()) emptyList() else {
                     val algebra = algebraOf(schema()) ?: return@write null
-                    val near = if (doubleScheme == null) groups.flatMap { g -> g.rules.map { it.replaceFirst("derive/", "fuzz/") } }
-                        else NineKeyFuzzyReadings.doubleRules(doubleScheme, groups)
+                    val near = NineKeyFuzzyReadings.railRules(doubleScheme, groups)
                     algebraLines(nineKeyRules(algebra, groups, near, t9Digits))
                 }
                 listOf(Part(ALGEBRA, lines), Part("t9/left_panel_mode",

@@ -40,14 +40,36 @@ class VoiceKeyboardContainer(
 
     /** 按键区左右两边挡住系统边缘手势，null 是不挡，见 [keyboardEdgeExclusionBands]。 */
     fun setEdgeExclusion(spec: KeyboardEdgeExclusion?) {
-        if (spec == edgeExclusion) return
+        val changed = spec != edgeExclusion
         edgeExclusion = spec
+        if (changed || isAttachedToWindow) applyEdgeExclusion()
+    }
+
+    fun refreshEdgeExclusion() {
         applyEdgeExclusion()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyEdgeExclusion()
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (isVisible) {
+            applyEdgeExclusion()
+            post { if (isAttachedToWindow) applyEdgeExclusion() }
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) applyEdgeExclusion()
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        if (changed) applyEdgeExclusion()
+        applyEdgeExclusion()
     }
 
     private fun applyEdgeExclusion() {

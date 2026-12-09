@@ -1,16 +1,22 @@
 package com.kingzcheung.xime.keyboard
 
 /**
- * 工具栏与菜单共用一组快捷入口：同一入口最多出现在一处，其余为“未使用”。
+ * 工具栏（上/下）与菜单共用一组快捷入口：同一入口最多出现在一处，其余为“未使用”。
  * 工具栏沿用旧的已保存顺序；“设置”不能被移出，否则用户无法回到设置页。
  */
-data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) {
+data class QuickActionLayout(
+    val toolbar: List<String>,
+    val menu: List<String>,
+    val bottom: List<String> = emptyList(),
+) {
     /** 排列编辑器中的单一列表：分隔条之间即所在区域，拖过分隔条就换区。 */
     fun editorOrder(available: List<String>): List<String> =
-        toolbar + MENU_DIVIDER + menu + UNUSED_DIVIDER + available.filter { it !in toolbar && it !in menu }
+        toolbar + MENU_DIVIDER + menu + BOTTOM_DIVIDER + bottom + UNUSED_DIVIDER +
+            available.filter { it !in toolbar && it !in menu && it !in bottom }
 
     companion object {
         const val MENU_DIVIDER = "#menu"
+        const val BOTTOM_DIVIDER = "#bottom"
         const val UNUSED_DIVIDER = "#unused"
         val PINNED = ToolbarButton.SETTINGS.id
         /** “设置”必须保留在工具栏或菜单中，不能被移到“不使用”。 */
@@ -18,14 +24,16 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
         /** 2026-10-31 起默认在菜单里的开关；已保存的菜单由 SettingsPreferences 插入一次。 */
         val MENU_TOGGLES_1031 = listOf(ToolbarButton.FLOATING, ToolbarButton.TRADITIONAL)
 
-        fun normalize(toolbar: List<String>, menu: List<String>): QuickActionLayout {
-            // 旧版“固定内容”并入剪贴板：工具栏和菜单都按同一规则改写。
+        fun normalize(toolbar: List<String>, menu: List<String>, bottom: List<String> = emptyList()): QuickActionLayout {
+            // 旧版“固定内容”并入剪贴板：工具栏、下工具栏和菜单都按同一规则改写。
             val bar = ToolbarButton.normalizeIds(toolbar.filter { !it.startsWith("#") })
             val rest = ToolbarButton.normalizeIds(menu.filter { !it.startsWith("#") }).filter { it !in bar }.toMutableList()
+            val bot = ToolbarButton.normalizeIds(bottom.filter { !it.startsWith("#") })
+                .filter { it !in bar && it !in rest }
             for (pinnedId in PINNED_IDS) {
-                if (pinnedId !in bar && pinnedId !in rest) rest.add(pinnedId)
+                if (pinnedId !in bar && pinnedId !in rest && pinnedId !in bot) rest.add(pinnedId)
             }
-            return QuickActionLayout(bar, rest)
+            return QuickActionLayout(bar, rest, bot)
         }
 
         /** 未保存过菜单时使用默认菜单，但不重复已放在工具栏上的入口。 */
@@ -48,30 +56,47 @@ data class QuickActionLayout(val toolbar: List<String>, val menu: List<String>) 
                 }
                 return result
             }
-            return normalize(merge(edited.toolbar, original.toolbar), merge(edited.menu, original.menu))
+            return normalize(merge(edited.toolbar, original.toolbar), merge(edited.menu, original.menu),
+                merge(edited.bottom, original.bottom))
         }
 
         /**
          * 刚启用的插件按钮（[fresh]）放进菜单末尾；已在工具栏或菜单里的不动。
          * 以前启用插件后按钮落在「不使用」，键盘上找不到（用户 2026-11-02）。
          */
-        fun withPluginButtons(toolbar: List<String>, menu: List<String>, fresh: List<String>): List<String> {
+        fun withPluginButtons(
+            toolbar: List<String>,
+            menu: List<String>,
+            fresh: List<String>,
+            bottom: List<String> = emptyList(),
+        ): List<String> {
             val result = menu.toMutableList()
-            fresh.filter { it.isNotEmpty() && it !in toolbar && it !in result }.forEach { id ->
+            fresh.filter { it.isNotEmpty() && it !in toolbar && it !in result && it !in bottom }.forEach { id ->
                 result.add(id)
             }
             return result
         }
 
         fun fromEditorOrder(order: List<String>): QuickActionLayout {
-            val menuAt = order.indexOf(MENU_DIVIDER).takeIf { it >= 0 } ?: order.size
-            val unusedAt = order.indexOf(UNUSED_DIVIDER).takeIf { it >= 0 } ?: order.size
-            // 分隔条本身不可拖动，但列表重排后仍可能先后颠倒；按位置分区，保证每项只归一处。
-            val first = minOf(menuAt, unusedAt)
-            val second = maxOf(menuAt, unusedAt)
-            val toolbar = order.subList(0, first)
-            val middle = order.subList((first + 1).coerceAtMost(order.size), second.coerceAtMost(order.size))
-            return normalize(toolbar, if (menuAt <= unusedAt) middle else emptyList())
+            val dividerIndices = listOf(
+                MENU_DIVIDER to order.indexOf(MENU_DIVIDER),
+                BOTTOM_DIVIDER to order.indexOf(BOTTOM_DIVIDER),
+                UNUSED_DIVIDER to order.indexOf(UNUSED_DIVIDER),
+            ).filter { it.second >= 0 }.sortedBy { it.second }
+            if (dividerIndices.isEmpty()) return normalize(order, emptyList(), emptyList())
+            val toolbar = order.subList(0, dividerIndices.first().second)
+            var menu = emptyList<String>()
+            var bottom = emptyList<String>()
+            for (i in dividerIndices.indices) {
+                val (tag, pos) = dividerIndices[i]
+                val end = dividerIndices.getOrNull(i + 1)?.second ?: order.size
+                val slice = order.subList((pos + 1).coerceAtMost(end), end)
+                when (tag) {
+                    MENU_DIVIDER -> menu = slice
+                    BOTTOM_DIVIDER -> bottom = slice
+                }
+            }
+            return normalize(toolbar, menu, bottom)
         }
     }
 }

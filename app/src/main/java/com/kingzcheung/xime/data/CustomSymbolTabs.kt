@@ -21,8 +21,8 @@ data class CustomSymbolTab(
     val title: String,
     val icon: String,
     val sections: List<SymbolSection>,
-    /** 每行显示数量，0 表示自动分配。 */
-    val perLine: Int = 0,
+    /** 每行显示数量，0 表示自动分配，默认 10。 */
+    val perLine: Int = CustomSymbolTabs.DEFAULT_PER_LINE,
 )
 
 /**
@@ -49,10 +49,12 @@ object CustomSymbolTabs {
     @Volatile private var cachedTabOrder: List<String>? = null
     @Volatile private var cachedHiddenTabs: Set<String>? = null
 
+    const val DEFAULT_PER_LINE = 10
+
     const val TEMPLATE_CODE =
         "@title = 自定义\n" +
         "@icon = ★\n" +
-        "@perline = 0 # 每行显示数量，0 自动分配\n\n" +
+        "@perline = 10 # 每行显示数量，0 自动分配\n\n" +
         "[数字变体]\n" +
         "1;¹;₁;①;\n" +
         "2;²;₂;②;\n" +
@@ -65,10 +67,11 @@ object CustomSymbolTabs {
     fun parseTabCode(
         code: String,
         id: String = "custom_${System.currentTimeMillis()}",
+        allowEmptySections: Boolean = (id == UnifiedSymbolCatalog.TAB_RECENT),
     ): CustomSymbolTab? {
         var title = ""
         var icon = ""
-        var perLine = 0
+        var perLine = DEFAULT_PER_LINE
         var currentSection = ""
         val sectionOrder = mutableListOf<String>()
         val sectionItems = linkedMapOf<String, MutableList<SymbolEntry>>()
@@ -106,7 +109,7 @@ object CustomSymbolTabs {
                             continue
                         }
                         "@perline" -> {
-                            perLine = value.toIntOrNull()?.coerceIn(0, 12) ?: 0
+                            perLine = value.toIntOrNull()?.coerceIn(0, 12) ?: DEFAULT_PER_LINE
                             continue
                         }
                     }
@@ -132,9 +135,9 @@ object CustomSymbolTabs {
                 wide = perLine == 0 && items.any { it.primary.length >= 4 },
             )
         }
-        if (sections.isEmpty()) return null
+        if (sections.isEmpty() && !allowEmptySections) return null
 
-        val resolvedTitle = title.ifBlank { sections.first().title.ifBlank { "自定义" } }
+        val resolvedTitle = title.ifBlank { sections.firstOrNull()?.title?.ifBlank { null } ?: "自定义" }
         val resolvedIcon = icon.ifBlank { resolvedTitle.take(2) }
         return CustomSymbolTab(
             id = id,
@@ -149,7 +152,7 @@ object CustomSymbolTabs {
         title: String,
         icon: String,
         sections: List<SymbolSection>,
-        perLine: Int = 0,
+        perLine: Int = DEFAULT_PER_LINE,
     ): String {
         val sb = StringBuilder()
         sb.append("@title = ").append(title).append('\n')
@@ -219,13 +222,38 @@ object CustomSymbolTabs {
         return updated
     }
 
+    /** 重置预制符号分类的自定义修改（仅移除覆盖项，保留排列顺序并恢复可见）。 */
+    fun resetBuiltIn(context: Context, builtInId: String): List<CustomSymbolTab> {
+        val updated = load(context).filterNot { it.id == builtInId }
+        save(context, updated)
+        val hidden = loadHiddenTabs(context)
+        if (builtInId in hidden) saveHiddenTabs(context, hidden - builtInId)
+        return updated
+    }
+
+    fun isBuiltInModified(context: Context, builtInId: String): Boolean =
+        load(context).any { it.id == builtInId }
+
+    private fun migrateLegacyTabId(id: String): String = when (id) {
+        "zh", "ja", "ko" -> UnifiedSymbolCatalog.TAB_CJK
+        else -> id
+    }
+
     fun loadTabOrder(context: Context): List<String> {
         cachedTabOrder?.let { return it }
         val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_TAB_ORDER_JSON, null) ?: return emptyList<String>().also { cachedTabOrder = it }
         val parsed = runCatching {
             val arr = JSONArray(raw)
-            List(arr.length()) { arr.optString(it) }.filter { it.isNotEmpty() }.distinct()
+            val mapped = List(arr.length()) { migrateLegacyTabId(arr.optString(it)) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            val withShapes = if (mapped.isNotEmpty() && UnifiedSymbolCatalog.TAB_SHAPES !in mapped) {
+                mapped + UnifiedSymbolCatalog.TAB_SHAPES
+            } else {
+                mapped
+            }
+            withShapes
         }.getOrDefault(emptyList())
         cachedTabOrder = parsed
         return parsed
@@ -250,7 +278,7 @@ object CustomSymbolTabs {
             val arr = JSONArray(raw)
             buildSet {
                 for (i in 0 until arr.length()) {
-                    val v = arr.optString(i)
+                    val v = migrateLegacyTabId(arr.optString(i))
                     if (v.isNotEmpty()) add(v)
                 }
             }
@@ -318,35 +346,39 @@ object CustomSymbolTabs {
                     val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
                     val title = obj.optString("title").ifBlank { "自定义" }
                     val icon = obj.optString("icon").ifBlank { title.take(2) }
-                    val perLine = obj.optInt("perLine", 0).coerceIn(0, 12)
-                    val secsArr = obj.optJSONArray("sections") ?: continue
-                    val sections = buildList {
-                        for (j in 0 until secsArr.length()) {
-                            val secObj = secsArr.optJSONObject(j) ?: continue
-                            val secTitle = secObj.optString("title")
-                            val wide = secObj.optBoolean("wide", false)
-                            val itemsArr = secObj.optJSONArray("items") ?: continue
-                            val entries = buildList {
-                                for (k in 0 until itemsArr.length()) {
-                                    val itemObj = itemsArr.optJSONObject(k) ?: continue
-                                    val primary = itemObj.optString("p")
-                                    if (primary.isEmpty()) continue
-                                    val vArr = itemObj.optJSONArray("v")
-                                    val variants = if (vArr != null) {
-                                        buildList {
-                                            for (m in 0 until vArr.length()) {
-                                                val v = vArr.optString(m)
-                                                if (v.isNotEmpty()) add(v)
+                    val perLine = obj.optInt("perLine", DEFAULT_PER_LINE).coerceIn(0, 12)
+                    val secsArr = obj.optJSONArray("sections")
+                    val sections = if (secsArr != null) {
+                        buildList {
+                            for (j in 0 until secsArr.length()) {
+                                val secObj = secsArr.optJSONObject(j) ?: continue
+                                val secTitle = secObj.optString("title")
+                                val wide = secObj.optBoolean("wide", false)
+                                val itemsArr = secObj.optJSONArray("items") ?: continue
+                                val entries = buildList {
+                                    for (k in 0 until itemsArr.length()) {
+                                        val itemObj = itemsArr.optJSONObject(k) ?: continue
+                                        val primary = itemObj.optString("p")
+                                        if (primary.isEmpty()) continue
+                                        val vArr = itemObj.optJSONArray("v")
+                                        val variants = if (vArr != null) {
+                                            buildList {
+                                                for (m in 0 until vArr.length()) {
+                                                    val v = vArr.optString(m)
+                                                    if (v.isNotEmpty()) add(v)
+                                                }
                                             }
-                                        }
-                                    } else emptyList()
-                                    add(SymbolEntry(primary, variants))
+                                        } else emptyList()
+                                        add(SymbolEntry(primary, variants))
+                                    }
                                 }
+                                if (entries.isNotEmpty()) add(SymbolSection(secTitle, entries, wide))
                             }
-                            if (entries.isNotEmpty()) add(SymbolSection(secTitle, entries, wide))
                         }
+                    } else emptyList()
+                    if (sections.isNotEmpty() || id == UnifiedSymbolCatalog.TAB_RECENT) {
+                        add(CustomSymbolTab(id, title, icon, sections, perLine))
                     }
-                    if (sections.isNotEmpty()) add(CustomSymbolTab(id, title, icon, sections, perLine))
                 }
             }
         }.getOrDefault(emptyList())

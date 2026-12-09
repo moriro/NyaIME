@@ -49,8 +49,11 @@ object InputProfileSelection {
             val own = KeysConfigHelper.ownSectionForSchema(entry.schemaId) ?: LetterLanguage.ofSchema(entry.schemaId)?.keyboard
             return (listOfNotNull(own) + sections).distinct().map { InputProfiles.resolveLayout(it) }
         }
-        if (base.layout.kind != LayoutKind.ALPHABETIC || !LetterLayouts.appliesTo(base.language, base.scheme))
+        if (base.layout.kind != LayoutKind.ALPHABETIC || !LetterLayouts.appliesTo(base.language, base.scheme)) {
+            val ownLayout = CustomKeyboardLayouts.find(entry.schemaId)
+            if (ownLayout != null && !ownLayout.appliesToLanguage(base.language)) return emptyList()
             return listOf(entry.profile.layout)
+        }
         return listOf(base.layout) + LetterLayouts.choices(entries, base.language).map(InputProfiles::customLayout)
     }
 
@@ -104,7 +107,7 @@ object InputProfileSelection {
      * 英文、日语罗马字、双拼借用的字母排列排在最后，不插到九键前面。
      */
     fun layoutRow(group: List<SchemaInfo>, all: List<SchemaInfo>): List<InputLayout> {
-        val offered = group.map { layoutsOf(it, all) }
+        val offered = group.map { layoutsOf(it, all) }.filter { it.isNotEmpty() }
         return (offered.map { it.first() } + offered.flatten()).distinctBy { it.id }
     }
 

@@ -4,6 +4,7 @@ import kotlin.math.roundToInt
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.kingzcheung.xime.settings.FrostedGlassConfig
@@ -80,38 +81,96 @@ enum class FlickVisualEffect(val label: String) {
     }
 }
 
-/** 符号面板变体角标样式：无 / 圆点（默认） / 省略号。 */
+/** 符号面板与键帽扩展角标样式：无 / 内容 / 圆点 / 省略号。 */
 enum class SymbolBadgeStyle(val label: String) {
     NONE("无"),
+    CONTENT("内容"),
     DOT("圆点"),
     ELLIPSIS("省略号"),
     ;
     companion object {
         fun fromName(name: String?): SymbolBadgeStyle =
-            entries.firstOrNull { it.name == name } ?: DOT
+            entries.firstOrNull { it.name == name } ?: CONTENT
     }
 }
 
-/** 符号面板变体角标位置：左上 / 左下 / 右上 / 右下（默认）。 */
-enum class SymbolBadgePosition(val label: String) {
-    TOP_LEFT("左上"),
-    BOTTOM_LEFT("左下"),
-    TOP_RIGHT("右上"),
-    BOTTOM_RIGHT("右下"),
+/** 角标位置（对应按键 3×3 九宫格外圈 8 向位置）。 */
+enum class SymbolBadgePosition(val label: String, val slotDigit: Int) {
+    TOP_LEFT("左上", 3),
+    TOP_CENTER("正上", 4),
+    TOP_RIGHT("右上", 5),
+    CENTER_LEFT("正左", 2),
+    CENTER_RIGHT("正右", 6),
+    BOTTOM_LEFT("左下", 9),
+    BOTTOM_CENTER("正下", 8),
+    BOTTOM_RIGHT("右下", 7),
     ;
     companion object {
+        val DEFAULT_MAIN_SET: Set<SymbolBadgePosition> = setOf(TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT)
+
         fun fromName(name: String?): SymbolBadgePosition =
             entries.firstOrNull { it.name == name } ?: BOTTOM_RIGHT
+
+        fun parseSet(raw: String?, legacySingle: String? = null): Set<SymbolBadgePosition> {
+            val fromRaw = raw?.split(',')
+                ?.mapNotNull { token -> entries.firstOrNull { it.name == token.trim() } }
+                ?.toSet()
+                .orEmpty()
+            if (fromRaw.isNotEmpty()) return fromRaw
+            if (!legacySingle.isNullOrBlank()) return setOf(fromName(legacySingle))
+            return DEFAULT_MAIN_SET
+        }
+
+        fun encodeSet(positions: Set<SymbolBadgePosition>): String =
+            entries.filter { it in positions }.joinToString(",") { it.name }
     }
 }
+
+internal fun SymbolBadgePosition.toAlignment(): Alignment = when (this) {
+    SymbolBadgePosition.TOP_LEFT -> Alignment.TopStart
+    SymbolBadgePosition.TOP_CENTER -> Alignment.TopCenter
+    SymbolBadgePosition.TOP_RIGHT -> Alignment.TopEnd
+    SymbolBadgePosition.CENTER_LEFT -> Alignment.CenterStart
+    SymbolBadgePosition.CENTER_RIGHT -> Alignment.CenterEnd
+    SymbolBadgePosition.BOTTOM_LEFT -> Alignment.BottomStart
+    SymbolBadgePosition.BOTTOM_CENTER -> Alignment.BottomCenter
+    SymbolBadgePosition.BOTTOM_RIGHT -> Alignment.BottomEnd
+}
+
+/** 禁用滑行时的主面板手势模式。 */
+enum class MainTapGestureMode(val label: String) {
+    NONE("无"),
+    UP_DOWN("上下拂动"),
+    LEFT_RIGHT("左右拂动"),
+    CROSS("十字拂动"),
+    OCTA("米字拂动"),
+    LONG_PRESS("长按气泡"),
+    ;
+    companion object {
+        fun fromName(name: String?): MainTapGestureMode =
+            entries.firstOrNull { it.name == name } ?: CROSS
+    }
+}
+
+/** 启用滑行时的主面板长按手势模式。 */
+enum class GlideGestureMode(val label: String) {
+    NONE("无"),
+    LONG_PRESS("长按气泡"),
+    ;
+    companion object {
+        fun fromName(name: String?): GlideGestureMode =
+            entries.firstOrNull { it.name == name } ?: LONG_PRESS
+    }
+}
+
+internal fun normalizeWheelBubbleOpacity(value: Float): Float =
+    if (!value.isFinite()) 1f else (kotlin.math.round(value.coerceIn(0f, 1f) * 20f) / 20f)
 
 internal fun normalizeKeyCornerRadiusDp(value: Float): Float =
     if (!value.isFinite()) 8f else kotlin.math.round(value.coerceIn(0f, 20f))
 
 internal fun normalizePressBubbleCornerRadiusDp(value: Float): Float =
     if (!value.isFinite()) 12f else kotlin.math.round(value.coerceIn(0f, 24f))
-
-internal fun normalizeMinLearnInputCount(value: Int): Int = value.coerceIn(1, 10)
 
 /** 删除键上下滑清空、撤回的距离：原来 80dp 的 70%–120%，每档 10%，默认 100%（11-05 别人提的需求，范围只够微调）。 */
 internal fun normalizeClearSwipePercent(value: Float): Float =
@@ -193,6 +252,10 @@ data class KeyboardInputPreferences(
     val numberRow: Boolean = false,
     /** 数字行和字母一样高（#444，默认开，见 [numberRowHeightWeight]）。 */
     val numberRowFullHeight: Boolean = true,
+    /** 数字行相对常规键帽高度百分比（50%~120%，默认 100%）。 */
+    val numberRowHeightPercent: Int = 100,
+    /** 自动全角模式（默认关，可通过工具栏/菜单切换，不支持的布局/语言置灰）。 */
+    val autoFullWidth: Boolean = false,
     /** 数字键盘 7 8 9 在上（默认 1 2 3 在上），见 [numberPadRows]、[SettingsPreferences.isNumberPadTop789]。 */
     val numberPadTop789: Boolean = false,
     /** 分体中缝比例（竖屏/横屏），null 为自动。 */
@@ -360,6 +423,8 @@ data class KeyboardInputPreferences(
     val languageMenuHoldSeconds: Float = 0.15f,
     /** 长按语言键弹出系统的输入法选择框，不弹语言列表（GitHub #60 #68，别人的需求，默认关）。 */
     val languageKeyImePicker: Boolean = false,
+    /** 长按修饰键触发按住锁定态（shift / ctrl / alt），使用一次后自动恢复（默认关）。 */
+    val longPressModifierLatch: Boolean = false,
     /** 按住符号键当 Ctrl；不拖动且在这个时限内松手才打开符号面板，超过时限松手什么都不做；默认 1 秒（2026-10-24 用户要求）。 */
     val symbolKeyHoldSeconds: Float = 1f,
     /** 九键从「下一项」拖出超过键盘区宽或高的这个百分比才算拖动选词，没拖这么远仍是键自己的左右滑；默认 50（用户 10-31 要求可调）。 */
@@ -376,14 +441,26 @@ data class KeyboardInputPreferences(
     val edgeGestureExclusion: Boolean = false,
     /** 角标、轮盘与气泡中的全角符号/全角字符外围显示细方框以与半角区分，默认关。 */
     val fullWidthCharBox: Boolean = false,
-    /** 全角字符包裹方块边框的不透明度（0~1，默认 0.55）。 */
-    val fullWidthCharBoxOpacity: Float = 0.55f,
+    /** 全角字符包裹方块边框的透明度（0~1，默认 1.0 即 100%）。 */
+    val fullWidthCharBoxOpacity: Float = 1.0f,
+    /** 拂动轮盘底色透明度（0~1，默认 1.0 即 100%）。 */
+    val wheelOpacity: Float = 1.0f,
+    /** 长按/点按气泡底色透明度（0~1，默认 1.0 即 100%）。 */
+    val bubbleOpacity: Float = 1.0f,
+    /** 键帽扩展角标总开关（默认开）。 */
+    val cornerBadgeEnabled: Boolean = true,
+    /** 非滑行模式下的主面板手势模式（与滑行状态独立持久化，默认十字拂动）。 */
+    val mainTapGestureMode: MainTapGestureMode = MainTapGestureMode.CROSS,
+    /** 滑行启用时的主面板按住模式（默认长按气泡）。 */
+    val glideGestureMode: GlideGestureMode = GlideGestureMode.LONG_PRESS,
     /** 键面显示十字轮盘角标（四向角标），默认关。 */
     val crossCornerHints: Boolean = false,
     /** 键面显示米字轮盘角标（八向角标），默认关。 */
     val octaCornerHints: Boolean = false,
     /** 有长按/更多扩展符号的按键在右下角显示圆点角标，默认开。 */
     val showLongPressDot: Boolean = true,
+    /** 角标至多显示 1 个全角字符或 2 个半角字符，默认关。 */
+    val cornerBadgeLimitWidth: Boolean = false,
     /** 按键边框不透明度（0~1，按 5% 一档，默认 0）。 */
     val keyBorderOpacity: Float = 0f,
     /** 按键边框颜色模式：自动 / 跟随强调色。 */
@@ -396,25 +473,24 @@ data class KeyboardInputPreferences(
     val symbolPanelLongPressMs: Int = 450,
     /** 左右拂动输入角标（主面板点击输入可选之一，默认关）。 */
     val leftRightFlickInput: Boolean = false,
-    /** 符号面板长按变体角标样式（默认圆点）。 */
-    val symbolBadgeStyle: SymbolBadgeStyle = SymbolBadgeStyle.DOT,
-    /** 符号面板长按变体角标位置（默认右下）。 */
-    val symbolBadgePosition: SymbolBadgePosition = SymbolBadgePosition.BOTTOM_RIGHT,
+    /** 键帽扩展角标样式（默认字符内容）。 */
+    val symbolBadgeStyle: SymbolBadgeStyle = SymbolBadgeStyle.CONTENT,
+    /** 键帽角标位置集合（多选，默认右上/左下/右下）。 */
+    val symbolBadgePositions: Set<SymbolBadgePosition> = SymbolBadgePosition.DEFAULT_MAIN_SET,
     /** 按键圆角大小（0~20dp，默认 8dp）。 */
     val keyCornerRadiusDp: Float = 8f,
     /** 点按弹出气泡圆角大小（0~24dp，默认 12dp）。 */
     val pressBubbleCornerRadiusDp: Float = 12f,
-    /** 键盘材质模式："none" | "glass" | "acrylic" | "liquid_glass"。 */
+    /** 键盘材质模式："none" | "glass" | "liquid_glass"。 */
     val materialMode: String = "none",
     /** 桌面图标背景："default"（默认有背景）| "none"（无背景）。 */
     val appIconBackground: String = "default",
-    /** 词库自学习：无痕模式（不写入用户词库学习记录）。 */
-    val incognitoMode: Boolean = false,
-    /** 词库自学习：删掉刚打出的词时不计入自学习。 */
-    val skipLearningDeletedWord: Boolean = false,
-    /** 词库自学习：最少输入次数（1~10，默认 1）。 */
-    val minLearnInputCount: Int = 1,
+    /** 工具栏与符号切换键的表情符号图标样式预设。 */
+    val emojiSymbolIconPreset: String = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.DIAGONAL_SLANT.id,
 ) {
+    /** 兼容读取单个主角标位置。 */
+    val symbolBadgePosition: SymbolBadgePosition
+        get() = symbolBadgePositions.firstOrNull() ?: SymbolBadgePosition.BOTTOM_RIGHT
     internal val showCodeInCandidateBar: Boolean get() = showPreeditPreview &&
         com.kingzcheung.xime.service.TerminalEditor.inputTextLocation { inputTextLocation } == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR
     /** 拼音贴在键盘边框上（圆角小签、贴边方块、顶上一行三种），不是浮着的气泡。 */
@@ -434,6 +510,38 @@ data class KeyboardInputPreferences(
     /** 设置页选长按空格连续空格/语音：长按空格正在移动光标时一并把移动光标改成 [cursorGestureAfterLeavingSpace]，选了立刻生效。 */
     fun withSpaceHold(action: SpaceHoldAction): KeyboardInputPreferences = copy(spaceHold = action,
         cursorGesture = if (cursorGesture == CursorGestureMode.SPACE) cursorGestureAfterLeavingSpace else cursorGesture)
+    /** 根据当前是否滑行输入以及主面板手势模式，更新并同步底层手势开关。 */
+    fun withMainTapGestureMode(mode: MainTapGestureMode): KeyboardInputPreferences {
+        val flags = resolvedMainGestureFlags(
+            glideActive = glideTyping || chineseGlideTyping,
+            mainTapMode = mode,
+            glideMode = glideGestureMode,
+        )
+        return copy(
+            mainTapGestureMode = mode,
+            symbolInputMode = flags.symbolInputMode,
+            crossFlickInput = flags.crossFlickInput,
+            octaFlickInput = flags.octaFlickInput,
+            leftRightFlickInput = flags.leftRightFlickInput,
+        )
+    }
+
+    /** 启用滑行输入时切换主面板手势模式（无 / 长按气泡），保持点击输入模式持久化值不变。 */
+    fun withGlideGestureMode(mode: GlideGestureMode): KeyboardInputPreferences {
+        val flags = resolvedMainGestureFlags(
+            glideActive = glideTyping || chineseGlideTyping,
+            mainTapMode = mainTapGestureMode,
+            glideMode = mode,
+        )
+        return copy(
+            glideGestureMode = mode,
+            symbolInputMode = flags.symbolInputMode,
+            crossFlickInput = flags.crossFlickInput,
+            octaFlickInput = flags.octaFlickInput,
+            leftRightFlickInput = flags.leftRightFlickInput,
+        )
+    }
+
     /** 空格的所有长按行为（移动光标、连续空格、语音）共用“空格长按触发”时长，默认 0.2 秒。 */
     val spaceHoldDelayMs: Long get() = (normalizeCursorHoldSeconds(cursorHoldSeconds) * 1000).roundToInt().toLong()
     val symbolKeyHoldMs: Long get() = (normalizeSymbolKeyHoldSeconds(symbolKeyHoldSeconds) * 1000).roundToInt().toLong()
@@ -545,7 +653,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_PREEDIT_BUBBLE_OPACITY, SettingsPreferences.KEY_PREEDIT_TONES, SettingsPreferences.KEY_PREEDIT_TEXT_SCALE,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.CHINESE, com.kingzcheung.xime.settings.LetterSwipeBindings.ENGLISH,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.T9,
-                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, CHINESE_GLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
+                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_ROW_HEIGHT_PERCENT, SettingsPreferences.KEY_AUTO_FULL_WIDTH, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, CHINESE_GLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
                 "space_hold_action", "cursor_gesture_mode", "cursor_hold_seconds", "neighbor_correction", com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, MIXED_INPUT_KEY, RARE_CHARACTERS_KEY, TRADITIONAL_OUTPUT_KEY, CANDIDATE_EMOJI_KEY, DATETIME_CANDIDATES_KEY, "symbol_input_mode", "symbol_long_press_seconds", "symbol_long_press_seconds_v2", "cursor_step_dp", "cursor_swipe_lines", "cursor_step_haptic", "cursor_step_sound", "key_text_scale", CORNER_HINT_OPACITY_KEY, HIDE_FUNCTION_KEY_HINTS_KEY, UPPERCASE_KEY_LABELS_KEY, CHINESE_UPPERCASE_KEY_LABELS_KEY, "fixed_symbols",
                 JAPANESE_KANJI_KEY, KOREAN_HANJA_KEY, CANTONESE_CHARACTERS_KEY,
                 "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", FLICK_DIRECTION_FIX_KEY, CROSS_FLICK_INPUT_KEY, OCTA_FLICK_INPUT_KEY, OCTA_FLICK_DISC_KEY, CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, JAPANESE_LONG_VOWEL_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
@@ -556,17 +664,76 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_SWIPE_UP_HINTS_ENABLED, SettingsPreferences.KEY_SWIPE_DOWN_HINTS_ENABLED,
                 *SideSymbolTarget.entries.map { it.prefKey }.toTypedArray(),
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
-                "full_width_char_box", "full_width_char_box_opacity", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
+                "full_width_char_box", "full_width_char_box_opacity", "wheel_bubble_opacity", "wheel_opacity", "bubble_opacity", "corner_badge_enabled", "corner_badge_limit_width", "main_tap_gesture_mode", "glide_gesture_mode", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
                 "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale", "symbol_panel_long_press_ms",
-                "left_right_flick_input", "symbol_badge_style", "symbol_badge_position",
+                "left_right_flick_input", "symbol_badge_style", "symbol_badge_position", "symbol_badge_positions",
+                "long_press_modifier_latch", "emoji_symbol_icon_preset",
                 "key_corner_radius_dp", "press_bubble_corner_radius_dp", "keyboard_material_mode",
-                "app_icon_background", "incognito_mode", "skip_learning_deleted_word", "min_learn_input_count",
+                "app_icon_background",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
                 com.kingzcheung.xime.settings.KeyGapLightPreferences.keys
         }
 
+        internal data class ResolvedMainGestureFlags(
+            val symbolInputMode: SymbolInputMode,
+            val crossFlickInput: Boolean,
+            val octaFlickInput: Boolean,
+            val leftRightFlickInput: Boolean,
+        )
+
+        internal fun resolvedMainGestureFlags(
+            glideActive: Boolean,
+            mainTapMode: MainTapGestureMode,
+            glideMode: GlideGestureMode,
+        ): ResolvedMainGestureFlags = if (glideActive) {
+            ResolvedMainGestureFlags(
+                symbolInputMode = if (glideMode == GlideGestureMode.NONE) SymbolInputMode.NONE else SymbolInputMode.LONG_PRESS,
+                crossFlickInput = false,
+                octaFlickInput = false,
+                leftRightFlickInput = false,
+            )
+        } else {
+            when (mainTapMode) {
+                MainTapGestureMode.NONE -> ResolvedMainGestureFlags(SymbolInputMode.NONE, crossFlickInput = false, octaFlickInput = false, leftRightFlickInput = false)
+                MainTapGestureMode.UP_DOWN -> ResolvedMainGestureFlags(SymbolInputMode.SWIPE_UP, crossFlickInput = false, octaFlickInput = false, leftRightFlickInput = false)
+                MainTapGestureMode.LEFT_RIGHT -> ResolvedMainGestureFlags(SymbolInputMode.SWIPE_UP, crossFlickInput = false, octaFlickInput = false, leftRightFlickInput = true)
+                MainTapGestureMode.CROSS -> ResolvedMainGestureFlags(SymbolInputMode.SWIPE_UP, crossFlickInput = true, octaFlickInput = false, leftRightFlickInput = false)
+                MainTapGestureMode.OCTA -> ResolvedMainGestureFlags(SymbolInputMode.SWIPE_UP, crossFlickInput = false, octaFlickInput = true, leftRightFlickInput = false)
+                MainTapGestureMode.LONG_PRESS -> ResolvedMainGestureFlags(SymbolInputMode.LONG_PRESS, crossFlickInput = false, octaFlickInput = false, leftRightFlickInput = false)
+            }
+        }
+
         fun read(context: Context, isDark: Boolean = FrostedGlassPreferences.isDark(context)): KeyboardInputPreferences {
             val prefs = SettingsPreferences.getPrefsPublic(context)
+            val glideTypingVal = prefs.getBoolean("glide_typing_v2", false)
+            val chineseGlideVal = prefs.getBoolean(CHINESE_GLIDE_KEY, false)
+            val resolvedTapMode = run {
+                val savedName = prefs.getString("main_tap_gesture_mode", null)
+                if (savedName != null) MainTapGestureMode.fromName(savedName)
+                else when {
+                    prefs.contains(OCTA_FLICK_INPUT_KEY) && prefs.getBoolean(OCTA_FLICK_INPUT_KEY, false) -> MainTapGestureMode.OCTA
+                    prefs.contains(CROSS_FLICK_INPUT_KEY) ->
+                        if (prefs.getBoolean(CROSS_FLICK_INPUT_KEY, false)) MainTapGestureMode.CROSS
+                        else if (prefs.getBoolean("left_right_flick_input", false)) MainTapGestureMode.LEFT_RIGHT
+                        else when (prefs.getString("symbol_input_mode", null)) {
+                            SymbolInputMode.LONG_PRESS.name -> MainTapGestureMode.LONG_PRESS
+                            SymbolInputMode.NONE.name -> MainTapGestureMode.NONE
+                            SymbolInputMode.SWIPE_UP.name -> MainTapGestureMode.UP_DOWN
+                            else -> MainTapGestureMode.CROSS
+                        }
+                    else -> when (prefs.getString("symbol_input_mode", null)) {
+                        SymbolInputMode.LONG_PRESS.name -> MainTapGestureMode.LONG_PRESS
+                        SymbolInputMode.NONE.name -> MainTapGestureMode.NONE
+                        else -> MainTapGestureMode.CROSS
+                    }
+                }
+            }
+            val resolvedGlideMode = GlideGestureMode.fromName(prefs.getString("glide_gesture_mode", null))
+            val resolvedGestureFlags = resolvedMainGestureFlags(
+                glideActive = glideTypingVal || chineseGlideVal,
+                mainTapMode = resolvedTapMode,
+                glideMode = resolvedGlideMode,
+            )
             val legacyPause = prefs.getFloat("handwriting_pause_seconds", 0.5f)
             // 本轮将旧的一秒默认值迁移为半秒；其他已设时长保留。
             val pause = prefs.getFloat("handwriting_pause_seconds_v2", if (legacyPause == 1f) 0.5f else legacyPause)
@@ -604,6 +771,8 @@ data class KeyboardInputPreferences(
                 evenMergedKeys = SettingsPreferences.isEvenMergedKeysEnabled(context),
                 numberRow = numberRow,
                 numberRowFullHeight = SettingsPreferences.isNumberRowFullHeight(context),
+                numberRowHeightPercent = SettingsPreferences.numberRowHeightPercent(context),
+                autoFullWidth = SettingsPreferences.isAutoFullWidthEnabled(context),
                 numberPadTop789 = SettingsPreferences.isNumberPadTop789(context),
                 splitGapPortrait = SettingsPreferences.getSplitGapFraction(context, false),
                 splitGapLandscape = SettingsPreferences.getSplitGapFraction(context, true),
@@ -638,34 +807,52 @@ data class KeyboardInputPreferences(
                 voiceSwipeCancel = prefs.getBoolean(VOICE_SWIPE_CANCEL_KEY, false),
                 edgeGestureExclusion = prefs.getBoolean(EDGE_GESTURE_EXCLUSION_KEY, false),
                 fullWidthCharBox = prefs.getBoolean("full_width_char_box", false),
-                fullWidthCharBoxOpacity = prefs.getFloat("full_width_char_box_opacity", 0.55f).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.55f,
+                fullWidthCharBoxOpacity = prefs.getFloat("full_width_char_box_opacity", 1.0f).takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1.0f,
+                wheelOpacity = normalizeWheelBubbleOpacity(
+                    if (prefs.contains("wheel_opacity")) prefs.getFloat("wheel_opacity", 1.0f)
+                    else prefs.getFloat("wheel_bubble_opacity", 1.0f),
+                ),
+                bubbleOpacity = normalizeWheelBubbleOpacity(
+                    if (prefs.contains("bubble_opacity")) prefs.getFloat("bubble_opacity", 1.0f)
+                    else prefs.getFloat("wheel_bubble_opacity", 1.0f),
+                ),
+                cornerBadgeEnabled = prefs.getBoolean("corner_badge_enabled", true),
+                mainTapGestureMode = resolvedTapMode,
+                glideGestureMode = resolvedGlideMode,
                 crossCornerHints = prefs.getBoolean("cross_corner_hints", false),
                 octaCornerHints = prefs.getBoolean("octa_corner_hints", false),
                 showLongPressDot = prefs.getBoolean("show_long_press_dot", true),
+                cornerBadgeLimitWidth = prefs.getBoolean("corner_badge_limit_width", false),
                 keyBorderOpacity = normalizeKeyBorderOpacity(prefs.getFloat("key_border_opacity", 0f)),
                 keyBorderColorMode = KeyBorderColorMode.fromName(prefs.getString("key_border_color_mode", null)),
                 flickVisualEffect = FlickVisualEffect.fromName(prefs.getString("flick_visual_effect", null)),
                 flickWheelScale = normalizeFlickWheelScale(prefs.getFloat("flick_wheel_scale", 1f)),
                 symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(prefs.getInt("symbol_panel_long_press_ms", 450)),
-                leftRightFlickInput = prefs.getBoolean("left_right_flick_input", false),
+                leftRightFlickInput = resolvedGestureFlags.leftRightFlickInput,
                 symbolBadgeStyle = SymbolBadgeStyle.fromName(prefs.getString("symbol_badge_style", null)),
-                symbolBadgePosition = SymbolBadgePosition.fromName(prefs.getString("symbol_badge_position", null)),
+                symbolBadgePositions = SymbolBadgePosition.parseSet(
+                    prefs.getString("symbol_badge_positions", null),
+                    prefs.getString("symbol_badge_position", null),
+                ),
                 keyCornerRadiusDp = normalizeKeyCornerRadiusDp(prefs.getFloat("key_corner_radius_dp", 8f)),
                 pressBubbleCornerRadiusDp = normalizePressBubbleCornerRadiusDp(prefs.getFloat("press_bubble_corner_radius_dp", 12f)),
-                materialMode = prefs.getString("keyboard_material_mode", null) ?: run {
-                    val fg = FrostedGlassPreferences.read(context, isDark)
-                    when {
-                        com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context) -> "liquid_glass"
-                        !fg.enabled -> "none"
-                        else -> "glass"
-                    }
-                },
+                materialMode = prefs.getString("keyboard_material_mode", null)
+                    ?.let { if (it == "acrylic") "glass" else it }
+                    ?: run {
+                        val fg = FrostedGlassPreferences.read(context, isDark)
+                        when {
+                            com.kingzcheung.xime.ui.theme.LiquidGlass.enabled(context) -> "liquid_glass"
+                            !fg.enabled -> "none"
+                            else -> "glass"
+                        }
+                    },
                 appIconBackground = prefs.getString("app_icon_background", "default") ?: "default",
-                incognitoMode = prefs.getBoolean("incognito_mode", false),
-                skipLearningDeletedWord = prefs.getBoolean("skip_learning_deleted_word", false),
-                minLearnInputCount = normalizeMinLearnInputCount(prefs.getInt("min_learn_input_count", 1)),
+                emojiSymbolIconPreset = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.fromId(
+                    prefs.getString("emoji_symbol_icon_preset", null),
+                ).id,
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
+                longPressModifierLatch = prefs.getBoolean("long_press_modifier_latch", false),
                 symbolKeyHoldSeconds = normalizeSymbolKeyHoldSeconds(prefs.getFloat("symbol_key_hold_seconds", 1f)),
                 candidateDragPercent = normalizeCandidateDragPercent(prefs.getFloat("t9_candidate_drag_percent", 50f)),
                 neighborCorrection = prefs.getBoolean("neighbor_correction", true),
@@ -695,15 +882,13 @@ data class KeyboardInputPreferences(
                 fourteenLetterSwipe = prefs.getBoolean("fourteen_letter_swipe", true),
                 fourteenLetterSwipeDp = normalizeLetterSwipeDistance(prefs.getFloat("fourteen_letter_swipe_dp", 24f)),
                 symbolSwipeDp = normalizeSymbolSwipeDistance(prefs.getFloat(SYMBOL_SWIPE_DP_KEY, DEFAULT_SYMBOL_SWIPE_DP)),
-                symbolInputMode = SymbolInputMode.entries.firstOrNull {
-                    it.name == prefs.getString("symbol_input_mode", null)
-                } ?: SymbolInputMode.SWIPE_UP,
+                symbolInputMode = resolvedGestureFlags.symbolInputMode,
                 symbolLongPressSeconds = // 旧默认 0.3 秒迁移为 0.5 秒（用户 11-15）；自己调过的时长保留。
                     normalizeSymbolLongPressSeconds(prefs.getFloat("symbol_long_press_seconds_v2",
                         prefs.getFloat("symbol_long_press_seconds", 0.3f).let { if (it == 0.3f) 0.5f else it })),
                 reverseSymbolSwipe = prefs.getBoolean("reverse_symbol_swipe", false),
-                crossFlickInput = prefs.getBoolean(CROSS_FLICK_INPUT_KEY, false),
-                octaFlickInput = prefs.getBoolean(OCTA_FLICK_INPUT_KEY, false),
+                crossFlickInput = resolvedGestureFlags.crossFlickInput,
+                octaFlickInput = resolvedGestureFlags.octaFlickInput,
                 octaFlickDisc = prefs.getBoolean(OCTA_FLICK_DISC_KEY, true),
                 flickDirectionFix = prefs.getBoolean(FLICK_DIRECTION_FIX_KEY, false),
                 preeditTextScale = SettingsPreferences.preeditTextScale(context),
@@ -719,8 +904,8 @@ data class KeyboardInputPreferences(
                 flickDirectionDisc = prefs.getBoolean("flick_direction_disc_v2", true),
                 // 滑行输入 10-19 起默认关。旧键会被 save() 连同其他设置一起写成旧默认 true，
                 // 分不出是不是用户自己开的，所以只认新键；没有新键就是默认关。
-                glideTyping = prefs.getBoolean("glide_typing_v2", false),
-                chineseGlideTyping = prefs.getBoolean(CHINESE_GLIDE_KEY, false),
+                glideTyping = glideTypingVal,
+                chineseGlideTyping = chineseGlideVal,
                 deleteChineseGlideCharacter = prefs.getBoolean(DELETE_CHINESE_GLIDE_CHARACTER_KEY, false),
                 externalGlideEncodings = com.kingzcheung.xime.glide.ExternalGlideEncodings.parse(
                     prefs.getString(com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, null)),
@@ -755,6 +940,7 @@ data class KeyboardInputPreferences(
             .putFloat("language_key_hold_seconds_v2", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
             .putFloat("language_key_hold_seconds", normalizeLanguageMenuHoldSeconds(languageMenuHoldSeconds))
             .putBoolean(LANGUAGE_KEY_IME_PICKER_KEY, languageKeyImePicker)
+            .putBoolean("long_press_modifier_latch", longPressModifierLatch)
             .putFloat("symbol_key_hold_seconds", normalizeSymbolKeyHoldSeconds(symbolKeyHoldSeconds))
             .putFloat("t9_candidate_drag_percent", normalizeCandidateDragPercent(candidateDragPercent))
             .putBoolean("neighbor_correction", neighborCorrection)
@@ -841,9 +1027,16 @@ data class KeyboardInputPreferences(
             .putString(JAPANESE_LONG_VOWEL_KEY, japaneseLongVowelKey.name)
             .putBoolean("full_width_char_box", fullWidthCharBox)
             .putFloat("full_width_char_box_opacity", fullWidthCharBoxOpacity.coerceIn(0f, 1f))
+            .putFloat("wheel_opacity", normalizeWheelBubbleOpacity(wheelOpacity))
+            .putFloat("bubble_opacity", normalizeWheelBubbleOpacity(bubbleOpacity))
+            .putFloat("wheel_bubble_opacity", normalizeWheelBubbleOpacity(wheelOpacity))
+            .putBoolean("corner_badge_enabled", cornerBadgeEnabled)
+            .putString("main_tap_gesture_mode", mainTapGestureMode.name)
+            .putString("glide_gesture_mode", glideGestureMode.name)
             .putBoolean("cross_corner_hints", crossCornerHints)
             .putBoolean("octa_corner_hints", octaCornerHints)
             .putBoolean("show_long_press_dot", showLongPressDot)
+            .putBoolean("corner_badge_limit_width", cornerBadgeLimitWidth)
             .putFloat("key_border_opacity", normalizeKeyBorderOpacity(keyBorderOpacity))
             .putString("key_border_color_mode", keyBorderColorMode.name)
             .putString("flick_visual_effect", flickVisualEffect.name)
@@ -852,13 +1045,12 @@ data class KeyboardInputPreferences(
             .putBoolean("left_right_flick_input", leftRightFlickInput)
             .putString("symbol_badge_style", symbolBadgeStyle.name)
             .putString("symbol_badge_position", symbolBadgePosition.name)
+            .putString("symbol_badge_positions", SymbolBadgePosition.encodeSet(symbolBadgePositions))
             .putFloat("key_corner_radius_dp", normalizeKeyCornerRadiusDp(keyCornerRadiusDp))
             .putFloat("press_bubble_corner_radius_dp", normalizePressBubbleCornerRadiusDp(pressBubbleCornerRadiusDp))
             .putString("keyboard_material_mode", materialMode)
             .putString("app_icon_background", appIconBackground)
-            .putBoolean("incognito_mode", incognitoMode)
-            .putBoolean("skip_learning_deleted_word", skipLearningDeletedWord)
-            .putInt("min_learn_input_count", normalizeMinLearnInputCount(minLearnInputCount))
+            .putString("emoji_symbol_icon_preset", emojiSymbolIconPreset)
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

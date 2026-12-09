@@ -108,7 +108,7 @@ internal fun FrostedGlassSettingsSheet(
             dark = FrostedGlassConfig(it[0] as Boolean, it[4] as Float, it[5] as Float, it[6] as Float),
         ) },
     )) { mutableStateOf(FrostedGlassPreferences.readProfiles(context)) }
-    AppearancePreviewSheet("透明度与模糊", theme, glass, { onApply(glass) }, onDismiss) { isDark ->
+    AppearancePreviewSheet("不透明度与模糊", theme, glass, { onApply(glass) }, onDismiss) { isDark ->
         Spacer(Modifier.height(12.dp))
         FrostedThemeControls(glass.forAppearance(isDark), isDark, themeId = theme.id) {
             glass = glass.withAppearance(it, isDark)
@@ -451,7 +451,7 @@ private fun CandidateBarPreview(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PreviewCandidate(
-                text = "CyIME",
+                text = "NyaIME",
                 isSelected = true,
                 accent = accent,
                 textColor = textColor,

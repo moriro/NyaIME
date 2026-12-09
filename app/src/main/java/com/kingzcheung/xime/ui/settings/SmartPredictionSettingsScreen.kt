@@ -148,7 +148,7 @@ fun SmartPredictionSettingsContent(
         return
     }
 
-    KeyboardSettingsScaffold("智能与隐私", onBack, preview = pendingImport == null && !showLlmApiDialog,
+    KeyboardSettingsScaffold("联想与 LLM", onBack, preview = pendingImport == null && !showLlmApiDialog,
         example = if (uiState.isEnabled) com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Associations
             else com.kingzcheung.xime.keyboard.KeyboardPanelLaunch.Example.Keyboard) { modifier ->
         val listState = rememberSettingsSearchListState()
@@ -159,108 +159,6 @@ fun SmartPredictionSettingsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = keyboardPreviewContentPadding(top = 8.dp, bottom = 8.dp)
         ) {
-            // # 隐私
-            item {
-                val toggles = com.kingzcheung.xime.ui.keyboard.rememberQuickToggleStates()
-                var unlearnRejected by remember { mutableStateOf(SettingsPreferences.isUnlearnRejectedCommit(context)) }
-                var minLearnEnabled by remember { mutableStateOf(SettingsPreferences.isMinLearnCountEnabled(context)) }
-                var minLearnCount by remember { mutableStateOf(SettingsPreferences.getMinLearnCount(context)) }
-                var lockWordOrder by remember { mutableStateOf(SettingsPreferences.isLockWordOrder(context)) }
-                var showLearnedMark by remember { mutableStateOf(SettingsPreferences.showLearnedMark(context)) }
-
-                SettingsSection(title = "隐私", content = {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.VisibilityOff,
-                        title = "无痕模式",
-                        subtitle = "不学习打过的词，不记录剪贴板",
-                        checked = toggles.incognito,
-                        onCheckedChange = { SettingsPreferences.setIncognito(context, it) }
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.AutoMirrored.TwoTone.Backspace,
-                        title = "删掉刚打的词不学习",
-                        subtitle = "刚上屏就删掉的词不记进词库",
-                        checked = unlearnRejected,
-                        onCheckedChange = {
-                            unlearnRejected = it
-                            SettingsPreferences.setUnlearnRejectedCommit(context, it)
-                        },
-                        conflictWith = if (toggles.incognito) "无痕模式" else null,
-                        conflictDetail = "开启后已不记录输入轨迹",
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.Lock,
-                        title = "输入少于 ${minLearnCount} 次的不学习",
-                        searchKey = "输入少于x次的不学习",
-                        subtitle = "同一词条至少输入 $minLearnCount 次后才记入自学习",
-                        checked = minLearnEnabled,
-                        onCheckedChange = {
-                            minLearnEnabled = it
-                            SettingsPreferences.setMinLearnCountEnabled(context, it)
-                        },
-                        conflictWith = if (toggles.incognito) "无痕模式" else null,
-                        conflictDetail = "开启后不记录任何新词",
-                    )
-                    if (minLearnEnabled && !toggles.incognito) {
-                        NumericSliderRow(
-                            title = "最少输入次数",
-                            value = minLearnCount.toFloat(),
-                            valueRange = 2f..10f,
-                            step = 1f,
-                            unit = "次",
-                            defaultValue = SettingsPreferences.DEFAULT_MIN_LEARN_COUNT.toFloat(),
-                            onValueChange = { minLearnCount = kotlin.math.round(it).toInt().coerceIn(2, 10) },
-                            onValueChangeFinished = { SettingsPreferences.setMinLearnCount(context, minLearnCount) },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                    }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.Lock,
-                        title = "固定词序",
-                        searchKey = "固定词序",
-                        subtitle = "候选顺序固定，不随使用改变，也不记新词",
-                        checked = lockWordOrder,
-                        onCheckedChange = {
-                            lockWordOrder = it
-                            SettingsPreferences.setLockWordOrder(context, it)
-                        },
-                        conflictWith = if (toggles.incognito) "无痕模式" else null,
-                        conflictDetail = "开启后不会调整词序或记新词",
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 16.dp),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.FiberManualRecord,
-                        title = "显示自学习角标",
-                        searchKey = "显示自学习角标",
-                        subtitle = "学到的词在候选右上角显示小圆点",
-                        checked = showLearnedMark,
-                        onCheckedChange = {
-                            showLearnedMark = it
-                            SettingsPreferences.setShowLearnedMark(context, it)
-                        },
-                    )
-                })
-            }
-
             // # 非LLM联想
             item {
                 var spaceCommitEnabled by remember {

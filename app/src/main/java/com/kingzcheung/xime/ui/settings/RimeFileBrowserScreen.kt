@@ -27,16 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
@@ -126,10 +122,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val rootDir = remember { SchemaManager.getRimeDir(context) }
     var currentDir by remember { mutableStateOf(rootDir) }
-    var categoryView by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var quickFilter by remember { mutableStateOf(RimeFileQuickFilter.ALL) }
-    var collapsedCategories by remember { mutableStateOf(setOf(RimeFileCategory.SYSTEM_AND_CACHE)) }
     var entries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
     var searchEntries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
     var viewingEntry by remember { mutableStateOf<CategorizedRimeEntry?>(null) }
@@ -215,7 +209,6 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     val filteredEntries = remember(activeSource, quickFilter, searchQuery) {
         activeSource.filter { RimeFileClassifier.matchesFilter(it, quickFilter, searchQuery) }
     }
-    val showCategorized = categoryView && currentDir == rootDir && searchQuery.isBlank()
 
     SettingsSubPages(viewingEntry, onBack = { viewingEntry = null }) { targetEntry ->
         if (targetEntry != null) {
@@ -236,14 +229,17 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                     title = {
                         Column {
                             Text("Rime 配置文件", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val rel = if (currentDir == rootDir) {
-                                if (categoryView) "分类视图（不改变实际目录）" else "原始目录 files/rime/"
-                            } else {
-                                currentDir.absolutePath.removePrefix(rootDir.absolutePath)
+                            val rel = if (currentDir == rootDir) "" else
+                                currentDir.absolutePath.removePrefix(rootDir.absolutePath).replace('\\', '/')
+                            if (rel.isNotEmpty()) {
+                                Text(
+                                    rel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
-                            Text(rel, style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     },
                     navigationIcon = {
@@ -258,22 +254,8 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                categoryView = !categoryView
-                                if (categoryView) currentDir = rootDir
-                            },
-                            modifier = Modifier.testTag("rime-browser-view-toggle"),
-                        ) {
-                            Icon(
-                                imageVector = if (categoryView) Icons.Default.FolderOpen else Icons.Default.Category,
-                                contentDescription = if (categoryView) "切换原始目录" else "切换分类视图",
-                            )
-                        }
-                        if (currentDir != rootDir) {
-                            IconButton(onClick = { currentDir = rootDir }) {
-                                Icon(Icons.Default.Home, contentDescription = "根目录")
-                            }
+                        IconButton(onClick = { currentDir = rootDir }) {
+                            Icon(Icons.Default.Home, contentDescription = "根目录")
                         }
                         IconButton(onClick = { refresh() }) {
                             Icon(Icons.Default.Refresh, contentDescription = "刷新")
@@ -291,60 +273,6 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
-                // 当前路径面包屑栏（直观展示物理目录层级，点击可跳回任意上级）
-                val relSegments = remember(currentDir, rootDir) {
-                    currentDir.absolutePath
-                        .removePrefix(rootDir.absolutePath)
-                        .trim('/', '\\')
-                        .split('/', '\\')
-                        .filter { it.isNotEmpty() }
-                }
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
-                        .testTag("rime-current-path"),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "files/rime",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable { currentDir = rootDir },
-                        )
-                        var acc = rootDir
-                        relSegments.forEach { seg ->
-                            acc = File(acc, seg)
-                            val targetDir = acc
-                            Text("/", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = seg,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.clickable { currentDir = targetDir },
-                            )
-                        }
-                        if (showCategorized && relSegments.isEmpty()) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "· 分类视图",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
                 // 搜索框 + 快捷筛选标签
                 OutlinedTextField(
                     value = searchQuery,
@@ -404,79 +332,18 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         state = listState,
                         modifier = Modifier.settingsGutterScroll(listState).fillMaxSize()
                     ) {
-                        if (showCategorized) {
-                            val grouped = RimeFileCategory.entries
-                                .map { cat -> cat to filteredEntries.filter { it.category == cat } }
-                                .filter { (_, list) -> list.isNotEmpty() }
-                            grouped.forEach { (category, groupItems) ->
-                                val isCollapsed = category in collapsedCategories && quickFilter == RimeFileQuickFilter.ALL
-                                item(key = "cat-header:${category.name}") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                collapsedCategories = if (isCollapsed) {
-                                                    collapsedCategories - category
-                                                } else {
-                                                    collapsedCategories + category
-                                                }
-                                            }
-                                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                                            .testTag("rime-cat:${category.name}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                "${category.label}（${groupItems.size}）",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                            Text(
-                                                category.subtitle,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        Icon(
-                                            imageVector = if (isCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                                            contentDescription = if (isCollapsed) "展开" else "收起",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                                }
-                                if (!isCollapsed) {
-                                    items(groupItems, key = { "cat:${it.file.absolutePath}" }) { entry ->
-                                        FileEntryRow(
-                                            entry = entry,
-                                            showRelativePath = false,
-                                            onView = { onOpenEntry(entry) },
-                                            onDelete = { showDeleteDialog = entry.file },
-                                            onShare = { RimeExportManager.shareSingleFile(context, entry.file) },
-                                        )
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(start = 72.dp),
-                                            color = MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            items(filteredEntries, key = { "raw:${it.file.absolutePath}" }) { entry ->
-                                FileEntryRow(
-                                    entry = entry,
-                                    showRelativePath = searchQuery.isNotBlank(),
-                                    onView = { onOpenEntry(entry) },
-                                    onDelete = { showDeleteDialog = entry.file },
-                                    onShare = { RimeExportManager.shareSingleFile(context, entry.file) },
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 72.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant
-                                )
-                            }
+                        items(filteredEntries, key = { "raw:${it.file.absolutePath}" }) { entry ->
+                            FileEntryRow(
+                                entry = entry,
+                                showRelativePath = searchQuery.isNotBlank(),
+                                onView = { onOpenEntry(entry) },
+                                onDelete = { showDeleteDialog = entry.file },
+                                onShare = { RimeExportManager.shareSingleFile(context, entry.file) },
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 72.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant
+                            )
                         }
                     }
                 }
@@ -608,6 +475,8 @@ private fun YamlEditor(
     var isModified by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<CodeEditor?>(null) }
     var textLength by remember { mutableIntStateOf(0) }
+    var findVisible by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     val keyboardConfig = file.name == "xime.custom.yaml" || file.name == "xime.yaml"
@@ -719,13 +588,19 @@ private fun YamlEditor(
         )
     }
 
-    val isDark = isSystemInDarkTheme()
-    val editorBgArgb = MaterialTheme.colorScheme.surfaceContainerLowest.toArgb()
-    val editorFgArgb = MaterialTheme.colorScheme.onSurface.toArgb()
-    val editorGutterBgArgb = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
-    val editorLineNumArgb = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val darkMode = com.kingzcheung.xime.settings.SettingsPreferences.getDarkMode(context)
+    val isDark = when (darkMode) {
+        1 -> true
+        0 -> false
+        else -> isSystemInDarkTheme()
+    }
+    val calmBgArgb = if (isDark) 0xFF1A1C1E.toInt() else 0xFFFAF9F6.toInt()
+    val calmFgArgb = if (isDark) 0xFFDCE0E6.toInt() else 0xFF24292F.toInt()
+    val calmGutterBgArgb = if (isDark) 0xFF202326.toInt() else 0xFFF3F1EC.toInt()
+    val calmLineNumArgb = if (isDark) 0xFF8B949E.toInt() else 0xFF6E7781.toInt()
+    val targetThemeName = if (isDark) "Dark" else "Light"
 
-    val textmateReady = remember {
+    val textmateReady = remember(targetThemeName) {
         try {
             val appCtx = context.applicationContext
             FileProviderRegistry.getInstance().addFileProvider(AssetsFileResolver(appCtx.assets))
@@ -738,7 +613,15 @@ private fun YamlEditor(
                     ), "Light"
                 )
             )
-            themeReg.setTheme("Light")
+            themeReg.loadTheme(
+                ThemeModel(
+                    IThemeSource.fromInputStream(
+                        FileProviderRegistry.getInstance().tryGetInputStream("textmate/themes/dark.json"),
+                        "dark.json", null
+                    ), "Dark"
+                )
+            )
+            themeReg.setTheme(targetThemeName)
             GrammarRegistry.getInstance().loadGrammars("textmate/languages.json")
             true
         } catch (_: Exception) {
@@ -801,6 +684,20 @@ private fun YamlEditor(
                         }
                     }
                     IconButton(onClick = {
+                        findVisible = !findVisible
+                        if (!findVisible) {
+                            findQuery = ""
+                            runCatching { editor?.searcher?.stopSearch() }
+                        }
+                    }) {
+                        Icon(
+                            Icons.Default.Search,
+                            contentDescription = "搜索",
+                            tint = if (findVisible) MaterialTheme.colorScheme.primary
+                                   else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = {
                         isEditing = !isEditing
                         editor?.editable = isEditing
                     }) {
@@ -826,12 +723,35 @@ private fun YamlEditor(
             )
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
+            if (findVisible) {
+                EditorFindBar(
+                    query = findQuery,
+                    onQueryChange = { q ->
+                        findQuery = q
+                        val ed = editor
+                        if (ed != null) {
+                            if (q.isEmpty()) runCatching { ed.searcher.stopSearch() }
+                            else runCatching {
+                                ed.searcher.search(q, io.github.rosemoe.sora.widget.EditorSearcher.SearchOptions(true, false))
+                            }
+                        }
+                    },
+                    onPrevious = {
+                        if (findQuery.isNotEmpty()) runCatching { editor?.searcher?.gotoPrevious() }
+                    },
+                    onNext = {
+                        if (findQuery.isNotEmpty()) runCatching { editor?.searcher?.gotoNext() }
+                    },
+                    placeholder = "搜索文件内容…",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             AndroidView(
                 factory = { ctx ->
                     CodeEditor(ctx).apply {
@@ -852,13 +772,11 @@ private fun YamlEditor(
                                 setEditorLanguage(TextMateLanguage.create("source.yaml", false))
                             }
                         }
-                        if (isDark) {
-                            runCatching {
-                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.WHOLE_BACKGROUND, editorBgArgb)
-                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_NORMAL, editorFgArgb)
-                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER_BACKGROUND, editorGutterBgArgb)
-                                colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER, editorLineNumArgb)
-                            }
+                        runCatching {
+                            colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.WHOLE_BACKGROUND, calmBgArgb)
+                            colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.TEXT_NORMAL, calmFgArgb)
+                            colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER_BACKGROUND, calmGutterBgArgb)
+                            colorScheme.setColor(io.github.rosemoe.sora.widget.schemes.EditorColorScheme.LINE_NUMBER, calmLineNumArgb)
                         }
 
                         subscribeEvent(ContentChangeEvent::class.java) { _, _ ->
@@ -877,7 +795,7 @@ private fun YamlEditor(
                         editor = this
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.weight(1f).fillMaxWidth()
             )
         }
     }
@@ -935,13 +853,16 @@ private fun FileEntryRow(
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (showRelativePath && entry.relativePath != entry.name) {
-                    Text(
-                        text = entry.relativePath,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2,
-                        softWrap = true,
-                    )
+                    val parentDir = entry.relativePath.substringBeforeLast('/', "")
+                    if (parentDir.isNotEmpty()) {
+                        Text(
+                            text = parentDir,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

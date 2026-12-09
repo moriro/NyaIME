@@ -90,6 +90,7 @@ class CustomLayoutActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize()) { com.kingzcheung.xime.ui.settings.SettingsWidthLimit {
                     CustomLayoutManager(themeId, dark,
                         initialLanguage = intent.getStringExtra(EXTRA_LANGUAGE)?.let(InputLanguage::fromId),
+                        initialLayoutId = intent.getStringExtra("layout_id"),
                         editSymbols = intent.getBooleanExtra("edit_symbols", false),
                         symbolTarget = intent.getStringExtra("symbol_target"),
                         createNew = savedInstanceState == null && intent.getBooleanExtra("create_layout", false)) { finish() }
@@ -102,7 +103,8 @@ class CustomLayoutActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Boolean = false,
-    editSymbols: Boolean = false, symbolTarget: String? = null, initialLanguage: InputLanguage? = null, close: () -> Unit) {
+    editSymbols: Boolean = false, symbolTarget: String? = null, initialLanguage: InputLanguage? = null,
+    initialLayoutId: String? = null, close: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var layouts by remember { mutableStateOf<List<CustomKeyboardLayout>>(emptyList()) }
@@ -112,6 +114,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var fullPanel by rememberSaveable { mutableStateOf(false) }
     var numberRowJson by rememberSaveable { mutableStateOf("") }
     var bottomRowJson by rememberSaveable { mutableStateOf("") }
+    var targetLanguagesText by rememberSaveable { mutableStateOf("") }
     var widthText by rememberSaveable { mutableStateOf("") }
     var red by rememberSaveable { mutableStateOf(false) }
     var redMoved by rememberSaveable { mutableStateOf(true) }
@@ -126,8 +129,10 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
     var addKeyInput by remember { mutableStateOf("") }
     var symbols by rememberSaveable { mutableStateOf(editSymbols) }
     if (symbols) {
-        com.kingzcheung.xime.ui.settings.QwertySymbolEditor(
-            onBack = { if (editSymbols) close() else symbols = false }, initialTarget = symbolTarget)
+        com.kingzcheung.xime.ui.settings.KeyExtensionsScreen(
+            onBack = { if (editSymbols) close() else symbols = false },
+            initialTarget = symbolTarget,
+        )
         return
     }
     fun encodeRowJson(row: List<String>?): String =
@@ -136,6 +141,9 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         val arr = org.json.JSONArray(raw)
         (0 until arr.length()).map { arr.getString(it) }
     }.getOrNull()
+    fun encodeTargetLanguages(langs: Set<String>): String = langs.sorted().joinToString(",")
+    fun decodeTargetLanguages(raw: String): Set<String> =
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
     fun edit(layout: CustomKeyboardLayout) {
         val prepared = if (layout.fullPanel) layout else layout.withSpareSlot()
         id = prepared.id
@@ -144,6 +152,7 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         fullPanel = prepared.fullPanel
         numberRowJson = encodeRowJson(prepared.numberRow)
         bottomRowJson = encodeRowJson(prepared.bottomRow)
+        targetLanguagesText = encodeTargetLanguages(prepared.targetLanguages)
         widthText = encodeWidths(prepared.widths)
         red = prepared.redVowels; redMoved = prepared.redMoved; selected = null; message = ""
     }
@@ -157,19 +166,28 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         fullPanel = fullPanel,
         numberRow = if (fullPanel) decodeRowJson(numberRowJson) else null,
         bottomRow = if (fullPanel) decodeRowJson(bottomRowJson) else null,
+        targetLanguages = decodeTargetLanguages(targetLanguagesText),
     )
     fun update(layout: CustomKeyboardLayout) {
         rowText = layout.rows.joinToString("/") { it.joinToString(",") }
         fullPanel = layout.fullPanel
         numberRowJson = encodeRowJson(layout.numberRow)
         bottomRowJson = encodeRowJson(layout.bottomRow)
+        targetLanguagesText = encodeTargetLanguages(layout.targetLanguages)
         widthText = encodeWidths(layout.widths)
     }
     fun back() { if (id != null) discard = true else close() }
     BackHandler { back() }
     LaunchedEffect(Unit) {
         runCatching { withContext(Dispatchers.IO) { CustomKeyboardLayouts.load(context) } }
-            .onSuccess { layouts = it; if (createNew) edit(CustomKeyboardLayout.freshFullPanel()) }.onFailure { message = "无法读取布局：${it.message}" }
+            .onSuccess {
+                layouts = it
+                when {
+                    createNew -> edit(CustomKeyboardLayout.freshFullPanel())
+                    !initialLayoutId.isNullOrBlank() -> it.firstOrNull { item -> item.id == initialLayoutId }?.let(::edit)
+                }
+            }
+            .onFailure { message = "无法读取布局：${it.message}" }
     }
     DisposableEffect(context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
@@ -225,10 +243,44 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
         Column(page.settingsVerticalScroll().padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             SettingsSection(title = "布局名称") {
-            OutlinedTextField(value = name, onValueChange = { name = it.take(32) }, label = { Text("布局名称") },
-                modifier = Modifier.fillMaxWidth().padding(16.dp), singleLine = true, enabled = !busy)
+                OutlinedTextField(value = name, onValueChange = { name = it.take(32) }, label = { Text("布局名称") },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp), singleLine = true, enabled = !busy)
             }
             val layout = draft()
+            SettingsSection(title = "应用语言") {
+                val chosenLangs = layout.targetLanguages
+                val allSelected = chosenLangs.isEmpty()
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.kingzcheung.xime.ui.settings.HorizontalRadioRow(
+                        options = listOf(
+                            com.kingzcheung.xime.ui.settings.HorizontalRadioOption(true, "所有语言"),
+                            com.kingzcheung.xime.ui.settings.HorizontalRadioOption(false, "指定语言（多选）"),
+                        ),
+                        selected = allSelected,
+                        onSelect = { useAll ->
+                            if (useAll) targetLanguagesText = ""
+                            else if (targetLanguagesText.isBlank()) targetLanguagesText = InputLanguage.CHINESE.id
+                        },
+                        expandedContent = { useAll ->
+                            if (useAll) {
+                                Text("适用于所有支持字母/拼音排列的语言。", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                HorizontalCheckboxRow(
+                                    options = InputLanguage.supported.map { lang ->
+                                        HorizontalCheckboxOption(lang.id, lang.displayName, lang.id in chosenLangs || lang.name in chosenLangs)
+                                    },
+                                    onToggle = { langId, checked ->
+                                        val next = chosenLangs.toMutableSet()
+                                        if (checked) next += langId else next -= langId
+                                        targetLanguagesText = encodeTargetLanguages(next)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
             SettingsSection(title = "按键排列") {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("长按0.3秒，拖到另一按键后松手交换；点选任意按键可修改、调整宽度、增减或跨排移动。", style = MaterialTheme.typography.bodySmall)
@@ -404,16 +456,66 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (fnPresets.isNotEmpty()) {
+                        var fnExpanded by remember { mutableStateOf(false) }
+                        val fnScrollState = rememberScrollState()
                         Text("功能键", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                        Row(
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            fnPresets.forEach { fn ->
-                                AssistChip(
-                                    onClick = { addKeyInput = fn.token },
-                                    label = { Text(fn.label) },
-                                )
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            val selectedFnLabel = fnPresets.firstOrNull { it.token == addKeyInput.trim() }?.label ?: "选择功能键…"
+                            OutlinedButton(
+                                onClick = { fnExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(selectedFnLabel, modifier = Modifier.weight(1f))
+                                Text("▾")
+                            }
+                            DropdownMenu(
+                                expanded = fnExpanded,
+                                onDismissRequest = { fnExpanded = false },
+                                modifier = Modifier.width(240.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 220.dp),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(end = 8.dp)
+                                            .verticalScroll(fnScrollState),
+                                    ) {
+                                        fnPresets.forEach { fn ->
+                                            DropdownMenuItem(
+                                                text = { Text("${fn.label} (${fn.token})") },
+                                                onClick = {
+                                                    addKeyInput = fn.token
+                                                    fnExpanded = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                    if (fnScrollState.maxValue > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .width(4.dp)
+                                                .fillMaxHeight()
+                                                .padding(vertical = 6.dp)
+                                                .drawBehind {
+                                                    val total = fnScrollState.maxValue.toFloat() + size.height
+                                                    val thumbH = (size.height * (size.height / total.coerceAtLeast(1f))).coerceAtLeast(24f)
+                                                    val maxOffset = (size.height - thumbH).coerceAtLeast(0f)
+                                                    val frac = (fnScrollState.value.toFloat() / fnScrollState.maxValue.toFloat()).coerceIn(0f, 1f)
+                                                    drawRoundRect(
+                                                        color = androidx.compose.ui.graphics.Color.Gray.copy(alpha = 0.55f),
+                                                        topLeft = Offset(0f, maxOffset * frac),
+                                                        size = androidx.compose.ui.geometry.Size(size.width, thumbH),
+                                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f),
+                                                    )
+                                                },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -504,7 +606,11 @@ internal fun CustomLayoutManager(themeId: String, dark: Boolean, createNew: Bool
 private fun CustomLayoutRow(layout: CustomKeyboardLayout, enabled: Boolean,
     onEdit: () -> Unit, onCopy: () -> Unit, onDelete: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    SettingsListRow(layout.name, "${layout.allKeys().count { it != CustomKeyboardLayout.EMPTY_SLOT }}个按键 · ${layout.movedLetters().size}个字母改位",
+    val scopeLabel = if (layout.targetLanguages.isEmpty()) "所有语言" else {
+        InputLanguage.entries.filter { it.id in layout.targetLanguages || it.name in layout.targetLanguages }
+            .joinToString("、") { it.displayName }.ifEmpty { "指定语言" }
+    }
+    SettingsListRow(layout.name, "$scopeLabel · ${layout.allKeys().count { it != CustomKeyboardLayout.EMPTY_SLOT }}个按键 · ${layout.movedLetters().size}个字母改位",
         Modifier.clickable(enabled = enabled, onClick = onEdit)) {
         Box {
             IconButton(onClick = { menu = true }, enabled = enabled) { Icon(Icons.Default.MoreVert, "更多") }
@@ -560,16 +666,17 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                             (slot * span + gap * (span - 1f)).coerceAtLeast(slot * 0.5f))
                     }
                 }
-                positions.forEach { placement ->
+                positions.forEachIndexed { flatIndex, placement ->
                     val letter = placement.key
+                    val slotKey = "$flatIndex:$letter"
                     val isFn = CustomKeyboardLayout.isFunctionKey(letter)
-                    key(letter) {
-                        val isDragging = dragging == letter
+                    key(slotKey) {
+                        val isDragging = dragging == slotKey
                         val position by animateOffsetAsState(
                             if (isDragging) pointer - origin - anchor else with(density) { Offset(placement.x.toPx(), placement.y.toPx()) },
                             animationSpec = if (isDragging) snap() else tween(180), label = "layout-key-position")
                         val scale by animateFloatAsState(if (isDragging) 1.06f else 1f, tween(120), label = "layout-key-lift")
-                        val emptyOutline = if (target == letter || selected == letter) accent else MaterialTheme.colorScheme.outlineVariant
+                        val emptyOutline = if (target == slotKey || selected == letter) accent else MaterialTheme.colorScheme.outlineVariant
                         val colors = if (isFn) {
                             MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurface
                         } else {
@@ -577,8 +684,8 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                         }
                         Surface(color = if (letter == CustomKeyboardLayout.EMPTY_SLOT) androidx.compose.ui.graphics.Color.Transparent else colors.first, contentColor = colors.second, shape = RoundedCornerShape(9.dp),
                             shadowElevation = if (isDragging) 6.dp else 0.dp,
-                            border = if (letter == CustomKeyboardLayout.EMPTY_SLOT) null else BorderStroke(if (target == letter || selected == letter) 2.dp else 1.dp,
-                                if (target == letter || selected == letter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                            border = if (letter == CustomKeyboardLayout.EMPTY_SLOT) null else BorderStroke(if (target == slotKey || selected == letter) 2.dp else 1.dp,
+                                if (target == slotKey || selected == letter) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                             modifier = Modifier.offset { IntOffset(position.x.roundToInt(), position.y.roundToInt()) }
                                 .drawBehind {
                                     if (letter == CustomKeyboardLayout.EMPTY_SLOT) drawRoundRect(emptyOutline,
@@ -589,15 +696,19 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                                 .width(placement.width).height(keyHeight)
                                 .zIndex(if (isDragging) 1f else 0f).graphicsLayer { scaleX = scale; scaleY = scale }
                                 .semantics { contentDescription = if (letter == CustomKeyboardLayout.EMPTY_SLOT) "备用空位，长按拖动" else "按键${CustomKeyboardLayout.displayLabel(letter)}，长按拖动" }
-                                .onGloballyPositioned { bounds[letter] = it.boundsInRoot() }
+                                .onGloballyPositioned { bounds[slotKey] = it.boundsInRoot() }
                                 .clickable(enabled) { onSelect(letter) }
-                                .pointerInput(letter, enabled, allGridKeys) {
+                                .pointerInput(slotKey, enabled, allGridKeys) {
                                     if (enabled) detectDragGesturesAfterLongPress(
-                                        onDragStart = { local -> anchor = local; pointer = (bounds[letter]?.topLeft ?: Offset.Zero) + local; dragging = letter },
-                                        onDragEnd = { target?.let { currentSwap(letter, it) }; dragging = null; target = null },
+                                        onDragStart = { local -> anchor = local; pointer = (bounds[slotKey]?.topLeft ?: Offset.Zero) + local; dragging = slotKey },
+                                        onDragEnd = {
+                                            val dstKey = target?.substringAfter(':')
+                                            if (dstKey != null) currentSwap(letter, dstKey)
+                                            dragging = null; target = null
+                                        },
                                         onDragCancel = { dragging = null; target = null },
                                         onDrag = { change, delta -> change.consume(); pointer += delta
-                                            target = bounds.entries.firstOrNull { it.key != letter && it.key in allGridKeys && it.value.contains(pointer) }?.key })
+                                            target = bounds.entries.firstOrNull { it.key != slotKey && it.key.substringAfter(':') in allGridKeys && it.value.contains(pointer) }?.key })
                                 }) {
                             Box(contentAlignment = Alignment.Center) {
                                 val shownCap = CustomKeyboardLayout.displayLabel(letter)
@@ -612,7 +723,7 @@ private fun CustomLayoutGrid(layout: CustomKeyboardLayout, selected: String?, en
                     }
                 }
             }
-            if (dragging != null) Text("${CustomKeyboardLayout.displayLabel(dragging!!)} → ${target?.let { CustomKeyboardLayout.displayLabel(it) } ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
+            if (dragging != null) Text("${CustomKeyboardLayout.displayLabel(dragging!!.substringAfter(':'))} → ${target?.let { CustomKeyboardLayout.displayLabel(it.substringAfter(':')) } ?: "拖到目标按键"}", style = MaterialTheme.typography.labelMedium)
         }
     }
 }

@@ -55,9 +55,9 @@ class NineFuzzyRailTest {
 
     @Test fun nearReadingShowsItsSoundAndSendsTheCorrespondingFlypyKeys() {
         AppFonts.initialize(rule.activity.application)
-        val options = NineKeyFuzzyReadings(DoublePinyinScheme.FLYPY, setOf(SpellingPatches.Fuzzy.S))
-            .options("7454").map { T9InputController.SyllableOption(it.pinyin, it.digits, it.spelling, it.near) }
-        val selected = options.single { it.near && it.pinyin == "shi" && it.spelling == "ui" }
+        val options = T9InputController.railOptions(emptyList(), "7454",
+            NineKeyFuzzyReadings(DoublePinyinScheme.FLYPY, setOf(SpellingPatches.Fuzzy.S)))
+        val selected = options.single { it.label == "si/shi" && it.spelling == "si" }
         val controller = mock<T9InputController> {
             on { leftPanelState } doReturn T9InputController.LeftPanelState.INPUT
             on { firstOptions } doReturn options
@@ -73,10 +73,9 @@ class NineFuzzyRailTest {
                     modifier = Modifier.height(260.dp), candidateState = state)
             }
         }
-        // 用户 11-13：相近读音不再写 ≈，写原样的 shi，加下划线、浅色；读屏读「相近读音 shi」。
-        rule.onNodeWithTag("t9-pinyin-options").performScrollToNode(hasContentDescription("相近读音 shi"))
+        rule.onNodeWithTag("t9-pinyin-options").performScrollToNode(hasText("si/shi"))
         rule.onAllNodesWithText("≈", substring = true, useUnmergedTree = true).assertCountEquals(0)
-        rule.onNodeWithContentDescription("相近读音 shi", useUnmergedTree = true).performTouchInput { click() }
+        rule.onNodeWithText("si/shi", useUnmergedTree = true).performTouchInput { click() }
         verify(controller).onChoiceSelected(selected)
         System.getenv("CYIME_RENDER_OUT")?.let {
             val root = rule.activity.window.decorView

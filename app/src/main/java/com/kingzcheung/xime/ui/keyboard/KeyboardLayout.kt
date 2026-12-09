@@ -213,7 +213,7 @@ fun KeyboardLayout(
             else -> emptyList()
         }
     }
-    val numberRowWeight = if (numberKeys.isEmpty()) 0f else if (isFullPanelCustom) 1f else numberRowHeightWeight(numberRowPrefs.numberRowFullHeight)
+    val numberRowWeight = if (numberKeys.isEmpty()) 0f else if (isFullPanelCustom) 1f else numberRowHeightWeightPercent(numberRowPrefs.numberRowHeightPercent)
     val metricContext = LocalContext.current
     val metricDisplay = LocalView.current.display
     val metricConfiguration = LocalConfiguration.current
@@ -635,7 +635,10 @@ fun KeyboardLayout(
         LocalShiftSlideTargets provides shiftSlideTargets,
         LocalLongPressMenuKeyboard provides longPressMenuKeyboard,
         LocalLetterGlide provides glideEnabled,
-        LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
+        LocalKeyCornerRadius provides if (
+            SettingsPreferences.getPrefsPublic(LocalContext.current).contains("key_corner_radius_dp") ||
+            LocalKeyboardInputPreferences.current.keyCornerRadiusDp != 8f
+        ) LocalKeyCornerRadius.current else kbKey.cornerRadius.dp,
         LocalEnterKeyColors provides KeyboardKeyColors(KeyboardThemes.getEnterKeyColor(uiState.themeId, uiState.isDarkTheme), specialKeyTextColor),
         LocalFunctionKeyColors provides KeyboardKeyColors(specialKeyBackgroundColor, specialKeyTextColor),
         LocalKeyVisualPadding provides PaddingValues(
@@ -1390,6 +1393,10 @@ fun KeyboardLayout(
                                             shadowEnabled = shadowEnabled,
                                             shadowElevation = shadowElevation,
                                             shadowShapeRadius = shadowShapeRadius,
+                                            ctrlTargets = shiftSlideTargets,
+                                            onAltShortcut = { letter ->
+                                                onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.altCommand(letter))
+                                            },
                                         )
                                     }
                                     com.kingzcheung.xime.settings.CustomFunctionKey.COMMA.token -> {
@@ -1558,6 +1565,9 @@ fun KeyboardLayout(
                                     ctrlTargets = shiftSlideTargets,
                                     onCtrlShortcut = { letter ->
                                         onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.command(letter))
+                                    },
+                                    onAltShortcut = { letter ->
+                                        onGestureAction(GestureAction.COMMAND, com.kingzcheung.xime.keyboard.CtrlShortcuts.altCommand(letter))
                                     },
                                 )
                             }
@@ -2303,6 +2313,8 @@ internal fun ShiftCapsKeyButton(
     val currentGapLight by rememberUpdatedState(LocalKeyGapLight.current)
     // 「点一下 Shift 锁定大写」（默认关）：开着时点按直接锁定/解锁，见 [shiftTapAction]。
     val currentTapLocks by rememberUpdatedState(LocalKeyboardInputPreferences.current.shiftTapLocks)
+    val currentLongPressLatch by rememberUpdatedState(LocalKeyboardInputPreferences.current.longPressModifierLatch)
+    val currentSymbolHoldMillis by rememberUpdatedState(LocalKeyboardInputPreferences.current.symbolKeyHoldMs)
     var bounds by remember { mutableStateOf(Rect.Zero) }
 
     val frostedGlass = LocalKeyboardInputPreferences.current.frostedGlass
@@ -2436,6 +2448,11 @@ internal fun ShiftCapsKeyButton(
                                 currentKey(action)
                                 lastTap = if (action == "shift_single") upTime else Long.MIN_VALUE
                             }
+                        } else if (released && !dragged && !used && currentLongPressLatch &&
+                            upTime - down.uptimeMillis >= currentSymbolHoldMillis
+                        ) {
+                            if (viewModel.shiftMode.value == ShiftMode.OFF) currentKey("shift_single")
+                            lastTap = Long.MIN_VALUE
                         } else lastTap = Long.MIN_VALUE
                     }
                 }

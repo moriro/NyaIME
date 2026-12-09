@@ -1,5 +1,7 @@
 package com.kingzcheung.xime.data
 
+import android.content.Context
+import android.content.SharedPreferences
 import com.kingzcheung.xime.ui.keyboard.KeyboardKeyMetrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,6 +9,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.kotlin.any
+import org.mockito.kotlin.mock
+import org.mockito.kotlin.whenever
 
 class CustomSymbolTabsTest {
 
@@ -69,15 +74,48 @@ class CustomSymbolTabsTest {
     fun builtInCatalogContainsExpectedTabsAndSubcategories() {
         val tabs = UnifiedSymbolCatalog.builtInTabs
         assertEquals(
-            listOf("recent", "emoji", "kaomoji", "en", "math", "zh", "ja", "ko"),
+            listOf("recent", "emoji", "kaomoji", "en", "math", "cjk", "shapes"),
             tabs.map { it.id },
         )
+        val cjkTab = tabs.first { it.id == UnifiedSymbolCatalog.TAB_CJK }
+        assertEquals("东亚", cjkTab.title)
+        assertTrue(cjkTab.sections.any { it.title == "中文标点" })
+        assertTrue(cjkTab.sections.any { it.title == "平假名" })
+        assertTrue(cjkTab.sections.any { it.title == "韩文字母" })
+
+        val shapesTab = tabs.first { it.id == UnifiedSymbolCatalog.TAB_SHAPES }
+        assertEquals("图形", shapesTab.title)
+        assertTrue(shapesTab.sections.any { it.title == "箭头" })
+        assertTrue(shapesTab.sections.any { it.title == "制表符" })
+        assertTrue(shapesTab.sections.any { it.title == "图形与装饰" })
+
         for (tab in tabs.filter { it.kind == UnifiedTabKind.SYMBOLS }) {
             assertTrue("${tab.id} 应有子分类", tab.sections.isNotEmpty())
             assertTrue("${tab.id} 每个子分类应非空", tab.sections.all { it.items.isNotEmpty() })
             val exported = UnifiedSymbolCatalog.exportTabCode(tab)
             assertNotNull("${tab.id} 应可导出方案", exported)
         }
+    }
+
+    @Test
+    fun legacyCjkTabOrderAndHiddenMigrateCleanly() {
+        CustomSymbolTabs.clearCache()
+        val prefs = mock<SharedPreferences>()
+        val context = mock<Context>()
+        whenever(context.getSharedPreferences(any(), any())).thenReturn(prefs)
+        whenever(prefs.getString("symbol_tab_order_v1", null))
+            .thenReturn("""["recent","emoji","kaomoji","en","math","zh","ja","ko","custom_1"]""")
+        whenever(prefs.getString("symbol_hidden_tabs_v1", null))
+            .thenReturn("""["ja","ko","custom_1"]""")
+
+        val order = CustomSymbolTabs.loadTabOrder(context)
+        assertEquals(
+            listOf("recent", "emoji", "kaomoji", "en", "math", "cjk", "custom_1", "shapes"),
+            order,
+        )
+        val hidden = CustomSymbolTabs.loadHiddenTabs(context)
+        assertEquals(setOf("cjk", "custom_1"), hidden)
+        CustomSymbolTabs.clearCache()
     }
 
     @Test
@@ -110,14 +148,14 @@ class CustomSymbolTabsTest {
 
     @Test
     fun longPressNearestIndexPicksExactCellUnderFinger() {
-        // 3 rows x 4 cols (10 items), left=0, top=-150, cellW=50, rowH=50
-        // bottom row (indices 0..3): cy = -25; middle row (4..7): cy = -75; top row (8..9): cy = -125
-        assertEquals(0, KeyboardKeyMetrics.longPressNearestIndex(25f, -25f, 0f, -150f, 50f, 50f, 4, 10))
-        assertEquals(2, KeyboardKeyMetrics.longPressNearestIndex(125f, -20f, 0f, -150f, 50f, 50f, 4, 10))
+        // 3 rows x 4 cols (10 items), left=0, top=-150, cellW=50, rowH=50 (strictly top-to-bottom):
+        // top row (indices 0..3): cy = -125; middle row (4..7): cy = -75; bottom row (8..9): cy = -25
+        assertEquals(0, KeyboardKeyMetrics.longPressNearestIndex(25f, -125f, 0f, -150f, 50f, 50f, 4, 10))
+        assertEquals(2, KeyboardKeyMetrics.longPressNearestIndex(125f, -120f, 0f, -150f, 50f, 50f, 4, 10))
         assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -75f, 0f, -150f, 50f, 50f, 4, 10))
-        assertEquals(9, KeyboardKeyMetrics.longPressNearestIndex(75f, -125f, 0f, -150f, 50f, 50f, 4, 10))
-        // Empty cells on top-right (cols 2..3, y=-125) fall back to nearest valid item (row 1 col 2/3 or top col 1)
-        assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -110f, 0f, -150f, 50f, 50f, 4, 10))
+        assertEquals(9, KeyboardKeyMetrics.longPressNearestIndex(75f, -25f, 0f, -150f, 50f, 50f, 4, 10))
+        // Empty cells on bottom-right (cols 2..3, y=-40) fall back to nearest valid item (row 1 col 2 at y=-75 vs item 9 at x=75,y=-25)
+        assertEquals(6, KeyboardKeyMetrics.longPressNearestIndex(125f, -40f, 0f, -150f, 50f, 50f, 4, 10))
     }
 
     @Test
@@ -140,5 +178,16 @@ class CustomSymbolTabsTest {
         assertTrue("十六进制码位 1f600 应匹配到 😀", "😀" in EmojiSearchIndex.search("1f600"))
         assertTrue("Unicode 转义 \\u{1F600} 应匹配到 😀", "😀" in EmojiSearchIndex.search("\\u{1F600}"))
         assertTrue("直接输入 Emoji 😀 应精确匹配到 😀", "😀" in EmojiSearchIndex.search("😀"))
+    }
+
+    @Test
+    fun defaultPerLineIsTenAndBuiltInOverrideReplacesTabInPlace() {
+        assertEquals(10, CustomSymbolTabs.DEFAULT_PER_LINE)
+        val parsed = CustomSymbolTabs.parseTabCode(CustomSymbolTabs.TEMPLATE_CODE, id = "template")!!
+        assertEquals(10, parsed.perLine)
+        val enOverride = parsed.copy(id = UnifiedSymbolCatalog.TAB_EN, title = "自定义En")
+        val tabs = UnifiedSymbolCatalog.allTabs(listOf(enOverride), emptyList())
+        assertEquals(1, tabs.count { it.id == UnifiedSymbolCatalog.TAB_EN })
+        assertEquals("自定义En", tabs.first { it.id == UnifiedSymbolCatalog.TAB_EN }.title)
     }
 }

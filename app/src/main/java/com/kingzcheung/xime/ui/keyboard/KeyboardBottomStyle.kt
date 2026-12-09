@@ -24,6 +24,11 @@ internal fun rememberGlassSoftTopEdge(): Boolean =
 internal fun rememberInlineQuickActionEditing(): Boolean =
     rememberBooleanChoice(SettingsPreferences.KEY_INLINE_QUICK_ACTION_EDITING, SettingsPreferences::inlineQuickActionEditing)
 
+/** 「键盘底部下工具栏」（默认跟下工具栏是否有按钮同步）：设置与键盘共享同一偏好键。 */
+@Composable
+internal fun rememberBottomRowEnabled(): Boolean =
+    rememberBooleanChoice(SettingsPreferences.KEY_BOTTOM_ROW_ENABLED, SettingsPreferences::isBottomRowEnabled)
+
 @Composable
 internal fun rememberFloatingGeometryLocked(): Boolean =
     rememberBooleanChoice(SettingsPreferences.KEY_FLOATING_GEOMETRY_LOCKED, SettingsPreferences::floatingGeometryLocked)

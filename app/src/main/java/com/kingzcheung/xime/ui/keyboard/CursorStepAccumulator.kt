@@ -30,6 +30,10 @@ internal class CursorStepAccumulator(stepPx: Float) {
         remainder -= steps * stepPx
         return steps
     }
+
+    fun reset() {
+        remainder = 0f
+    }
 }
 
 /**

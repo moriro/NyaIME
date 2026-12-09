@@ -47,8 +47,13 @@ fun ToolbarButtonIcon(
             modifier = modifier,
         )
         item is ToolbarButtonItem.Builtin -> Icon(
-            imageVector = if (item.button == com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE && active)
-                com.kingzcheung.xime.keyboard.FullWidthIcon else item.button.icon,
+            imageVector = when {
+                item.button == com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE && active ->
+                    com.kingzcheung.xime.keyboard.FullWidthIcon
+                item.button == com.kingzcheung.xime.keyboard.ToolbarButton.EMOJI ->
+                    com.kingzcheung.xime.keyboard.emojiSymbolIconForPreset(LocalKeyboardInputPreferences.current.emojiSymbolIconPreset)
+                else -> item.button.icon
+            },
             contentDescription = contentDescription ?: item.stateLabel(active),
             tint = tint,
             modifier = modifier,
@@ -98,10 +103,10 @@ internal fun ownPluginButtonIcon(buttonId: String): ImageVector? = when (buttonI
     else -> null
 }
 
-/** 键盘上显示的名称：全角/半角、简繁开关按当前状态显示，其余按钮用原名称。 */
-internal fun ToolbarButtonItem.stateLabel(active: Boolean): String = when {
+/** 键盘上显示的名称：全角按 `{语言代码} 全角` 显示，简繁开关按当前状态显示，其余按钮用原名称。 */
+internal fun ToolbarButtonItem.stateLabel(active: Boolean, languageCode: String? = null): String = when {
     this is ToolbarButtonItem.Builtin && button == com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE ->
-        if (active) "全角" else "半角"
+        if (!languageCode.isNullOrBlank()) "$languageCode 全角" else if (active) "全角" else "半角"
     this is ToolbarButtonItem.Builtin && button == com.kingzcheung.xime.keyboard.ToolbarButton.TRADITIONAL ->
         if (active) "繁体" else "简体"
     else -> label

@@ -19,6 +19,8 @@ object BuiltinModelCatalog {
 
     val models = com.kingzcheung.xime.speech.SpeechModelCatalog.models + CandidateModelCatalog.models + listOf(
         ModelInfo("ochwpro", "手写模型", "本地手写识别模型。", ModelCategory.HANDWRITING,
+            author = "bikeand / NyaIME",
+            sourceUrl = "https://www.modelscope.cn/models/bikeand/ochwpro",
             // v1.1、v1.2：在 v1.0 上用用户贡献的手写样本微调（只改贡献题里常用字的输出层：v1.1 3 人 100 字，v1.2 45 人 180 字），
             // 字表不变。最新的放第一个。
             versions = listOf(ModelVersion(version = "v1.2", size = "6.7 MB",
@@ -39,6 +41,8 @@ object BuiltinModelCatalog {
         // 拍照识别：PP-OCRv5 mobile 检测和识别模型（PaddlePaddle，RapidAI/RapidOCR v3.9.2 的 ONNX，Apache-2.0，未改动）；
         // 字符表从识别模型元数据原样取出。国内走魔搭（RapidAI 原仓库、CyIME 仓库），海外走 CyIME Release 转存。
         ModelInfo(OCR_MODEL, "拍照识别模型", "拍照识字用。轻量版第一次用时下载，完整版已内置。", ModelCategory.OTHER,
+            author = "PaddleOCR / RapidAI",
+            sourceUrl = "https://github.com/RapidAI/RapidOCR",
             versions = listOf(ModelVersion(version = "v5-mobile", size = "20.5 MB",
                 files = listOf(
                     ModelFile("ch_PP-OCRv5_det_mobile.onnx", "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.2/onnx/PP-OCRv5/det/ch_PP-OCRv5_det_mobile.onnx", "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae", 4819576L,
@@ -53,6 +57,8 @@ object BuiltinModelCatalog {
         // 每个 ABI 打成一个 tar.bz2 传到 Release `models` 和魔搭。轻量版不带，第一次拍照识别时和识别模型一起下载；
         // 完整版、离线包仍在安装包里（app/build.gradle.kts）。按这台手机跑的 ABI 选一份（[NativeAbi]）。
         ModelInfo(OCR_ENGINE, "拍照识别引擎", "拍照识字时处理图片（OpenCV）。轻量版第一次用时下载，完整版已内置。", ModelCategory.OTHER,
+            author = "OpenCV",
+            sourceUrl = "https://opencv.org/",
             versions = listOf(when (NativeAbi.current) {
                 "armeabi-v7a" -> ModelVersion(version = "4.12.0", size = "7.4 MB",
                     archiveUrl = RELEASE + "ocr-engine-opencv-4.12.0-armeabi-v7a.tar.bz2", sha256 = "004ac5715c05070d44c3878cedc4b66cc1c32a783eb338c3bb4fbf7e0e1bd3f2",
@@ -97,6 +103,8 @@ object BuiltinModelCatalog {
         // 和以前打进安装包的 assets/azookey/dictionary.zip 逐字节相同），原样传到 Release `models` 和魔搭。
         // 轻量版装「日语」插件时下载，解到 rime/azookey/dictionary；完整版、离线包仍在安装包里。
         ModelInfo(JAPANESE_DICTIONARY, "日语词库", "日语转换用的 azooKey 词库（含 Mozc 的人名地名）。轻量版装「日语」插件时下载，完整版已内置。", ModelCategory.OTHER,
+            author = "azooKey / Mozc",
+            sourceUrl = "https://github.com/azooKey/azooKey",
             versions = listOf(ModelVersion(version = "7776faa0", size = "18.3 MB",
                 files = listOf(
                     ModelFile("dictionary.zip", RELEASE + "japanese-dictionary-7776faa0.zip", "0fd3bb8689ee4fde6519d0d12ad4fbc7e000d112be566ddae80499c6cbc7c486", 19213569L,
@@ -105,6 +113,8 @@ object BuiltinModelCatalog {
         // 公式手写（LaTeX）：tools/handwriting_training 训练，只用公开的 MathWriting 2024，不含用户样本；
         // 日语、英文手写的“边写边学”也用它算特征。
         ModelInfo("handwriting-formula", "公式手写模型", "手写数学公式，识别成 LaTeX；日语、英文手写的边写边学也需要它。", ModelCategory.HANDWRITING,
+            author = "NyaIME / MathWriting",
+            sourceUrl = "https://github.com/moriro/NyaIME",
             versions = listOf(ModelVersion(version = "v1", size = "32.4 MB",
                 files = listOf(
                     ModelFile("formula_encoder.onnx", RELEASE + "formula-handwriting-v1-encoder.onnx", "c2c55f14e8d3bc892c7f86ec9b237e54f46997300550a5c76501c54b7344b6dd", 21137800L, mirrors = listOf(DownloadMirrors.CYIME_MODELSCOPE + "formula-handwriting-v1-encoder.onnx")),
@@ -114,6 +124,8 @@ object BuiltinModelCatalog {
                 )))),
         // 候选注释“释义”用的词典（tools/dictionaries/glossary/build_glossary.py 生成）；id 与 CandidateGlossary.MODEL_ID 一致。
         ModelInfo("candidate-gloss", "候选中英释义词典", "候选注释选「释义」时用：中文候选旁显示英文，英文候选旁显示中文。英→中取自 ECDICT，中→英取自 CC-CEDICT（MDBG）。", ModelCategory.OTHER,
+            author = "ECDICT / CC-CEDICT",
+            sourceUrl = "https://github.com/skywind3000/ECDICT",
             // v8：去掉俚语／粗口义项，多音字按 Rime 常用读音、义项按英文反查来选（v1 有 几号 → heroin）；补齐常用单字和词组；
             // 常见的说话用短语用电脑上离线翻译翻好、且译回中文一致的才收，不收带地名人名的（带 “+”，只显示）。
             // v10：单字只给常用且意思明确的（公开语料最常用约 870 字人工看过），生僻字不显示；公开聊天语料最常用的词组人工补齐、改正错义项；v11 常用实词不再被过严的筛子挡掉，补“X的”形容词；v12 不用截断的长释义，常用动词加“了”给过去式。
@@ -124,6 +136,8 @@ object BuiltinModelCatalog {
                 )))),
         // 字幕模式分说话人用的声纹模型（3D-Speaker CAM++ 中文，sherpa-onnx 导出，Apache-2.0）；不是语音识别模型。
         ModelInfo(SPEAKER_MODEL, "声纹模型 · 中文", "字幕模式用来区分不同说话人。", ModelCategory.SPEAKER,
+            author = "k2-fsa / sherpa-onnx",
+            sourceUrl = "https://github.com/k2-fsa/sherpa-onnx",
             versions = listOf(ModelVersion(version = "v1.0", size = "27.0 MB",
                 files = listOf(
                     // 上游 Release 标签就拼作 recongition；字面量写全，打包脚本按文本解析目录。
@@ -148,6 +162,8 @@ object BuiltinModelCatalog {
         // 的 db/models.json（2026-11-08），解压后原样转存到 Release `models` 和魔搭，文件名前加 translate-<方向>-v1-。
         // 中译英：Firefox「Release Android」版 models/zh-en/cjk_retrain_base-memory_cNY_yaJCStGwnTeXgW8A5w，两边共用一个词表。
         ModelInfo("translate-zh-en", "离线翻译 · 中译英", "不联网把中文翻成英文。Mozilla Firefox 的翻译模型。", ModelCategory.OTHER,
+            author = "Mozilla Firefox Translations",
+            sourceUrl = "https://github.com/mozilla/firefox-translations-models",
             versions = listOf(ModelVersion(version = "v1", size = "52.0 MB",
                 files = listOf(
                     ModelFile("model.zhen.intgemm.alphas.bin", RELEASE + "translate-zh-en-v1-model.zhen.intgemm.alphas.bin", "5cd149601802fc8a18124a1c1306144dbbedc058630c4ddb2d53aa76fa9c7c06", 43977787L,
@@ -159,6 +175,8 @@ object BuiltinModelCatalog {
                 )))),
         // 英译中：Firefox「Release」版 models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g，源、目标各一个词表。
         ModelInfo("translate-en-zh", "离线翻译 · 英译中", "不联网把英文翻成中文。Mozilla Firefox 的翻译模型。", ModelCategory.OTHER,
+            author = "Mozilla Firefox Translations",
+            sourceUrl = "https://github.com/mozilla/firefox-translations-models",
             versions = listOf(ModelVersion(version = "v1", size = "48.7 MB",
                 files = listOf(
                     ModelFile("model.enzh.intgemm.alphas.bin", RELEASE + "translate-en-zh-v1-model.enzh.intgemm.alphas.bin", "ce4486f728641a36269a245248dcb53405e76d96d9eba68dcb4172f29521e092", 42992955L,
@@ -205,6 +223,8 @@ object BuiltinModelCatalog {
         // 日语翻译器（jni/cyime_azookey）先找安装包里的，再找这里下载的 files/models/japanese-engine。
     ) + listOfNotNull(if (NativeAbi.current == "x86") null else
         ModelInfo(JAPANESE_ENGINE, "日语转换引擎", "把假名转换成汉字（azooKey）。轻量版装「日语」插件时下载，完整版已内置。", ModelCategory.OTHER,
+            author = "azooKey",
+            sourceUrl = "https://github.com/azooKey/azooKey",
             versions = listOf(when (NativeAbi.current) {
                 "armeabi-v7a" -> ModelVersion(version = "01f5b76a", size = "5.8 MB",
                     archiveUrl = RELEASE + "japanese-engine-azookey-01f5b76a-armeabi-v7a.tar.bz2", sha256 = "67508e978a5f5344fd2df0f729342aa0b364b06ab765052a38ebcf55a53af4c7",

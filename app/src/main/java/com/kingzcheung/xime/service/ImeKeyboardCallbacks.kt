@@ -408,6 +408,10 @@ internal fun rememberImeKeyboardCallbacks(
             onGlobalCandidateSelect = { globalIndex ->
                 service.keyRouter.selectCandidateGlobal(globalIndex)
             },
+            updatedTapIndex = { snapshot, index, global ->
+                snapshot.updatedTapIndex(service.candidateState.value, index, global,
+                    service.rimeEngine.refinedRevision(snapshot.engineRevision))
+            },
             onGlobalCandidateDelete = { globalIndex ->
                 service.keyRouter.deleteCandidateGlobal(globalIndex)
             },
@@ -456,7 +460,7 @@ internal fun rememberImeKeyboardCallbacks(
             onUpdateQuickActions = { layout ->
                 SettingsPreferences.setQuickActions(service, layout)
                 service.uiState.value = service.uiState.value.copy(
-                    toolbarButtons = layout.toolbar, menuButtons = layout.menu)
+                    toolbarButtons = layout.toolbar, menuButtons = layout.menu, bottomButtons = layout.bottom)
             },
             onOpenToolPanel = { pluginId -> service.openToolPanel(pluginId) },
             onToolPanelClose = { service.closeToolPanel() },

@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -34,6 +35,7 @@ class FastRepeatedTapTest {
     @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     private val typed = StringBuilder()
+    private var touchSlop = 0f
 
     private fun show(schema: String = "", ascii: Boolean = false, width: Int = 360, height: Int = 240,
                      prefs: KeyboardInputPreferences = KeyboardInputPreferences()) {
@@ -45,7 +47,10 @@ class FastRepeatedTapTest {
         val vm = KeyboardViewModel(app)
         val onKeyPress: (String) -> Unit = { key -> typed.append(key) }
         rule.setContent {
+            touchSlop = LocalViewConfiguration.current.touchSlop
             CompositionLocalProvider(LocalKeyboardExplicitWidth provides true,
+                LocalKeyboardInputActions provides KeyboardInputActions(
+                    onLetterSwipeAction = { typed.append(it.removePrefix("text:")) }),
                 LocalKeyboardInputPreferences provides prefs) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(width.dp, height.dp)) {
@@ -200,6 +205,33 @@ class FastRepeatedTapTest {
 
     /** 14 键点双字母键提交整键：n 在 bn 键上，i 在 ui 键上。 */
     @Test fun nestedKeysTypeInPressOrder14() { show("pinyin_14jian"); nested(point('n'), point('i')); assertEquals("bnui", typed.toString()) }
+
+    /** #813：每 50 ms 按下一个字母，双指时 y 往上挪过 touchSlop，o 先抬，u 按下后 y 才抬。 */
+    @Test fun rapidYouWithSymbolSwipes() {
+        show("rime_ice", prefs = KeyboardInputPreferences(symbolSwipeDp = 50f,
+            chineseLetterSwipes = mapOf("y.up" to "text:6")))
+        val y = point('y'); val o = point('o'); val u = point('u')
+        touches { _ ->
+            down(0, y); moveTo(0, y + Offset(0f, -60.dp.toPx()), delayMillis = 50L); up(0)
+        }
+        assertEquals("6", typed.toString())
+        for (overlap in listOf(false, true)) {
+            typed.clear()
+            touches(gap = 25L) { step ->
+                repeat(100) {
+                    down(0, y)
+                    if (overlap) moveTo(0, y + Offset(0f, -(touchSlop + 4f)), delayMillis = 25L)
+                    else { step(); up(0) }
+                    step()
+                    down(1, o); step(); up(1); step()
+                    down(1, u); step()
+                    if (overlap) up(0)
+                    up(1); step()
+                }
+            }
+            assertEquals("overlap=$overlap", "you".repeat(100), typed.toString())
+        }
+    }
 
     /** 第一根手指一直按着，另一根手指连点两个键：三个字母按按下的先后。 */
     @Test fun firstLetterHeldThroughTwoTaps() {

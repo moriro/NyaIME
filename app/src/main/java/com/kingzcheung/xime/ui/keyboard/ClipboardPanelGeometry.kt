@@ -26,6 +26,20 @@ internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) 
             else -> wasExpanded
         }
     }
+
+    /** 任意高度停驻：除快速轻扫外，允许在 [collapsed, expanded] 内任意高度松手停住（距两端约 24dp 时轻量吸附）。 */
+    fun settleHeight(height: Float, velocityY: Float = 0f, edgeSnapDp: Float = 24f): Float {
+        if (expanded <= collapsed) return collapsed.toFloat()
+        val v = velocityY.takeIf { it.isFinite() } ?: 0f
+        if (v <= -450f) return expanded.toFloat()
+        if (v >= 450f) return collapsed.toFloat()
+        val projected = clamp(clamp(height) - v * 0.06f)
+        return when {
+            projected <= collapsed + edgeSnapDp -> collapsed.toFloat()
+            projected >= expanded - edgeSnapDp -> expanded.toFloat()
+            else -> kotlin.math.round(projected).coerceIn(collapsed.toFloat(), expanded.toFloat())
+        }
+    }
 }
 
 /** Reserved space includes system bars, bottom padding and (when floating) the card's bottom offset. */

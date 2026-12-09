@@ -96,8 +96,9 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
         VerifyPopupWindowPlacement(placement)
         Box(Modifier.size((122f * scale).dp).testTag("$tagPrefix-flick-preview")
             .semantics { stateDescription = labels[direction] ?: "无字符" }, contentAlignment = Alignment.Center) {
+            val discBgOpacity = LocalKeyboardInputPreferences.current.wheelOpacity.coerceIn(0f, 1f)
             Box(Modifier.size((114f * scale).dp).testTag("$tagPrefix-preview-bubble")
-                .shadow(4.dp, CircleShape).background(background, CircleShape).padding((5f * scale).dp)) {
+                .shadow(4.dp, CircleShape).background(background.copy(alpha = background.alpha * discBgOpacity), CircleShape).padding((5f * scale).dp)) {
                 val boxFullWidth = LocalKeyboardInputPreferences.current.fullWidthCharBox
                 val boxOpacity = LocalKeyboardInputPreferences.current.fullWidthCharBoxOpacity.coerceIn(0f, 1f)
                 for (item in KanaFlickDirection.entries) {
@@ -190,9 +191,10 @@ internal fun DirectionDiscPreview8(
                 .semantics { stateDescription = labels[direction] ?: "无字符" },
             contentAlignment = Alignment.Center,
         ) {
+            val discBgOpacity = LocalKeyboardInputPreferences.current.wheelOpacity.coerceIn(0f, 1f)
             Box(
                 Modifier.size(discDp.dp).testTag("$tagPrefix-preview-bubble")
-                    .shadow(4.dp, CircleShape).background(background, CircleShape),
+                    .shadow(4.dp, CircleShape).background(background.copy(alpha = background.alpha * discBgOpacity), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 val boxFullWidth = LocalKeyboardInputPreferences.current.fullWidthCharBox

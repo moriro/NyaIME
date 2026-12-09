@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,6 +33,7 @@ internal fun KeyboardModeKey(
     /** 26 键传入：符号键按住当 Ctrl，拖到字母上发 Ctrl+字母（用户 10-24）。 */
     ctrlTargets: ShiftSlideTargets? = null,
     onCtrlShortcut: ((Char) -> Unit)? = null,
+    onAltShortcut: ((Char) -> Unit)? = null,
 ) {
     val target = modeSlotTarget(page, slot, LocalTextModeLabel.current)
     androidx.compose.runtime.CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
@@ -48,17 +50,41 @@ internal fun KeyboardModeKey(
         shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
-    ) else KeyButton(
+    ) else if (ctrlTargets != null && onAltShortcut != null && target.action == "num") AltNumberKeyButton(
         text = target.label,
-        fontSize = 16.sp,
-        onClick = { onKeyPress(target.action) },
-        onPress = { onKeyPressDown?.invoke("mode_change") },
+        targets = ctrlTargets,
+        holdMillis = LocalKeyboardInputPreferences.current.symbolKeyHoldMs,
+        onOpenNumbers = { onKeyPress(target.action) },
+        onShortcut = onAltShortcut,
+        onPressDown = { onKeyPressDown?.invoke("mode_change") },
         backgroundColor = backgroundColor,
         textColor = textColor,
-        modifier = modifier.testTag("mode-slot-$slot").semantics { if (target.action == "abc") contentDescription = "返回键盘" },
+        modifier = modifier.testTag("mode-slot-$slot"),
         shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
-    )
+    ) else {
+        val emojiIconPreset = LocalKeyboardInputPreferences.current.emojiSymbolIconPreset
+        val symbolIcon = if (target.action == "symbol" && target.label == "!@#") {
+            androidx.compose.ui.graphics.vector.rememberVectorPainter(com.kingzcheung.xime.keyboard.emojiSymbolIconForPreset(emojiIconPreset))
+        } else null
+        KeyButton(
+            text = target.label,
+            icon = symbolIcon,
+            iconSizeDp = 22f,
+            fontSize = 16.sp,
+            onClick = { onKeyPress(target.action) },
+            onPress = { onKeyPressDown?.invoke("mode_change") },
+            backgroundColor = backgroundColor,
+            textColor = textColor,
+            modifier = modifier.testTag("mode-slot-$slot").semantics {
+                if (target.action == "abc") contentDescription = "返回键盘"
+                if (symbolIcon != null) text = androidx.compose.ui.text.AnnotatedString(target.label)
+            },
+            shadowEnabled = shadowEnabled,
+            shadowElevation = shadowElevation,
+            shadowShapeRadius = shadowShapeRadius,
+        )
+    }
     }
 }

@@ -35,7 +35,7 @@ enum class ToolbarButton(
     val label: String,
     val icon: ImageVector
 ) {
-    EMOJI("emoji", "表情符号", Icons.TwoTone.EmojiEmotions),
+    EMOJI("emoji", "表情符号", EmojiSymbolCombinedIcon),
     CLIPBOARD("clipboard", "剪贴板", Icons.AutoMirrored.TwoTone.Assignment),
     OCR("ocr", "拍照识别", Icons.Default.DocumentScanner),
     SCHEMA("schema", "输入方式", Icons.TwoTone.KeyboardAlt),
@@ -62,7 +62,7 @@ enum class ToolbarButton(
     // 切换当前方案的输出字形；注音使用独立的简体设置。
     // 键盘上按当前状态显示“繁体”或“简体”（见 [stateLabel]）；图标随状态换「简」或「繁」（TraditionalGlyphIcons.kt、ToolbarButtonIcon）。
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
-    // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），其他布局自动隐藏。
+    // 布局手势开关：只在对应布局里出现（见 LayoutGestureMenuItems.kt），不支持时置灰。
     GLIDE("glide", "滑行输入", Icons.Outlined.Gesture),
     T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
     FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
@@ -101,6 +101,7 @@ enum class ToolbarButton(
                     LEGACY_QUICK_PHRASE -> CLIPBOARD.id
                     in LEGACY_EDITING -> EDIT.id
                     SYMBOL.id -> EMOJI.id
+                    "auto_full_width" -> FULL_SHAPE.id
                     else -> it
                 }
             }.distinct()
@@ -113,6 +114,7 @@ enum class ToolbarButton(
 data class ToolbarAction(
     val item: ToolbarButtonItem,
     val active: Boolean = false,
+    val enabled: Boolean = true,
     /** 菜单里长按：打开这一项在设置里的对应页；没有对应设置时为 null。 */
     val onLongClick: (() -> Unit)? = null,
     /** 工具栏上长按弹出、滑到一项松手就选它的列表（插件按钮，如「翻译」选目标语言）；null 时没有。 */

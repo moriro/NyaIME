@@ -42,7 +42,7 @@ class CtrlSymbolKeyTest {
     private val keys = mutableListOf<String>()
     private val commands = mutableListOf<String>()
 
-    private fun show(schema: String = "") {
+    private fun show(schema: String = "", longPressModifierLatch: Boolean = false) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         KeysConfigHelper.loadConfig(app)
         KeysConfigHelper.setActiveKeyboardSchema(schema)
@@ -51,7 +51,10 @@ class CtrlSymbolKeyTest {
         val vm = KeyboardViewModel(app)
         rule.setContent {
             CompositionLocalProvider(LocalKeyboardExplicitWidth provides true,
-                LocalKeyboardInputPreferences provides KeyboardInputPreferences(symbolKeyHoldSeconds = 1f)) {
+                LocalKeyboardInputPreferences provides KeyboardInputPreferences(
+                    symbolKeyHoldSeconds = 1f,
+                    longPressModifierLatch = longPressModifierLatch,
+                )) {
                 MaterialTheme {
                     Box(Modifier.requiredSize(360.dp, 240.dp)) {
                         KeyboardLayout({ keys += it }, vm, KeyboardCallbacks(onKeyPress = { _, _ -> }, onCandidateSelect = {},
@@ -335,5 +338,23 @@ class CtrlSymbolKeyTest {
             delete.map { it.keyCode })
         assertEquals(listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP, KeyEvent.ACTION_UP), delete.map { it.action })
         assertTrue("删除带 Ctrl", delete[1].isCtrlPressed && delete[2].isCtrlPressed)
+    }
+
+    @Test fun holdLatchesCtrlForOneShortcutAndRestoresWhenEnabled() {
+        show(longPressModifierLatch = true)
+        rule.mainClock.autoAdvance = false
+        rule.onRoot().performTouchInput { down(0, bounds("mode-slot-1").center) }
+        rule.mainClock.advanceTimeBy(1000L + CTRL_FACE_FADE_MS + 50L)
+        assertTrue(labelShown("Ctrl"))
+        rule.onRoot().performTouchInput { up(0) }
+        rule.mainClock.advanceTimeBy(100L)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("开启长按触发修饰键时松手保持 Ctrl 单次锁定", labelShown("Ctrl") && labelShown("复制"))
+
+        rule.onNodeWithTag("qwerty-key:c", true).performTouchInput { down(center); up() }
+        rule.waitForIdle()
+        assertEquals(listOf("ctrl:c"), commands)
+        assertTrue("使用一次后自动恢复", !labelShown("Ctrl") && labelShown("!@#"))
     }
 }

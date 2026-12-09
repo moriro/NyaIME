@@ -88,9 +88,6 @@ fun SettingsScreen(
         val current = navController.currentBackStackEntry
         if (target.target == SEARCH_TARGET_CUSTOM_LAYOUT) {
             context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-        } else if (target.target == SEARCH_TARGET_KEY_EXTENSION) {
-            context.startActivity(android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                .putExtra("edit_symbols", true))
         } else if (!settingsPageMatches(current?.destination?.route, { current?.arguments?.getString(it) }, target.target)) {
             runCatching { navController.navigate(target.target) }
         }
@@ -201,7 +198,7 @@ fun SettingsScreen(
             arguments = listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 }),
         ) { entry ->
             MarketHubContent(
-                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 2) ?: 0,
+                initialTab = entry.arguments?.getInt("tab")?.coerceIn(0, 3) ?: 0,
                 onBack = { navController.popBackStack() },
                 onNavigateToDetail = { schemeId ->
                     navController.navigate("schema_market_detail/$schemeId")
@@ -392,13 +389,17 @@ fun SettingsScreen(
             BackupSettingsContent(onBack = { navController.popBackStack() })
         }
         composable(SettingsRoutes.About) {
-            AboutContent(
+            MaintenanceAboutScreen(
                 onBack = { navController.popBackStack() },
-                onNavigateToPrivacy = { navController.navigate(SettingsRoutes.Privacy) },
-                onNavigateToLicenses = { navController.navigate(SettingsRoutes.Licenses) },
-                onNavigateToCredits = { navController.navigate(SettingsRoutes.Credits) },
-                onNavigateToLogViewer = { navController.navigate(SettingsRoutes.LogViewer) },
-                onNavigateToStorageSpace = { navController.navigate(SettingsRoutes.StorageSpace) }
+                onNavigateToRoute = { navController.navigate(it) },
+            )
+        }
+        composable(SettingsRoutes.SetupWizard) {
+            SetupWizardScreen(
+                visible = true,
+                onNavigateToSchemaSettings = { navController.navigate(SettingsRoutes.Language) },
+                onCompleted = { navController.popBackStack() },
+                onBack = { navController.popBackStack() },
             )
         }
         composable(SettingsRoutes.SetupGuide) {

@@ -87,6 +87,44 @@ fun MaintenanceAboutScreen(
                 .testTag("maintenance-about-screen"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            SettingsSection(title = "关于", searchKey = "关于") {
+                SettingsItem(
+                    Icons.TwoTone.Info,
+                    "NyaIME v${AppInfo.versionName} (${AppInfo.releaseDate}) ↗",
+                    "构建 ${AppInfo.gitHash} · 基于 CyIME 与 Rime 引擎的开源输入法",
+                    onClick = { runCatching { uriHandler.openUri("https://github.com/moriro/NyaIME") } },
+                    showArrow = false,
+                )
+                HorizontalDivider(Modifier.padding(start = 56.dp))
+                SettingsItem(
+                    Icons.TwoTone.Description,
+                    "隐私政策",
+                    "查看隐私声明与本地数据处理说明",
+                    onClick = { onNavigateToRoute(SettingsRoutes.Privacy) },
+                    showArrow = true,
+                )
+                HorizontalDivider(Modifier.padding(start = 56.dp))
+                SettingsItem(
+                    Icons.TwoTone.Description,
+                    "开源许可",
+                    "GPLv3 协议与第三方开源组件许可",
+                    onClick = { onNavigateToRoute(SettingsRoutes.Licenses) },
+                    showArrow = true,
+                )
+                HorizontalDivider(Modifier.padding(start = 56.dp))
+                SettingsItem(
+                    Icons.TwoTone.VolunteerActivism,
+                    "致谢名单",
+                    "查看上游项目与贡献者致谢",
+                    onClick = { onNavigateToRoute(SettingsRoutes.Credits) },
+                    showArrow = true,
+                )
+            }
+
+            AppUpdateSection()
+
+            HorizontalDivider()
+
             SettingsSection(title = "配置与重置", searchKey = "备份与恢复") {
                 SettingsItem(
                     Icons.TwoTone.Backup,
@@ -143,34 +181,6 @@ fun MaintenanceAboutScreen(
                 )
                 HorizontalDivider(Modifier.padding(start = 56.dp))
                 AppLanguageItem()
-            }
-
-            HorizontalDivider()
-
-            SettingsSection(title = "关于", searchKey = "关于") {
-                SettingsItem(
-                    Icons.TwoTone.Info,
-                    "NyaIME v${AppInfo.versionName} (${AppInfo.versionCode})",
-                    "构建 ${AppInfo.gitHash} · 基于 CyIME 与 Rime 引擎的开源输入法",
-                    onClick = { onNavigateToRoute(SettingsRoutes.About) },
-                    showArrow = true,
-                )
-                HorizontalDivider(Modifier.padding(start = 56.dp))
-                SettingsItem(
-                    Icons.TwoTone.Policy,
-                    "检查更新",
-                    "前往 GitHub Releases 查看最新版本",
-                    onClick = { runCatching { uriHandler.openUri("https://github.com/moriro/NyaIME/releases") } },
-                    showArrow = true,
-                )
-                HorizontalDivider(Modifier.padding(start = 56.dp))
-                SettingsItem(
-                    Icons.TwoTone.Description,
-                    "隐私政策与开源许可",
-                    "隐私声明、GPLv3 协议与致谢名单",
-                    onClick = { onNavigateToRoute(SettingsRoutes.About) },
-                    showArrow = true,
-                )
             }
         }
     }

@@ -21,15 +21,30 @@ class QuickActionLayoutTest {
     }
 
     @Test fun draggingAcrossDividersMovesBetweenToolbarMenuAndUnused() {
-        val start = QuickActionLayout(listOf("emoji", "voice"), listOf("settings", "sound"))
-        val order = start.editorOrder(listOf("emoji", "voice", "settings", "sound", "glass", "ocr"))
-        assertEquals(listOf("emoji", "voice", "#menu", "settings", "sound", "#unused", "glass", "ocr"), order)
-        // voice down into the menu, glass up onto the toolbar, settings dropped into unused (recovered), legacy arrange dropped.
-        val edited = listOf("emoji", "glass", "#menu", "voice", "sound", "#unused", "settings", "arrange", "ocr")
+        val start = QuickActionLayout(listOf("emoji", "voice"), listOf("settings", "sound"), listOf("clipboard"))
+        val order = start.editorOrder(listOf("emoji", "voice", "settings", "sound", "clipboard", "glass", "ocr"))
+        assertEquals(
+            listOf("emoji", "voice", "#menu", "settings", "sound", "#bottom", "clipboard", "#unused", "glass", "ocr"),
+            order,
+        )
+        // voice down into the menu, glass up onto the toolbar, ocr into bottom row, settings dropped into unused (recovered), legacy arrange dropped.
+        val edited = listOf("emoji", "glass", "#menu", "voice", "sound", "#bottom", "ocr", "#unused", "settings", "arrange", "clipboard")
         val layout = QuickActionLayout.fromEditorOrder(edited)
         assertEquals(listOf("emoji", "glass"), layout.toolbar)
         assertEquals(listOf("voice", "sound", "settings"), layout.menu)
-        assertTrue("unused entries are not stored", "ocr" !in layout.toolbar + layout.menu)
+        assertEquals(listOf("ocr"), layout.bottom)
+        assertTrue("unused entries are not stored", "clipboard" !in layout.toolbar + layout.menu + layout.bottom)
+    }
+
+    @Test fun bottomRowDeduplicatesAgainstToolbarAndMenu() {
+        val layout = QuickActionLayout.normalize(
+            toolbar = listOf("emoji", "undo"),
+            menu = listOf("undo", "sound"),
+            bottom = listOf("emoji", "sound", "clipboard", "clipboard"),
+        )
+        assertEquals(listOf("emoji", "undo"), layout.toolbar)
+        assertEquals(listOf("sound", "settings"), layout.menu)
+        assertEquals(listOf("clipboard"), layout.bottom)
     }
 
     /** 排列页只列当前键盘会出现的入口；别的键盘专用的入口保存后仍在原来的区和位置。 */

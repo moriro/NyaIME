@@ -85,6 +85,7 @@ object AppInfo {
     val versionName: String = BuildConfig.VERSION_NAME
     val versionCode: Int = BuildConfig.VERSION_CODE
     val gitHash: String = BuildConfig.GIT_HASH
+    val releaseDate: String = BuildConfig.RELEASE_DATE
     
     val androidVersion: String = AndroidPlatform.versionLabel
     val deviceModel: String = AndroidPlatform.deviceLabel

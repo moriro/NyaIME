@@ -37,15 +37,27 @@ val preparePluginMarket by tasks.registering(Sync::class) {
 }
 tasks.named("preBuild").configure { dependsOn(preparePluginMarket) }
 
-// 获取 Git 提交哈希
+// 获取 Git 提交哈希与发布日期（精确到天，用于设置首页与关于页展示，保持 F-Droid 可复现构建）
 fun getGitHash(): String {
     return try {
         val process = ProcessBuilder("git", "rev-parse", "--short", "HEAD")
             .directory(rootDir)
             .start()
-        process.inputStream.bufferedReader().readText().trim()
+        process.inputStream.bufferedReader().readText().trim().ifEmpty { "unknown" }
     } catch (e: Exception) {
         "unknown"
+    }
+}
+
+fun getReleaseDate(): String {
+    return try {
+        val process = ProcessBuilder("git", "log", "-1", "--format=%cd", "--date=format:%Y%m%d")
+            .directory(rootDir)
+            .start()
+        process.inputStream.bufferedReader().readText().trim().takeIf { it.length == 8 && it.all(Char::isDigit) }
+            ?: "20261206"
+    } catch (e: Exception) {
+        "20261206"
     }
 }
 
@@ -98,8 +110,8 @@ android {
         // 按发布批次定号：兼容修复升 PATCH，兼容功能升 MINOR 并归零 PATCH。
         // 不兼容变更升 MAJOR；日常编辑不逐次升号。完整规则见 docs/packaging.md。
         // versionCode 是独立递增的交付序号；同批普通版与内置版共用。
-        versionCode = 20261551
-        versionName = "1.15.108"
+        versionCode = 20261552
+        versionName = "1.15.109"
 
 
         // Isolated Compose rendering on a local x86 emulator; ordinary device tests keep the full app.
@@ -113,6 +125,7 @@ android {
 
         // 构建信息
         buildConfigField("String", "GIT_HASH", "\"${getGitHash()}\"")
+        buildConfigField("String", "RELEASE_DATE", "\"${getReleaseDate()}\"")
         buildConfigField("boolean", "BUNDLED_MODELS", (providers.gradleProperty("bundleModels").orNull == "true").toString())
         // The elder package (elder-pack-spec.md); other bundled-model builds such as the friend package keep normal behaviour.
         buildConfigField("boolean", "ELDER", (providers.gradleProperty("elderEdition").orNull == "true").toString())

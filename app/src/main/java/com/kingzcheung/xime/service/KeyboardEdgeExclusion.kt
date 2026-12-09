@@ -18,17 +18,13 @@ data class KeyboardEdgeExclusion(
 /** 一条排除区，容器坐标，px。 */
 internal data class EdgeBand(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-/** 系统每条边认的排除区高度上限（Android 10 起），dp。 */
-internal const val EDGE_EXCLUSION_MAX_HEIGHT_DP = 200f
-
-/** 每条排除区的宽度，dp：比系统边缘手势的触发宽度（默认约 24dp，灵敏度调高时更宽）宽一些。 */
-internal const val EDGE_EXCLUSION_WIDTH_DP = 48f
+/** 输入法系统窗口（TYPE_INPUT_METHOD）不受普通应用 200dp 上限约束，直接覆盖整个可见键盘高度。 */
+internal const val EDGE_EXCLUSION_WIDTH_DP = 56f
 
 internal fun keyboardEdgeExclusionBands(widthPx: Int, heightPx: Int, spec: KeyboardEdgeExclusion?, density: Float): List<EdgeBand> {
     if (spec == null || widthPx <= 0 || heightPx <= 0 || spec.keysHeightPx <= 0) return emptyList()
     val bottom = (heightPx - spec.keysBottomInsetPx.coerceAtLeast(0)).coerceAtMost(heightPx)
-    val maxHeight = (EDGE_EXCLUSION_MAX_HEIGHT_DP * density).toInt()
-    val top = (bottom - minOf(spec.keysHeightPx, maxHeight)).coerceAtLeast(0)
+    val top = (bottom - spec.keysHeightPx).coerceAtLeast(0)
     if (bottom <= top) return emptyList()
     val band = minOf((EDGE_EXCLUSION_WIDTH_DP * density).toInt(), widthPx / 2)
     return listOf(EdgeBand(0, top, band, bottom), EdgeBand(widthPx - band, top, widthPx, bottom))

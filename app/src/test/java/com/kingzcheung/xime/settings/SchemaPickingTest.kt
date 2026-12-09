@@ -65,4 +65,10 @@ class SchemaPickingTest {
                 before + "wubi86", listOf("cyime_quick")))
         assertEquals("已经打开的不动", full, InputModes.orderWithNewLast(full, before, listOf("flypy")))
     }
+
+    @Test fun pickableInSettingsIncludesDisabledKeyboardSchemes() {
+        val ids = SchemaPicking.pickableInSettings(installed, listOf("rime_ice")).map { it.schemaId }
+        assertTrue(ids.containsAll(listOf("rime_ice", "wubi86", "cyime_cangjie", "cyime_quick", "cyime_zhuyin", "stroke", "t9_pinyin", "double_pinyin_flypy")))
+        assertEquals(ids.distinct().size, ids.size)
+    }
 }

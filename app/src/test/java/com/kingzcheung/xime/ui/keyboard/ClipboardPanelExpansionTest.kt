@@ -71,37 +71,36 @@ class ClipboardPanelExpansionTest {
         assertEquals(300f, drag.heightAt(750f), 0f)
     }
 
-    @Test fun shortSlowDragReturnsAndLongerDragExpands() = runTest {
+    @Test fun shortEdgeDragSnapsBackAndArbitraryMidHeightStaysPut() = runTest {
         val changes = mutableListOf<Boolean>()
         val panel = ClipboardPanelExpansion(ClipboardPanelBounds(200, 500), backgroundScope, changes::add)
         panel.beginDrag(700f)
-        panel.dragTo(650f)
-        assertEquals(250f, panel.height, 0f) // No early jump to expanded.
+        panel.dragTo(685f) // +15dp within edgeSnapDp -> snaps back to collapsed
+        assertEquals(215f, panel.height, 0f) // No early jump to expanded.
         panel.finishDrag()
+        assertEquals(200, panel.contentHeight)
+        val resumeHeight = panel.height
         panel.beginDrag(700f)
-        panel.dragTo(500f)
+        panel.dragTo(540f) // +160dp from current height -> settles at intermediate resumeHeight + 160dp
         panel.finishDrag()
+        val expectedMid = (resumeHeight + 160f).toInt()
+        assertEquals(expectedMid, panel.contentHeight)
+        assertEquals(expectedMid.toFloat(), panel.height, 0f)
+        panel.animateTo(true)
+        assertEquals(expectedMid, panel.contentHeight)
         assertEquals(listOf(false, true), changes)
         panel.dispose()
     }
 
-    @Test fun twentyPercentMovementSettlesBothWaysButSmallerSlowMovesReturn() {
+    @Test fun settleHeightSupportsArbitraryMidpointsAndQuickFlicks() {
         val bounds = ClipboardPanelBounds(200, 500)
-        assertFalse(bounds.shouldExpand(259f, 200f, false))
-        assertTrue(bounds.shouldExpand(260f, 200f, false))
-        assertTrue(bounds.shouldExpand(441f, 500f, true))
-        assertFalse(bounds.shouldExpand(440f, 500f, true))
-        assertFalse(bounds.shouldExpand(210f, 200f, false, velocityY = -20f))
-        assertTrue(bounds.shouldExpand(490f, 500f, true, velocityY = 20f))
-    }
-
-    @Test fun quickShortFlicksUseVelocityAndBacktrackingUsesTheFinalDirection() {
-        val bounds = ClipboardPanelBounds(200, 500)
-        assertTrue(bounds.shouldExpand(215f, 200f, false, velocityY = -600f))
-        assertFalse(bounds.shouldExpand(485f, 500f, true, velocityY = 600f))
-        assertFalse(bounds.shouldExpand(275f, 200f, false, velocityY = 600f))
-        assertTrue(bounds.shouldExpand(425f, 500f, true, velocityY = -600f))
-        assertFalse(bounds.shouldExpand(205f, 200f, false, velocityY = Float.NaN))
+        assertEquals(200f, bounds.settleHeight(215f), 0f)
+        assertEquals(350f, bounds.settleHeight(350f), 0f)
+        assertEquals(420f, bounds.settleHeight(420f), 0f)
+        assertEquals(500f, bounds.settleHeight(485f), 0f)
+        assertEquals(500f, bounds.settleHeight(215f, velocityY = -600f), 0f)
+        assertEquals(200f, bounds.settleHeight(420f, velocityY = 600f), 0f)
+        assertEquals(200f, bounds.settleHeight(205f, velocityY = Float.NaN), 0f)
     }
 
     @Test fun cancelledQuickFlickDoesNotApplyItsVelocity() = runTest {
@@ -173,7 +172,7 @@ class ClipboardPanelExpansionTest {
         panel.dragTo(600f)
         assertTrue(panel.isInMotion)
         assertEquals("fixed-card sizes stay at the old endpoint while dragging", 200, panel.contentHeight)
-        panel.finishDrag()
+        panel.finishDrag(velocityY = -600f)
         assertTrue("release must not unfreeze the texture before settling", panel.isInMotion)
         assertEquals(500, panel.contentHeight)
         runCurrent(); clock.sendFrame(0L); runCurrent()
@@ -192,6 +191,32 @@ class ClipboardPanelExpansionTest {
         panel.dispose()
         runCurrent()
         assertFalse("closing/changing page cannot leave a frozen backdrop", panel.isInMotion)
+    }
+
+    @Test fun setHeightDpClampsAndNotifiesSettledHeight() = runTest {
+        val expandedStates = mutableListOf<Boolean>()
+        val settledHeights = mutableListOf<Int>()
+        val panel = ClipboardPanelExpansion(
+            bounds = ClipboardPanelBounds(200, 500),
+            scope = backgroundScope,
+            onExpandedChange = expandedStates::add,
+        ).apply {
+            onSettledHeightChange = settledHeights::add
+        }
+        panel.setHeightDp(360)
+        assertEquals(360, panel.contentHeight)
+        assertEquals(listOf(360), settledHeights)
+        assertEquals(listOf(true), expandedStates)
+
+        panel.setHeightDp(900)
+        assertEquals(500, panel.contentHeight)
+        assertEquals(listOf(360, 500), settledHeights)
+
+        panel.setHeightDp(100)
+        assertEquals(200, panel.contentHeight)
+        assertEquals(listOf(360, 500, 200), settledHeights)
+        assertEquals(listOf(true, true, false), expandedStates)
+        panel.dispose()
     }
 
 }

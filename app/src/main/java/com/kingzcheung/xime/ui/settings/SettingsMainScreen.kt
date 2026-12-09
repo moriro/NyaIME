@@ -1,16 +1,29 @@
 package com.kingzcheung.xime.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -19,9 +32,13 @@ import androidx.compose.material.icons.twotone.AppSettingsAlt
 import androidx.compose.material.icons.twotone.AutoAwesome
 import androidx.compose.material.icons.twotone.Build
 import androidx.compose.material.icons.twotone.CloudDownload
+import androidx.compose.material.icons.twotone.ContentCopy
 import androidx.compose.material.icons.twotone.ContentPaste
+import androidx.compose.material.icons.twotone.DataObject
 import androidx.compose.material.icons.twotone.Draw
 import androidx.compose.material.icons.twotone.Extension
+import androidx.compose.material.icons.twotone.FileDownload
+import androidx.compose.material.icons.twotone.FileUpload
 import androidx.compose.material.icons.twotone.GraphicEq
 import androidx.compose.material.icons.twotone.Language
 import androidx.compose.material.icons.twotone.Palette
@@ -29,10 +46,14 @@ import androidx.compose.material.icons.twotone.QueryStats
 import androidx.compose.material.icons.twotone.ToggleOn
 import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material.icons.twotone.VolunteerActivism
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -43,17 +64,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.repeatOnLifecycle
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.settings.SettingsPreferences
+import com.kingzcheung.xime.settings.SettingsYamlConfig
 import com.kingzcheung.xime.ui.i18n.Text
+import com.kingzcheung.xime.ui.i18n.UiToast
+import com.kingzcheung.xime.ui.theme.IconAppearance
+import com.kingzcheung.xime.ui.theme.LauncherIconPreview
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -95,14 +124,59 @@ fun SettingsMainContent(
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     val imeBottomDp = with(density) { imeBottomPx.toDp() }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    var showYamlConfigDialog by remember { mutableStateOf(false) }
+
+    if (showYamlConfigDialog) {
+        SettingsYamlConfigDialog(onDismiss = { showYamlConfigDialog = false })
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.surface,
         topBar = {
             MediumTopAppBar(
-                title = { Text("NyaIME 设置 v${AppInfo.versionName}") },
-                actions = { TypingStatsTitleEntry { onNavigateToRoute(SettingsRoutes.TypingStats) } },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        LauncherIconPreview(
+                            preset = IconAppearance.selectedPreset,
+                            modifier = Modifier.size(30.dp),
+                        )
+                        Text(
+                            text = "NyaIME",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                            Text(
+                                text = "v${AppInfo.versionName}",
+                                fontSize = 11.sp,
+                                lineHeight = 13.sp,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "(${AppInfo.releaseDate})",
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    TypingStatsTitleEntry { onNavigateToRoute(SettingsRoutes.TypingStats) }
+                    IconButton(onClick = { showYamlConfigDialog = true }) {
+                        Icon(
+                            imageVector = Icons.TwoTone.DataObject,
+                            contentDescription = "设置配置文件",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
                     scrolledContainerColor = MaterialTheme.colorScheme.surface,
@@ -146,8 +220,6 @@ fun SettingsMainContent(
                 SettingsSearchResults(searchQuery) { entry ->
                     when (entry.target) {
                         SEARCH_TARGET_CUSTOM_LAYOUT -> context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java))
-                        SEARCH_TARGET_KEY_EXTENSION -> context.startActivity(Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                            .putExtra("edit_symbols", true))
                         else -> onNavigateToRoute(entry.target)
                     }
                 }
@@ -156,6 +228,18 @@ fun SettingsMainContent(
             // 1. 这里开始
             item {
                 SettingsSection(title = "这里开始", searchKey = "这里开始", content = {
+                    SettingsItem(
+                        icon = Icons.TwoTone.AutoAwesome,
+                        title = "快速设置", searchKey = "快速设置",
+                        subtitle = "启用选用、语言与布局方案、手写/语音与音效振动",
+                        onClick = { onNavigateToRoute(SettingsRoutes.SetupWizard) },
+                        showArrow = true,
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 56.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
                     SettingsItem(
                         icon = Icons.TwoTone.AppSettingsAlt,
                         title = "启用输入法", searchKey = "启用输入法",
@@ -203,7 +287,7 @@ fun SettingsMainContent(
                     SettingsItem(
                         icon = Icons.TwoTone.Tune,
                         title = "常规设置", searchKey = "常规设置",
-                        subtitle = "主面板输入方式、键盘尺寸外形、工具栏、候选栏与空格手势",
+                        subtitle = "主面板手势、键盘尺寸外形、候选栏与空格手势",
                         onClick = { onNavigateToRoute(SettingsRoutes.General) },
                         showArrow = true
                     )
@@ -413,4 +497,129 @@ private fun TypingStatsTitleEntry(onClick: () -> Unit) {
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1,
         )
     }
+}
+
+@Composable
+private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var yamlText by remember { mutableStateOf(SettingsYamlConfig.exportYaml(context)) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/yaml")
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(yamlText.toByteArray(Charsets.UTF_8))
+            }
+            UiToast.makeText(context, "已导出设置 YAML", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            UiToast.makeText(context, "导出失败: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        runCatching {
+            val content = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            yamlText = content
+            UiToast.makeText(context, "已读取，请核对后点“应用”", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            UiToast.makeText(context, "读取失败: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.94f),
+        title = { Text("设置配置文件 (YAML)") },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "仅读写设置项，不含词库与按键扩展。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("NyaIME settings YAML", yamlText))
+                            UiToast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.TwoTone.ContentCopy, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("复制")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                            if (clip.isNotBlank()) yamlText = clip
+                            else UiToast.makeText(context, "剪贴板为空", Toast.LENGTH_SHORT).show()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.TwoTone.ContentPaste, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("粘贴")
+                    }
+                    OutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("text/*", "application/x-yaml", "*/*")) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.TwoTone.FileDownload, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("导入")
+                    }
+                    OutlinedButton(
+                        onClick = { exportLauncher.launch("NyaIME-settings.yaml") },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(Icons.TwoTone.FileUpload, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("导出")
+                    }
+                }
+                NumberedSearchableEditor(
+                    text = yamlText,
+                    onTextChange = { yamlText = it },
+                    isYaml = true,
+                    placeholderQuery = "搜索设置键…",
+                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                runCatching {
+                    val count = SettingsYamlConfig.importYaml(context, yamlText)
+                    com.kingzcheung.xime.ui.theme.IconAppearance.reload(context)
+                    com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(context)
+                    com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(context)
+                    com.kingzcheung.xime.ui.keyboard.AppFonts.reload(context)
+                    UiToast.makeText(context, "已应用 $count 项设置", Toast.LENGTH_SHORT).show()
+                    onDismiss()
+                }.onFailure {
+                    UiToast.makeText(context, "配置解析失败: ${it.message}", Toast.LENGTH_LONG).show()
+                }
+            }) {
+                Text("应用")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("关闭")
+            }
+        },
+    )
 }

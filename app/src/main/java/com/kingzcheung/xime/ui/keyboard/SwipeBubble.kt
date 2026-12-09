@@ -86,6 +86,8 @@ data class BubbleDrawData(
     /** 开启「角标轮盘与气泡的全角字符显示包裹方块」时为全角字符绘制细方框。 */
     val fullWidthCharBox: Boolean = false,
     val fullWidthCharBoxOpacity: Float = 0.55f,
+    /** 轮盘、气泡底色透明度（0~1）。 */
+    val bgOpacity: Float = 1.0f,
 )
 
 /** 按压气泡抬起后的滞留时长：随抬起瞬间消失看不清键位提示（主流输入法约 50~80ms），取中值。 */
@@ -223,7 +225,9 @@ fun rememberSwipeBubbleDrawData(
     return measureSwipeBubble(swipeState, keyBounds, keyBackgroundColor, keyTextColor, accentColor,
         keyWidth, keyboardWidth, LocalDensity.current, bubbleReferenceHeightDp(), longPressIconBitmaps,
         fullWidthCharBox = inputPrefs.fullWidthCharBox,
-        fullWidthCharBoxOpacity = inputPrefs.fullWidthCharBoxOpacity)
+        fullWidthCharBoxOpacity = inputPrefs.fullWidthCharBoxOpacity,
+        bubbleCornerRadiusDp = inputPrefs.pressBubbleCornerRadiusDp,
+        bgOpacity = inputPrefs.bubbleOpacity)
 }
 
 @Composable
@@ -235,7 +239,9 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
     referenceHeightDp: Float, longPressIconBitmaps: List<Bitmap> = emptyList(),
     keyLabelTypeface: Typeface = AppFonts.keyLabelTypeface,
     fullWidthCharBox: Boolean = false,
-    fullWidthCharBoxOpacity: Float = 0.55f): BubbleDrawData? {
+    fullWidthCharBoxOpacity: Float = 0.55f,
+    bubbleCornerRadiusDp: Float = BubbleCornerRadius.value,
+    bgOpacity: Float = 1.0f): BubbleDrawData? {
     val isLongPressMode = swipeState.isLongPress && swipeState.longPressItems.isNotEmpty()
     val displayText = if (isLongPressMode) null
         else if (swipeState.isPressed) swipeState.pressedText
@@ -252,7 +258,7 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
     // 全部基于真实按键 bounds 计算，不再用 KeyHeight 估算值——
     // 键盘高度被调大时估算失准，宽体会下沉进按键被手指挡住。
     val pointerHeightPx = keyBounds.height
-    val cornerRadiusPx = with(density) { BubbleCornerRadius.toPx() } * bubbleScale
+    val cornerRadiusPx = with(density) { bubbleCornerRadiusDp.coerceIn(0f, 24f).dp.toPx() } * bubbleScale
     val screenMarginPx = with(density) { BubbleScreenMargin.toPx() }
     val keyWidthPx = keyWidth
     // Same look as the kana flick disc: a single choice is a round bubble, several form a capsule.
@@ -349,6 +355,7 @@ internal fun measureSwipeBubble(swipeState: SwipeState, keyBounds: Rect, keyBack
         rowHeightPx = rowHeightPx,
         fullWidthCharBox = fullWidthCharBox,
         fullWidthCharBoxOpacity = fullWidthCharBoxOpacity,
+        bgOpacity = bgOpacity.coerceIn(0f, 1f),
     )
 }
 
@@ -370,9 +377,10 @@ internal fun paintSwipeBubble(canvas: android.graphics.Canvas, data: BubbleDrawD
         val startCenter = bubbleRevealStartCenter(data.pointerLeftInBox + data.keyWidthPx / 2f, fullLeft, fullRight, startWidth)
         val bodyLeft = lerp(startCenter - startWidth / 2f, fullLeft, reveal)
         val bodyRight = lerp(startCenter + startWidth / 2f, fullRight, reveal)
-        val radius = if (data.gridColumns > 0) data.rowHeightPx * 0.45f else data.bodyHeightPx / 2f
-        bubbleFillPaint.color = fade(data.bgColor, alpha)
-        bubbleFillPaint.setShadowLayer(data.shadowRadiusPx, 0f, 0f, fade(SHADOW_COLOR, alpha))
+        val radius = data.cornerRadiusPx.coerceAtMost(minOf(data.bodyHeightPx, data.rowHeightPx) / 2f)
+        val fillAlpha = alpha * data.bgOpacity.coerceIn(0f, 1f)
+        bubbleFillPaint.color = fade(data.bgColor, fillAlpha)
+        bubbleFillPaint.setShadowLayer(data.shadowRadiusPx, 0f, 0f, fade(SHADOW_COLOR, fillAlpha))
         canvas.drawRoundRect(bodyLeft, 0f, bodyRight, data.bodyHeightPx, radius, radius, bubbleFillPaint)
 
         // Small triangle on the pressed key's top edge, as on the kana keys.

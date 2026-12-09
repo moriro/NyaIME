@@ -290,7 +290,7 @@ fun SchemaSettingsContent(
                 else schemaById[id]?.toSchemaInfo()?.profile?.language ?: InputLanguage.UNSPECIFIED)
             val savedEnabledIds = fullOrder.filter { id ->
                 (id == InputModes.ENGLISH && englishEnabled) || (id in enabledIds && id in schemaById)
-            }.sortedBy(::rankOf)
+            }
             val dragOrder = rememberDragOrder(savedEnabledIds) { reordered ->
                 if (reorderEnabledModes(context, uiState.allSchemas, enabledIds, englishEnabled, reordered)) modeOrderRevision++
             }

@@ -3073,21 +3073,31 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         }
     }
 
-    suspend fun selectCandidateAsync(index: Int, expandedCandidate: RimeCandidate? = null, snapshot: CandidateState = service.candidateState.value) {
+    private fun refinedTapIndex(snapshot: CandidateState, index: Int, global: Boolean, revision: Long): Int? =
+        snapshot.refinedTapGlobalIndex(index, global) { offset, count ->
+            service.rimeEngine.readCandidateBatch(revision, offset, count)
+        }
+
+    suspend fun selectCandidateAsync(index: Int, expandedCandidate: RimeCandidate? = null, snapshot: CandidateState = service.candidateState.value, fromTap: Boolean = false) {
         InputCommandOwner.requireOwner().requireCurrent(service.inputReadiness, service.uiState.value.inputSessionId)
         if (usesDirectFieldInput) return
         if (hasPendingCandidateCommit) return
         val displayed = service.candidateState.value
-        if (!snapshot.hasSameSelectionSource(displayed) && !snapshot.stillOffers(displayed, index, expandedCandidate)) {
+        val refined = if (fromTap) service.rimeEngine.refinedRevision(snapshot.engineRevision) else null
+        if (!snapshot.hasSameSelectionSource(displayed) && !snapshot.stillOffers(displayed, index, expandedCandidate) &&
+            (refined == null || snapshot.updatedTapIndex(displayed, index, expandedCandidate != null, refined) == null)) {
             // 只记发生次数，用来统计点击因候选已变化而作废的频率；不记候选内容。
             FileLogger.w("InputLatency", "candidate tap dropped: source changed")
             return
         }
         if (service.japaneseInputController.commit(index)) return
-        if (!service.rimeEngine.isCandidateRevisionCurrent(snapshot.engineRevision)) {
+        val revision = refined ?: snapshot.engineRevision
+        if (!service.rimeEngine.isCandidateRevisionCurrent(revision)) {
             FileLogger.w("InputLatency", "candidate tap dropped: revision changed")
             return
         }
+        val relocated = if (refined != null)
+            refinedTapIndex(snapshot, index, expandedCandidate != null, refined) ?: return else null
         // 展开页点选（expandedCandidate 非空）：取词/注释以展开页显示的同一份
         // 全量列表为准（所见即所得）。index 是全量索引，不得用于索引引擎当前页的
         // candidates/candidateComments——部分选拼音（SELECTION 态）或候选超页时
@@ -3138,7 +3148,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 传入候选文本用于 C++ (comment, text) 双条件精确定位（注释歧义防错码）。
         val candidateTextLength = selectedCandidate?.length ?: 0
         val fullyConsumed = if (isT9) {
-            service.keyboardCallbacks?.onT9RightCandidateWillBeSelected?.invoke(candidatePinyin, selectedCandidate, candidateTextLength, snapshot.engineRevision) ?: return
+            service.keyboardCallbacks?.onT9RightCandidateWillBeSelected?.invoke(candidatePinyin, selectedCandidate, candidateTextLength, revision) ?: return
         } else {
             false
         }
@@ -3150,6 +3160,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         // 避免 UI 候选被过滤/重排后上屏错词。
         val selection = if (isT9) {
             null
+        } else if (relocated != null) {
+            service.rimeEngine.selectCandidateAtRevision(relocated, revision, global = true) ?: return
         } else {
             val rimeIndex = if (pendingAction != null && pendingAction.engineIndex >= 0) {
                 // 变换映射记录的引擎候选索引（比按显示文本回查更准）
@@ -3502,7 +3514,7 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
             val snapshot = service.candidateState.value
             if (commitHeldCandidateEnglish(snapshot, index)) return
             postRimeJob("select") {
-                selectCandidateAsync(index, snapshot = snapshot)
+                selectCandidateAsync(index, snapshot = snapshot, fromTap = true)
             }
         }
     }
@@ -3622,20 +3634,24 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
     }
 
     private suspend fun selectCandidateGlobalAsync(globalIndex: Int, snapshot: CandidateState) {
-        if (usesDirectFieldInput) return
+        if (usesDirectFieldInput || hasPendingCandidateCommit) return
             val expandedCandidate = snapshot.expandedCandidates.getOrNull(globalIndex) ?: return
-            if (!snapshot.stillOffers(service.candidateState.value, globalIndex, expandedCandidate)) return
-            if (service.japaneseInputController.commit(globalIndex)) return
-            if (!service.rimeEngine.isCandidateRevisionCurrent(snapshot.engineRevision)) return
             // T9 方案的选词消费由 t9_processor 独立完成，直接调引擎 select 会
             // 遗留 [confirmed, phony] 残留组合态（见 selectCandidateAsync 注释），
             // 降级走候选栏同款路径；取词/注释必须用展开页同一份全量候选——
             // 全局索引与引擎当前页列表错位时会取错词/丢字
             if (isT9Schema(service.uiState.value.currentSchemaId)) {
-                selectCandidateAsync(globalIndex, expandedCandidate, snapshot)
+                selectCandidateAsync(globalIndex, expandedCandidate, snapshot, fromTap = true)
                 return
             }
-            val selection = service.rimeEngine.selectCandidateAtRevision(globalIndex, snapshot.engineRevision, global = true) ?: return
+            val displayed = service.candidateState.value
+            val refined = service.rimeEngine.refinedRevision(snapshot.engineRevision)
+            if (!snapshot.stillOffers(displayed, globalIndex, expandedCandidate) &&
+                (refined == null || snapshot.updatedTapIndex(displayed, globalIndex, true, refined) == null)) return
+            if (service.japaneseInputController.commit(globalIndex)) return
+            val resolved = if (refined == null) globalIndex
+                else refinedTapIndex(snapshot, globalIndex, true, refined) ?: return
+            val selection = service.rimeEngine.selectCandidateAtRevision(resolved, refined ?: snapshot.engineRevision, global = true) ?: return
             com.kingzcheung.xime.stats.TypingStats.onCandidatePicked(globalIndex,
                 snapshot.correctedCandidates[expandedCandidate.text].orEmpty())
             val committedText = selection.committedText

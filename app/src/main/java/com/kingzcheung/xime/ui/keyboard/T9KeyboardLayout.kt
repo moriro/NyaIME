@@ -549,7 +549,7 @@ private fun T9KeyboardContent(
                     ?: remember(configVersion) { KeysConfigHelper.getT9SideSymbols() }
                 val displayItems: List<String> = if (showCandidates) {
                     // 相近读音不再加 ≈，改下划线和浅色（T9CandidateItem.approximate，用户 11-13）。
-                    currentFirstOptions.map { it.pinyin }
+                    currentFirstOptions.map { it.label }
                 } else {
                     t9SideSymbols
                 }
@@ -579,7 +579,7 @@ private fun T9KeyboardContent(
                         val explicitSelection = controller.leftPanelState == T9InputController.LeftPanelState.SELECTION &&
                             controller.isSelectedOptionInCurrentCandidates()
                         val isSelected = option != null && if (explicitSelection) controller.selectedOption == option
-                            else option.pinyin == highlightedSyllable
+                            else highlightedSyllable?.let { option.matches(it) } == true
                         T9CandidateItem(
                             text = item,
                             preserveWidth = !showCandidates && customSymbols != null,

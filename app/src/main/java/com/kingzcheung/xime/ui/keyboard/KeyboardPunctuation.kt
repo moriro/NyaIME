@@ -21,10 +21,45 @@ internal fun punctuationKeyLabel(raw: String): String {
  */
 internal fun isFullWidthDisplayChar(text: String): Boolean {
     if (text.length != 1) return false
-    val c = text[0]
-    return c == '\u3000' ||
-        c in '\u3001'..'\u303F' ||
-        c in '\uFF01'..'\uFF60' ||
-        c in '\uFFE0'..'\uFFE6' ||
-        c in "“”‘’—…·"
+    return isFullWidthCodePoint(text[0].code)
+}
+
+/** 判断 Unicode 码点在键帽角标排版中是否按全角（2 倍半角宽度）计宽。 */
+internal fun isFullWidthCodePoint(cp: Int): Boolean =
+    cp == 0x3000 ||
+        cp in 0x1100..0x11FF ||
+        cp in 0x3001..0x318F ||
+        cp in 0x31A0..0x31FF ||
+        cp in 0x3400..0x4DBF ||
+        cp in 0x4E00..0x9FFF ||
+        cp in 0xAC00..0xD7AF ||
+        cp in 0xF900..0xFAFF ||
+        cp in 0xFF01..0xFF60 ||
+        cp in 0xFFE0..0xFFE6 ||
+        cp in 0x20000..0x2FA1F ||
+        cp >= 0x1F000 ||
+        cp == '“'.code ||
+        cp == '”'.code ||
+        cp == '‘'.code ||
+        cp == '’'.code ||
+        cp == '—'.code ||
+        cp == '…'.code ||
+        cp == '·'.code
+
+/** 当开启长度限制时，将角标文本截断为至多 1 个全角字符或 2 个半角字符（按 2 半角宽度上限）。 */
+internal fun formatCornerBadgeLabel(text: String, limitWidth: Boolean): String {
+    if (!limitWidth || text.isEmpty()) return text
+    val out = StringBuilder(text.length)
+    var width = 0
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val charCount = Character.charCount(cp)
+        val cpWidth = if (isFullWidthCodePoint(cp)) 2 else 1
+        if (width + cpWidth > 2) break
+        out.appendCodePoint(cp)
+        width += cpWidth
+        i += charCount
+    }
+    return out.toString()
 }

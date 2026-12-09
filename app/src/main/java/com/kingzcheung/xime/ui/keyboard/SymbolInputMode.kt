@@ -4,7 +4,7 @@ import com.kingzcheung.xime.keyboard.GestureAction
 
 enum class SymbolInputMode(val label: String) {
     // Keep the stored enum name compatible with existing preferences.
-    SWIPE_UP("滑动输入"), LONG_PRESS("长按输入")
+    NONE("无"), SWIPE_UP("滑动输入"), LONG_PRESS("长按输入")
 }
 
 /** Existing up/down configuration remains the top/bottom slot, including custom values.

@@ -95,7 +95,7 @@ class XimeApplication : Application(), ImageLoaderFactory {
         com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this)
         com.kingzcheung.xime.ui.theme.IconAppearance.reload(this)
         try {
-            com.kingzcheung.xime.ui.theme.LauncherIcons.apply(this, com.kingzcheung.xime.ui.theme.IconAppearance.effective)
+            com.kingzcheung.xime.ui.theme.LauncherIcons.apply(this, com.kingzcheung.xime.ui.theme.IconAppearance.selectedPreset)
         } catch (e: RuntimeException) {
             // A launcher failure must not prevent typing. The explicit settings action reports it too.
             FileLogger.e(TAG, "Unable to synchronize launcher icon", e)

@@ -28,6 +28,7 @@ internal class ClipboardPanelExpansion(
     private val scope: CoroutineScope,
     private val onExpandedChange: (Boolean) -> Unit,
 ) {
+    internal var onSettledHeightChange: (Int) -> Unit = {}
     val collapsedHeight: Int get() = bounds.collapsed
     val canExpand: Boolean get() = bounds.expanded > bounds.collapsed
     var height by mutableFloatStateOf(bounds.collapsed.toFloat())
@@ -39,6 +40,7 @@ internal class ClipboardPanelExpansion(
         private set
     private var motionGeneration = 0L
     private var expandedTarget = false
+    private var settledHeight = bounds.collapsed.toFloat()
     private var animation: Job? = null
     private var drag: ClipboardPanelDrag? = null
 
@@ -54,25 +56,53 @@ internal class ClipboardPanelExpansion(
     }
 
     fun finishDrag(cancelled: Boolean = false, velocityY: Float = 0f) {
-        val finishedDrag = drag ?: return
+        if (drag == null) return
         drag = null
-        val expand = if (cancelled) expandedTarget else
-            bounds.shouldExpand(height, finishedDrag.startHeight, expandedTarget, velocityY)
-        setExpanded(expand)
+        val target = if (cancelled) {
+            settledHeight
+        } else {
+            bounds.settleHeight(height, velocityY).also {
+                settledHeight = it
+                onSettledHeightChange(kotlin.math.round(it).toInt())
+            }
+        }
+        val expand = target > bounds.collapsed + 1f
+        animateToHeight(expand, target)
+        onExpandedChange(expand)
     }
 
     fun setExpanded(expanded: Boolean) {
+        settledHeight = if (expanded) bounds.expanded.toFloat() else bounds.collapsed.toFloat()
+        onSettledHeightChange(kotlin.math.round(settledHeight).toInt())
         animateTo(expanded)
         onExpandedChange(expanded)
     }
 
+    fun setHeightDp(heightDp: Int) {
+        val target = bounds.clamp(heightDp.toFloat())
+        settledHeight = target
+        onSettledHeightChange(kotlin.math.round(target).toInt())
+        val expand = target > bounds.collapsed + 1f
+        animateToHeight(expand, target)
+        onExpandedChange(expand)
+    }
+
     fun animateTo(expanded: Boolean) {
         if (drag != null || (expandedTarget == expanded && animation?.isActive == true)) return
+        val target = if (expanded) {
+            if (settledHeight > bounds.collapsed + 1f) settledHeight else bounds.expanded.toFloat()
+        } else {
+            bounds.collapsed.toFloat()
+        }
+        settledHeight = target
+        animateToHeight(expanded, target)
+    }
+
+    private fun animateToHeight(expanded: Boolean, target: Float) {
         expandedTarget = expanded
         val generation = ++motionGeneration
         animation?.cancel()
-        contentHeight = if (expanded) bounds.expanded else bounds.collapsed
-        val target = contentHeight.toFloat()
+        contentHeight = kotlin.math.round(target).toInt()
         if (height == target) {
             isInMotion = false
             return
@@ -102,12 +132,17 @@ internal fun rememberClipboardPanelExpansion(
     sessionId: Long,
     bounds: ClipboardPanelBounds,
     expanded: Boolean,
+    onSettledHeightChange: (Int) -> Unit = {},
     onExpandedChange: (Boolean) -> Unit,
 ): ClipboardPanelExpansion? {
     val scope = rememberCoroutineScope()
     val latestChange by rememberUpdatedState(onExpandedChange)
+    val latestSettledChange by rememberUpdatedState(onSettledHeightChange)
     val panel = remember(enabled, sessionId, bounds) {
         if (enabled) ClipboardPanelExpansion(bounds, scope) { latestChange(it) } else null
+    }
+    if (panel != null) {
+        SideEffect { panel.onSettledHeightChange = { latestSettledChange(it) } }
     }
     DisposableEffect(panel) { onDispose { panel?.dispose() } }
     LaunchedEffect(panel, expanded) {

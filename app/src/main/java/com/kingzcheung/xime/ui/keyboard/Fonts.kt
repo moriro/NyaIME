@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import com.kingzcheung.xime.settings.KeyboardFontConfig
 import com.kingzcheung.xime.settings.SettingsPreferences
 import java.io.File
@@ -75,6 +76,9 @@ object AppFonts {
     private val userFontVersionState = mutableIntStateOf(0)
     private var _userTypeface: Typeface? = null
     private var _userFontFamily: FontFamily? = null
+    private var cachedTargetSpecs: Map<FontTarget, FontStyleSpec> = emptyMap()
+    private val customChoiceTypefaces = mutableMapOf<String, Typeface?>()
+    private val customChoiceFamilies = mutableMapOf<String, FontFamily?>()
 
     const val FONT_SYSTEM = "system"
     const val FONT_SANS = "sans"
@@ -152,8 +156,83 @@ object AppFonts {
                 .putInt("${prefix}_weight", spec.weight.coerceIn(100, 900))
                 .putFloat("${prefix}_alpha", spec.alpha.coerceIn(0.1f, 1f))
                 .apply()
+            refreshTargetSpecs(context)
             userFontVersionState.intValue++
         }
+    }
+
+    private fun refreshTargetSpecs(context: Context) {
+        val updated = FontTarget.entries.associateWith { readTargetStyle(context, it) }
+        cachedTargetSpecs = updated
+    }
+
+    private fun resolveChoice(appFilesDir: File?, choice: String): Pair<Typeface?, FontFamily?> {
+        return when {
+            choice == FONT_SANS -> Typeface.SANS_SERIF to FontFamily.SansSerif
+            choice == FONT_SERIF -> Typeface.SERIF to FontFamily.Serif
+            choice == FONT_MONOSPACE -> Typeface.MONOSPACE to FontFamily.Monospace
+            choice == FONT_NORMAL -> Typeface.DEFAULT to FontFamily.Default
+            choice == FONT_MEDIUM -> Typeface.create("sans-serif-medium", Typeface.NORMAL) to FontFamily.SansSerif
+            choice == FONT_CONDENSED -> Typeface.create("sans-serif-condensed", Typeface.NORMAL) to FontFamily.SansSerif
+            choice == FONT_LIGHT -> Typeface.create("sans-serif-light", Typeface.NORMAL) to FontFamily.SansSerif
+            choice == FONT_ITALIC -> Typeface.create(Typeface.DEFAULT, Typeface.ITALIC) to FontFamily.Default
+            choice == FONT_BOLD -> Typeface.DEFAULT_BOLD to FontFamily.Default
+            choice.startsWith(FONT_CUSTOM_PREFIX) && appFilesDir != null -> {
+                val cachedTf = customChoiceTypefaces[choice]
+                if (cachedTf != null || customChoiceTypefaces.containsKey(choice)) {
+                    cachedTf to customChoiceFamilies[choice]
+                } else {
+                    val fileName = choice.removePrefix(FONT_CUSTOM_PREFIX)
+                    val fontFile = File(File(appFilesDir, "fonts"), fileName)
+                    val tf = if (fontFile.exists()) runCatching { Typeface.createFromFile(fontFile) }.getOrNull() else null
+                    val ff = tf?.let { FontFamily(it) }
+                    customChoiceTypefaces[choice] = tf
+                    customChoiceFamilies[choice] = ff
+                    tf to ff
+                }
+            }
+            else -> null to null
+        }
+    }
+
+    /** 返回目标（按键、角标、编码、候选）的有效字体样式（未单独定制时继承主字体）。 */
+    fun effectiveStyleSpec(target: FontTarget): FontStyleSpec {
+        userFontVersionState.intValue
+        val mainSpec = cachedTargetSpecs[FontTarget.MAIN] ?: FontStyleSpec()
+        if (target == FontTarget.MAIN) return mainSpec
+        val spec = cachedTargetSpecs[target] ?: return mainSpec
+        val choiceInherited = spec.choice == "inherit"
+        val resolvedChoice = if (choiceInherited) mainSpec.choice else spec.choice
+        val defaultsOnly = choiceInherited && spec.sizeScale == 1f && spec.weight == 400 && spec.alpha == 1f
+        return if (defaultsOnly) {
+            mainSpec
+        } else {
+            spec.copy(choice = resolvedChoice)
+        }
+    }
+
+    fun targetFontWeight(spec: FontStyleSpec, fallback: FontWeight = FontWeight.Normal): FontWeight {
+        if (spec.weight != 400) return FontWeight(spec.weight.coerceIn(100, 900))
+        return when (spec.choice) {
+            FONT_BOLD -> FontWeight.Bold
+            FONT_MEDIUM -> FontWeight.Medium
+            FONT_LIGHT -> FontWeight.Light
+            else -> fallback
+        }
+    }
+
+    fun fontFamilyFor(target: FontTarget, fallback: FontFamily = FontFamily.Default): FontFamily {
+        userFontVersionState.intValue
+        val spec = effectiveStyleSpec(target)
+        val dir = if (initialized) filesDir else null
+        return resolveChoice(dir, spec.choice).second ?: _userFontFamily ?: fallback
+    }
+
+    fun typefaceFor(target: FontTarget, fallback: Typeface = Typeface.DEFAULT): Typeface {
+        userFontVersionState.intValue
+        val spec = effectiveStyleSpec(target)
+        val dir = if (initialized) filesDir else null
+        return resolveChoice(dir, spec.choice).first ?: _userTypeface ?: fallback
     }
 
     fun resetTargetStyles(context: Context, vararg targets: FontTarget) {
@@ -167,49 +246,30 @@ object AppFonts {
     }
 
     /** 按键主字 Typeface */
-    val keyTypeface: Typeface get() {
-        userFontVersionState.intValue
-        return _userTypeface ?: _keyTypeface ?: Typeface.DEFAULT
-    }
+    val keyTypeface: Typeface get() = typefaceFor(FontTarget.KEY, _keyTypeface ?: Typeface.DEFAULT)
     /** 按键主字粗体 Typeface（用于编辑键盘方向标签等） */
     val keyFontTypeface: Typeface get() {
         userFontVersionState.intValue
-        val cached = _keyFontTypeface
-        if (cached != null) return cached
-        val created = Typeface.create(keyTypeface, Typeface.BOLD)
-        _keyFontTypeface = created
-        return created
+        val base = keyTypeface
+        return Typeface.create(base, Typeface.BOLD)
     }
-    /** 字根标签 Typeface */
-    val keyLabelTypeface: Typeface get() = _keyLabelTypeface ?: chaiPuaTypeface
+    /** 字根与角标 Typeface */
+    val keyLabelTypeface: Typeface get() = typefaceFor(FontTarget.CORNER, _keyLabelTypeface ?: chaiPuaTypeface)
     /** 候选项 Typeface */
-    val candidateTypeface: Typeface get() {
-        userFontVersionState.intValue
-        return _userTypeface ?: _candidateTypeface ?: Typeface.DEFAULT
-    }
-    /** 注释 Typeface */
-    val commentTypeface: Typeface get() {
-        userFontVersionState.intValue
-        return _userTypeface ?: _commentTypeface ?: Typeface.DEFAULT
-    }
+    val candidateTypeface: Typeface get() = typefaceFor(FontTarget.CANDIDATE, _candidateTypeface ?: Typeface.DEFAULT)
+    /** 注释/编码 Typeface */
+    val commentTypeface: Typeface get() = typefaceFor(FontTarget.COMPOSING, _commentTypeface ?: Typeface.DEFAULT)
 
     /** 按键主字 FontFamily */
-    val keyFontFamily: FontFamily get() {
-        userFontVersionState.intValue
-        return _userFontFamily ?: _keyFontFamily ?: FontFamily.Default
-    }
-    /** 字根标签 FontFamily */
-    val keyLabelFontFamily: FontFamily get() = _keyLabelFontFamily ?: chaiPuaFontFamily
+    val keyFontFamily: FontFamily get() = fontFamilyFor(FontTarget.KEY, _keyFontFamily ?: FontFamily.Default)
+    /** 字根与角标 FontFamily */
+    val keyLabelFontFamily: FontFamily get() = fontFamilyFor(FontTarget.CORNER, _keyLabelFontFamily ?: chaiPuaFontFamily)
+    /** 编码 FontFamily */
+    val composingFontFamily: FontFamily get() = fontFamilyFor(FontTarget.COMPOSING, _commentFontFamily ?: FontFamily.Default)
     /** 候选项 FontFamily */
-    val candidateFontFamily: FontFamily get() {
-        userFontVersionState.intValue
-        return _userFontFamily ?: _candidateFontFamily ?: FontFamily.Default
-    }
+    val candidateFontFamily: FontFamily get() = fontFamilyFor(FontTarget.CANDIDATE, _candidateFontFamily ?: FontFamily.Default)
     /** 注释 FontFamily */
-    val commentFontFamily: FontFamily get() {
-        userFontVersionState.intValue
-        return _userFontFamily ?: _commentFontFamily ?: FontFamily.Default
-    }
+    val commentFontFamily: FontFamily get() = fontFamilyFor(FontTarget.CANDIDATE, _commentFontFamily ?: FontFamily.Default)
 
     fun initialize(context: Context) {
         if (!initialized) {
@@ -223,60 +283,40 @@ object AppFonts {
 
     /** 根据设置中的字体选择更新全局字体缓存并触发界面刷新。 */
     fun applyUserFont(context: Context) {
+        refreshTargetSpecs(context)
         val choice = SettingsPreferences.getKeyboardFontChoice(context)
         applyFontChoice(context.filesDir, choice)
     }
 
-    internal fun applyFontChoice(appFilesDir: File?, choice: String) {
-        when {
-            choice == FONT_SANS -> {
-                _userTypeface = Typeface.SANS_SERIF
-                _userFontFamily = FontFamily.SansSerif
-            }
-            choice == FONT_SERIF -> {
-                _userTypeface = Typeface.SERIF
-                _userFontFamily = FontFamily.Serif
-            }
-            choice == FONT_MONOSPACE -> {
-                _userTypeface = Typeface.MONOSPACE
-                _userFontFamily = FontFamily.Monospace
-            }
-            choice == FONT_NORMAL -> {
-                _userTypeface = Typeface.DEFAULT
-                _userFontFamily = FontFamily.Default
-            }
-            choice == FONT_MEDIUM -> {
-                _userTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-                _userFontFamily = FontFamily.SansSerif
-            }
-            choice == FONT_CONDENSED -> {
-                _userTypeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
-                _userFontFamily = FontFamily.SansSerif
-            }
-            choice == FONT_LIGHT -> {
-                _userTypeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-                _userFontFamily = FontFamily.SansSerif
-            }
-            choice == FONT_ITALIC -> {
-                _userTypeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-                _userFontFamily = FontFamily.Default
-            }
-            choice == FONT_BOLD -> {
-                _userTypeface = Typeface.DEFAULT_BOLD
-                _userFontFamily = FontFamily.Default
-            }
-            choice.startsWith(FONT_CUSTOM_PREFIX) && appFilesDir != null -> {
-                val fileName = choice.removePrefix(FONT_CUSTOM_PREFIX)
-                val fontFile = File(File(appFilesDir, "fonts"), fileName)
-                val tf = if (fontFile.exists()) runCatching { Typeface.createFromFile(fontFile) }.getOrNull() else null
-                _userTypeface = tf
-                _userFontFamily = tf?.let { FontFamily(it) }
-            }
-            else -> {
-                _userTypeface = null
-                _userFontFamily = null
+    fun reload(context: Context) = applyUserFont(context)
+
+    /** 删除已导入的字体文件，并将仍指向该字体的目标重置为默认/继承。 */
+    fun deleteImportedFont(context: Context, choiceOrFileName: String): Boolean {
+        val fileName = choiceOrFileName.removePrefix(FONT_CUSTOM_PREFIX)
+        if (fileName.isBlank()) return false
+        val targetKey = FONT_CUSTOM_PREFIX + fileName
+        val file = File(File(context.filesDir, "fonts"), fileName)
+        val deleted = !file.exists() || file.delete()
+        customChoiceTypefaces.remove(targetKey)
+        customChoiceFamilies.remove(targetKey)
+        FontTarget.entries.forEach { target ->
+            val spec = readTargetStyle(context, target)
+            if (spec.choice == targetKey) {
+                saveTargetStyle(
+                    context,
+                    target,
+                    spec.copy(choice = if (target == FontTarget.MAIN) FONT_SYSTEM else "inherit"),
+                )
             }
         }
+        applyUserFont(context)
+        return deleted
+    }
+
+    internal fun applyFontChoice(appFilesDir: File?, choice: String) {
+        val (tf, ff) = resolveChoice(appFilesDir, choice)
+        _userTypeface = tf
+        _userFontFamily = ff
         _keyFontTypeface = null
         userFontVersionState.intValue++
     }

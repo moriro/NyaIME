@@ -57,6 +57,11 @@ internal fun PluginsMarketTab(onInstalledDetail: (String) -> Unit, storeVersion:
                     selected = plugin.id
                     version = current?.version.orEmpty()
                 }
+                val sourceUrl = plugin.homepage.ifBlank { "https://github.com/Cyletix/CyIME" }
+                val sourceLabel = listOfNotNull(
+                    plugin.author.takeIf { it.isNotBlank() }?.let { "作者：$it" },
+                    if (plugin.homepage.isNotBlank()) "主页" else "来源",
+                ).joinToString(" · ")
                 MarketStoreCard(
                     icon = pluginCategoryIcon(plugin.pluginType),
                     iconContainerColor = colors.first, iconContentColor = colors.second,
@@ -64,6 +69,8 @@ internal fun PluginsMarketTab(onInstalledDetail: (String) -> Unit, storeVersion:
                     metaLine = listOfNotNull(pluginCategoryLabel(plugin.pluginType), current?.version).joinToString(" · "),
                     versions = emptyList(), selectedVersion = "", onSelectVersion = {},
                     onCardClick = open,
+                    sourceLabel = sourceLabel,
+                    sourceUrl = sourceUrl,
                 ) {
                     TextButton(onClick = open, enabled = state.installing != plugin.id) {
                         Text(when {
@@ -109,7 +116,7 @@ private fun PluginMarketDialog(
                 Text(plugin.description)
                 MarketVersionSelector(plugin.versions.map { it.version }, version, select)
                 if (plugin.warning.isNotBlank()) Text(plugin.warning)
-                if (!item.compatible) Text("需要 CyIME ${item.minAppVersion} 或更高版本")
+                if (!item.compatible) Text("需要 NyaIME ${item.minAppVersion} 或更高版本")
                 // 字幕插件随安装包带着，装它不联网；它没有接口和密钥。
                 else if (!item.installed && plugin.id == com.kingzcheung.xime.ui.caption.CaptionPlugin.ID) Text("装好后在键盘菜单里，不用联网。")
                 // 日语插件：轻量版装的时候下载词库和转换引擎，带模型的安装包里本来就有。

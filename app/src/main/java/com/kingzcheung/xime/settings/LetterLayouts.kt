@@ -47,12 +47,14 @@ object LetterLayouts {
 
     /** null keeps the language's own 26 keys; a deleted custom layout falls back the same way. */
     fun chosen(language: InputLanguage): CustomKeyboardLayout? =
-        chosen[language]?.let(CustomKeyboardLayouts::find)?.takeIf(::typable)
+        chosen[language]?.let(CustomKeyboardLayouts::find)?.takeIf { typable(it) && it.appliesToLanguage(language) }
 
-    /** Exactly the letter layouts the Chinese entries offer, plus the one already chosen. */
+    /** Exactly the letter layouts the Chinese entries offer (scoped by targetLanguages), plus the one already chosen. */
     fun choices(entries: List<SchemaInfo>, language: InputLanguage): List<CustomKeyboardLayout> =
         (entries.filter { it.language == InputLanguage.CHINESE }.mapNotNull { CustomKeyboardLayouts.find(it.schemaId) } +
-            listOfNotNull(chosen(language))).filter(::typable).distinctBy { it.id }
+            listOfNotNull(chosen(language)))
+            .filter { typable(it) && it.appliesToLanguage(language) }
+            .distinctBy { it.id }
 
     fun load(context: Context) {
         val prefs = SettingsPreferences.getPrefsPublic(context)

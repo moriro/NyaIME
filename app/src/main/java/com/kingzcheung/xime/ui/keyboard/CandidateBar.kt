@@ -70,6 +70,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.outlined.HighlightOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -778,10 +779,10 @@ fun CandidateBar(
                                         modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                         Icon(
-                                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
                                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                             tint = protectedVisuals.textColor,
-                                            modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                            modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
                                         )
                                     }
                                 }
@@ -818,10 +819,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
                                         contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                         tint = protectedVisuals.textColor,
-                                        modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                        modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
                                     )
                                 }
                             }
@@ -850,10 +851,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
                                         contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                         tint = protectedVisuals.textColor,
-                                        modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current),
+                                        modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
                                     )
                                 }
                             }
@@ -1205,9 +1206,9 @@ fun CandidateBar(
                     KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
                         modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-                            tint = protectedVisuals.textColor, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+                            tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                     }
                 }
             } else if (state !is CandidateBarState.Idle && (candidatePageExpanded || hasAnyMore || isGlidePreview)) {
@@ -1239,9 +1240,9 @@ private fun HideKeyboardButton(
     slotWidth: androidx.compose.ui.unit.Dp?,
 ) {
     KeyboardToolbarButton(onHide, background, modifier = Modifier.testTag("toolbar-hide"), slotWidth = slotWidth) {
-        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardArrowDown,
+        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
-            tint = tint, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current))
+            tint = tint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
     }
 }
 
@@ -1296,14 +1297,20 @@ internal fun ToolbarActionButton(
     val currentClick by rememberUpdatedState(action.onClick)
     BoxWithConstraints(
         modifier.widthIn(min = 36.dp).height(40.dp).inlineQuickActionTarget(action.item.id)
-            .graphicsLayer { alpha = if (inlineEditor?.dragging == action.item.id) 0f else 1f }
+            .graphicsLayer {
+                alpha = when {
+                    inlineEditor?.dragging == action.item.id -> 0f
+                    !action.enabled -> 0.38f
+                    else -> 1f
+                }
+            }
             // 音量光圈画在不裁切的外层：始终正圆、比图标大，宽格也不会被拉成胶囊。
             .then(if (listening) Modifier.microphoneLevelHalo({ voiceLevel }, visuals.accentColor) else Modifier)
             .semantics {
                 selected = action.active
                 if (voiceActive) stateDescription = if (voiceState == RecognitionState.PROCESSING) "正在转录" else "正在聆听，点击结束"
             }
-            .then(if (inlineEditor?.active == true) Modifier else if (pressMenu != null) Modifier.toolbarPressMenu({ currentPressMenu }, pressMenuState, source, pressMenuScope,
+            .then(if (inlineEditor?.active == true || !action.enabled) Modifier else if (pressMenu != null) Modifier.toolbarPressMenu({ currentPressMenu }, pressMenuState, source, pressMenuScope,
                 onLongPress = { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) },
                 onClick = { currentClick() })
             else Modifier.clickable(interactionSource = source, indication = null, onClick = action.onClick)),
@@ -1590,9 +1597,19 @@ private fun PreeditStripRow(text: androidx.compose.ui.text.AnnotatedString, text
             SettingsPreferences.PREEDIT_ALIGN_CENTER -> Alignment.Center
             else -> Alignment.CenterStart
         }) {
-        Text(text, color = textColor, fontSize = sizeSp.sp, maxLines = 1, softWrap = false,
-            overflow = TextOverflow.StartEllipsis, onTextLayout = tap::layout,
-            modifier = tap.textModifier().testTag(if (corrected) "preedit-tab-correction" else "preedit-tab-text"))
+        val composingSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.COMPOSING)
+        Text(
+            text = text,
+            color = textColor.copy(alpha = textColor.alpha * composingSpec.alpha),
+            fontSize = (sizeSp * composingSpec.sizeScale).sp,
+            fontWeight = AppFonts.targetFontWeight(composingSpec),
+            fontFamily = AppFonts.composingFontFamily,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.StartEllipsis,
+            onTextLayout = tap::layout,
+            modifier = tap.textModifier().testTag(if (corrected) "preedit-tab-correction" else "preedit-tab-text"),
+        )
     }
 }
 
@@ -1689,7 +1706,8 @@ fun CandidateItem(
             .padding(horizontal = horizontalPadding, vertical = CANDIDATE_ITEM_VERTICAL_PADDING),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val textSize = fit?.fontSize ?: fontSize
+        val candidateSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CANDIDATE)
+        val textSize = (fit?.fontSize ?: fontSize) * candidateSpec.sizeScale
         val twoLineWidth = fit?.takeIf { it.twoLines }?.textWidth
         val primaryStyle = candidatePrimaryTextStyle(textSize, candidateFontFamily, isSelected).let {
             if (twoLineWidth != null) candidateTwoLineTextStyle(it, textSize) else it
@@ -1741,9 +1759,9 @@ fun CandidateItem(
                 }
             } else Modifier),
             onTextLayout = { textLayout = it },
-            color = if (isSelected) selectedTextColor else textColor,
+            color = (if (isSelected) selectedTextColor else textColor).copy(alpha = candidateSpec.alpha),
             fontSize = textSize,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            fontWeight = AppFonts.targetFontWeight(candidateSpec, if (isSelected) FontWeight.Medium else FontWeight.Normal),
             maxLines = if (twoLineWidth != null) 2 else 1,
             fontFamily = candidateFontFamily,
             style = primaryStyle,
@@ -2129,11 +2147,22 @@ private fun PreeditTab(text: androidx.compose.ui.text.AnnotatedString, textColor
                 right -> Alignment.CenterEnd
                 else -> Alignment.Center
             }) {
+            val composingSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.COMPOSING)
             // 笔画编码自己画，粗细、大小统一（11-23，见 StrokeGlyphInline.kt）。
-            Text(text.withDrawnStrokes(LocalStrokeGlyphDrawing.current), color = textColor, fontSize = size, maxLines = 1, softWrap = false,
+            Text(
+                text = text.withDrawnStrokes(LocalStrokeGlyphDrawing.current),
+                color = textColor.copy(alpha = textColor.alpha * composingSpec.alpha),
+                fontSize = size * composingSpec.sizeScale,
+                fontWeight = AppFonts.targetFontWeight(composingSpec),
+                fontFamily = AppFonts.composingFontFamily,
+                maxLines = 1,
+                softWrap = false,
                 // 长句只露出正在打的结尾。
-                overflow = TextOverflow.StartEllipsis, inlineContent = strokeInlineContent(textColor), onTextLayout = tap::layout,
-                modifier = tap.textModifier().testTag(if (corrected) "preedit-tab-correction" else "preedit-tab-text"))
+                overflow = TextOverflow.StartEllipsis,
+                inlineContent = strokeInlineContent(textColor),
+                onTextLayout = tap::layout,
+                modifier = tap.textModifier().testTag(if (corrected) "preedit-tab-correction" else "preedit-tab-text"),
+            )
         }
         if (notchDp > 0.dp) {
             if (strip) Row(Modifier.width(stripWidth)) {
@@ -2401,10 +2430,16 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
         val annotated = (LocalPreeditToneText.current?.let { plainAnnotated.withSameLengthText(it) } ?: plainAnnotated)
             .withDrawnStrokes(LocalStrokeGlyphDrawing.current)
         val strokeContent = strokeInlineContent(textColor)
-        val textStyle = LocalTextStyle.current.copy(shadow = visuals.textShadow)
-        val preeditFontSize = PreeditStyle.FontSize * LocalKeyboardInputPreferences.current.preeditTextScale
+        val composingSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.COMPOSING)
+        val textStyle = LocalTextStyle.current.copy(
+            shadow = visuals.textShadow,
+            fontFamily = AppFonts.composingFontFamily,
+            fontWeight = AppFonts.targetFontWeight(composingSpec),
+        )
+        val preeditTextColor = textColor.copy(alpha = textColor.alpha * composingSpec.alpha)
+        val preeditFontSize = PreeditStyle.FontSize * LocalKeyboardInputPreferences.current.preeditTextScale * composingSpec.sizeScale
         if (maxLines <= 1) {
-            Text(annotated, color = textColor, fontSize = preeditFontSize, maxLines = 1,
+            Text(annotated, color = preeditTextColor, fontSize = preeditFontSize, maxLines = 1,
                 softWrap = false, style = textStyle, inlineContent = strokeContent, onTextLayout = tap::layout,
                 modifier = Modifier.horizontalScroll(scrollState).then(tap.textModifier()).testTag("candidate-preedit-text"))
         } else {
@@ -2430,7 +2465,7 @@ internal fun PreeditLabel(text: String, visuals: CandidateBarVisuals,
                 }
                 lines.scrollTo(target.coerceIn(0, lines.maxValue))
             }
-            Text(annotated, color = textColor, fontSize = preeditFontSize, lineHeight = lineHeight,
+            Text(annotated, color = preeditTextColor, fontSize = preeditFontSize, lineHeight = lineHeight,
                 softWrap = true, style = textStyle, inlineContent = strokeContent, onTextLayout = { layout = it; tap.layout(it) },
                 modifier = Modifier.padding(vertical = 4.dp)
                     .heightIn(max = with(density) { viewportPx.toDp() })

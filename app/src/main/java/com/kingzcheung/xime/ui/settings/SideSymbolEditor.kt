@@ -174,11 +174,79 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
             else -> Unit
         }
         var editingCode by remember(page) { mutableStateOf(false) }
-        OutlinedButton(
-            onClick = { editingCode = true },
-            modifier = Modifier.testTag("side-symbol-code-btn:${page.key}"),
-        ) {
-            Text("编辑")
+        var choosingPreset by remember(page) { mutableStateOf(false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { editingCode = true },
+                modifier = Modifier.testTag("side-symbol-code-btn:${page.key}"),
+            ) {
+                Text("编辑")
+            }
+            if (page.slots == null) {
+                OutlinedButton(
+                    onClick = {
+                        draft = ""
+                        editingKey = page.key
+                        editingIndex = items(page).size
+                    },
+                    modifier = Modifier.testTag("side-symbol-add-btn:${page.key}"),
+                ) {
+                    Text("新建")
+                }
+            }
+            OutlinedButton(
+                onClick = { choosingPreset = true },
+                modifier = Modifier.testTag("side-symbol-preset-btn:${page.key}"),
+            ) {
+                Text("预设")
+            }
+        }
+        if (choosingPreset) {
+            AlertDialog(
+                onDismissRequest = { choosingPreset = false },
+                title = { Text("${sideSymbolPageLabel(page)}预设") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                reset()
+                                choosingPreset = false
+                            },
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("NyaIME 默认", style = MaterialTheme.typography.titleSmall)
+                                Text("恢复系统默认符号栏", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (page == SideSymbolTarget.NUMBER) {
+                            val numPresets = listOf(
+                                "常用运算符号" to listOf("+", "-", "*", "/", "=", "%", ".", ","),
+                                "编程与分隔符" to listOf(":", ";", "/", "\\", "_", "-", "=", "#"),
+                            )
+                            numPresets.forEach { (presetName, presetSymbols) ->
+                                androidx.compose.material3.Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().clickable {
+                                        save(page, presetSymbols)
+                                        choosingPreset = false
+                                    },
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(presetName, style = MaterialTheme.typography.titleSmall)
+                                        Text(presetSymbols.joinToString("  "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { choosingPreset = false }) { Text("关闭") }
+                },
+            )
         }
         if (editingCode) {
             val initialCode = remember(page, lists) {
@@ -206,13 +274,13 @@ internal fun SideSymbolEditor(target: SideSymbolTarget, onResetReady: ((() -> Un
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedTextField(
-                            value = codeText,
-                            onValueChange = { codeText = it },
-                            textStyle = TextStyle(fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.codeFontFamily),
-                            minLines = 6,
-                            maxLines = 14,
-                            modifier = Modifier.fillMaxWidth().testTag("side-symbol-code-input"),
+                        NumberedSearchableEditor(
+                            text = codeText,
+                            onTextChange = { codeText = it },
+                            editable = true,
+                            isYaml = false,
+                            placeholderQuery = "搜索序号或符号…",
+                            modifier = Modifier.fillMaxWidth().height(240.dp).testTag("side-symbol-code-input"),
                         )
                     }
                 },

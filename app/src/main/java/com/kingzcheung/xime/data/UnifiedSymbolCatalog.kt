@@ -15,12 +15,12 @@ data class UnifiedSymbolTab(
     val kind: UnifiedTabKind,
     val preserveWidth: Boolean = false,
     val sections: List<SymbolSection> = emptyList(),
-    val perLine: Int = 0,
+    val perLine: Int = CustomSymbolTabs.DEFAULT_PER_LINE,
 )
 
 /**
  * 统一符号与表情面板的内置分类目录与长按变体表。
- * 分类顺序：最近、Emoji、颜文字、En、Σ、中、日、韩，后接用户自定义分类。
+ * 分类顺序：最近、Emoji、颜文字、En、Σ、东亚、图形，后接用户自定义分类。
  */
 object UnifiedSymbolCatalog {
     const val TAB_RECENT = "recent"
@@ -28,9 +28,8 @@ object UnifiedSymbolCatalog {
     const val TAB_KAOMOJI = "kaomoji"
     const val TAB_EN = "en"
     const val TAB_MATH = "math"
-    const val TAB_ZH = "zh"
-    const val TAB_JA = "ja"
-    const val TAB_KO = "ko"
+    const val TAB_CJK = "cjk"
+    const val TAB_SHAPES = "shapes"
 
     private fun byId(id: String): List<String> =
         SymbolData.categories.firstOrNull { it.id == id }?.symbols.orEmpty()
@@ -85,6 +84,7 @@ object UnifiedSymbolCatalog {
         val circled = byId("circledChinese")
 
         val korean = byId("koreanSymbols")
+        val boxDrawing = byId("boxDrawingSymbols")
 
         listOf(
             UnifiedSymbolTab(
@@ -92,18 +92,21 @@ object UnifiedSymbolCatalog {
                 title = "最近",
                 label = "",
                 kind = UnifiedTabKind.RECENT,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
             ),
             UnifiedSymbolTab(
                 id = TAB_EMOJI,
                 title = "Emoji",
                 label = "",
                 kind = UnifiedTabKind.EMOJI,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
             ),
             UnifiedSymbolTab(
                 id = TAB_KAOMOJI,
                 title = "颜文字",
                 label = "^_^",
                 kind = UnifiedTabKind.KAOMOJI,
+                perLine = 4,
             ),
             UnifiedSymbolTab(
                 id = TAB_EN,
@@ -111,6 +114,7 @@ object UnifiedSymbolCatalog {
                 label = "En",
                 kind = UnifiedTabKind.SYMBOLS,
                 preserveWidth = true,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
                 sections = listOf(
                     SymbolSection("常用", entriesOf(enCommon)),
                     SymbolSection("标点与扩展", entriesOf(enRest)),
@@ -125,72 +129,86 @@ object UnifiedSymbolCatalog {
                 label = "Σ",
                 kind = UnifiedTabKind.SYMBOLS,
                 preserveWidth = true,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
                 sections = listOf(
                     SymbolSection("数字", entriesOf(mathDigits)),
                     SymbolSection("常用运算", entriesOf(mathBasic)),
                     SymbolSection("数学与集合", entriesOf(mathRest)),
                     SymbolSection("希腊字母", entriesOf(greek)),
                     SymbolSection("上下标", entriesOf(supSub)),
-                    SymbolSection("箭头", entriesOf(arrows)),
                     SymbolSection("序号数字", entriesOf(numbers)),
                     SymbolSection("计量单位", entriesOf(units)),
                 ),
             ),
             UnifiedSymbolTab(
-                id = TAB_ZH,
-                title = "中",
+                id = TAB_CJK,
+                title = "东亚",
                 label = "中",
                 kind = UnifiedTabKind.SYMBOLS,
                 preserveWidth = false,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
                 sections = listOf(
                     SymbolSection("中文标点", entriesOf(zhCommon)),
                     SymbolSection("括号与扩展", entriesOf(zhRest)),
                     SymbolSection("拼音与注音", entriesOf(pinyin)),
-                    SymbolSection("图形与装饰", entriesOf(graphic)),
-                    SymbolSection("星座", entriesOf(zodiac)),
-                ),
-            ),
-            UnifiedSymbolTab(
-                id = TAB_JA,
-                title = "日",
-                label = "日",
-                kind = UnifiedTabKind.SYMBOLS,
-                preserveWidth = true,
-                sections = listOf(
                     SymbolSection("日文符号", entriesOf(jaPunct)),
                     SymbolSection("平假名", entriesOf(hiragana)),
                     SymbolSection("片假名", entriesOf(katakana)),
                     SymbolSection("带圈文字", entriesOf(circled)),
+                    SymbolSection("韩文字母", entriesOf(korean)),
                 ),
             ),
             UnifiedSymbolTab(
-                id = TAB_KO,
-                title = "韩",
-                label = "한",
+                id = TAB_SHAPES,
+                title = "图形",
+                label = "❖",
                 kind = UnifiedTabKind.SYMBOLS,
                 preserveWidth = true,
+                perLine = CustomSymbolTabs.DEFAULT_PER_LINE,
                 sections = listOf(
-                    SymbolSection("韩文字母", entriesOf(korean)),
+                    SymbolSection("箭头", entriesOf(arrows)),
+                    SymbolSection("制表符", entriesOf(boxDrawing)),
+                    SymbolSection("图形与装饰", entriesOf(graphic)),
+                    SymbolSection("星座", entriesOf(zodiac)),
                 ),
             ),
         )
     }
 
+    val builtInIds: Set<String> by lazy { builtInTabs.map { it.id }.toSet() }
+
+    fun isBuiltInId(id: String): Boolean = id in builtInIds
+
     fun allTabs(
         customTabs: List<CustomSymbolTab>,
         tabOrder: List<String> = emptyList(),
     ): List<UnifiedSymbolTab> {
-        val combined = builtInTabs + customTabs.map { custom ->
-            UnifiedSymbolTab(
-                id = custom.id,
-                title = custom.title,
-                label = custom.icon,
-                kind = UnifiedTabKind.CUSTOM,
-                preserveWidth = true,
-                sections = custom.sections,
-                perLine = custom.perLine,
+        val overrides = customTabs.associateBy { it.id }
+        val builtInsWithOverrides = builtInTabs.map { base ->
+            val ov = overrides[base.id] ?: return@map base
+            val nextKind = if (ov.sections.isNotEmpty() && base.kind != UnifiedTabKind.RECENT) UnifiedTabKind.SYMBOLS else base.kind
+            base.copy(
+                title = ov.title,
+                label = ov.icon,
+                kind = nextKind,
+                sections = ov.sections,
+                perLine = ov.perLine,
             )
         }
+        val extraCustoms = customTabs
+            .filterNot { it.id in builtInIds }
+            .map { custom ->
+                UnifiedSymbolTab(
+                    id = custom.id,
+                    title = custom.title,
+                    label = custom.icon,
+                    kind = UnifiedTabKind.CUSTOM,
+                    preserveWidth = true,
+                    sections = custom.sections,
+                    perLine = custom.perLine,
+                )
+            }
+        val combined = builtInsWithOverrides + extraCustoms
         if (tabOrder.isEmpty()) return combined
         val byId = combined.associateBy { it.id }
         val ordered = mutableListOf<UnifiedSymbolTab>()
@@ -218,15 +236,25 @@ object UnifiedSymbolCatalog {
         RecentUsageStore.get(context, RecentUsageStore.KEY_RECENT_SYMBOLS)
     }
 
-    fun exportTabCode(tab: UnifiedSymbolTab): String? {
-        val sections = when (tab.kind) {
-            UnifiedTabKind.SYMBOLS, UnifiedTabKind.CUSTOM -> tab.sections
-            UnifiedTabKind.KAOMOJI -> KaomojiData.categories.map { cat ->
+    fun exportTabCode(tab: UnifiedSymbolTab): String {
+        val sections = when {
+            tab.sections.isNotEmpty() -> tab.sections
+            tab.kind == UnifiedTabKind.KAOMOJI -> KaomojiData.categories.map { cat ->
                 SymbolSection(cat.name, cat.faces.map { SymbolEntry(it) }, wide = true)
             }
-            else -> return null
+            tab.kind == UnifiedTabKind.EMOJI -> EmojiData.drawableCategoriesFast().map { cat ->
+                SymbolSection(cat.name, cat.emojis.map { SymbolEntry(it) })
+            }
+            tab.kind == UnifiedTabKind.RECENT -> listOf(
+                SymbolSection("置顶常用符号", entriesOf(listOf("，", "。", "？", "！", "、", "（", "）", "《", "》", "——"))),
+            )
+            else -> emptyList()
         }
-        val perLine = if (tab.kind == UnifiedTabKind.KAOMOJI && tab.perLine == 0) 4 else tab.perLine
+        val perLine = when {
+            tab.perLine > 0 -> tab.perLine
+            tab.kind == UnifiedTabKind.KAOMOJI -> 4
+            else -> CustomSymbolTabs.DEFAULT_PER_LINE
+        }
         return CustomSymbolTabs.formatTabCode(tab.title, tab.label.ifBlank { tab.title.take(2) }, sections, perLine)
     }
 

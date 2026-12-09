@@ -168,6 +168,8 @@ fun KeyButton(
     shadowShapeRadius: Dp = 8.dp,
     /** 手势由外层接管时（符号键按住当 Ctrl），按下的样子由外层给。 */
     externalPressed: Boolean = false,
+    icon: Painter? = null,
+    iconSizeDp: Float = KeyboardKeyMetrics.FunctionIconSize.value,
 ) {
     var ownPressed by remember { mutableStateOf(false) }
     val isPressed = ownPressed || externalPressed
@@ -177,6 +179,8 @@ fun KeyButton(
     val view = LocalView.current
     val keyFontFamily = AppFonts.keyFontFamily
     val keyLabelFontFamily = AppFonts.keyLabelFontFamily
+    val keyStyleSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.KEY)
+    val cornerStyleSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CORNER)
     // 组合时只读这个值；rememberUpdatedState 每次都写进新对象，组合时读它会自己让自己失效、一直重组。
     val keyActions = KeyGestureActions(
         text = text,
@@ -254,44 +258,84 @@ fun KeyButton(
                 ?: KeyboardKeyMetrics.LabelSize.value,
             maxWidth.value, maxHeight.value, density.fontScale,
             LocalKeyboardInputPreferences.current.keyTextScale)
+        val keyWidth = maxWidth
         val keyHeight = maxHeight
         Box(Modifier.fillMaxSize().graphicsLayer {
             alpha = 1f - (flickPreview?.progress ?: 0f)
         }, contentAlignment = Alignment.Center) {
-            Text(
-                text = punctuationKeyLabel(text),
-                modifier = Modifier.fillMaxWidth().offset(y = if (!swipeText.isNullOrEmpty() && keyHeight >= 40.dp) 2.dp else 0.dp),
-                color = textColor,
-                fontSize = labelSize.sp,
-                lineHeight = (labelSize * 1.2f).sp,
-                fontWeight = if (text.length > 2) FontWeight.Medium else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                fontFamily = keyFontFamily
-            )
-
-            if (flickPreview?.fromTop != true && !swipeText.isNullOrEmpty() && swipeText != badgeText) {
-                val displayText = if (swipeText.length <= 4) swipeText else swipeText.take(4)
+            if (icon != null) {
+                Icon(
+                    painter = icon,
+                    contentDescription = text.ifEmpty { null },
+                    tint = textColor.copy(alpha = textColor.alpha * keyStyleSpec.alpha),
+                    modifier = Modifier.size(keyIconSizeDp(keyWidth.value, keyHeight.value, iconSizeDp).dp),
+                )
+            } else {
                 Text(
-                    text = punctuationKeyLabel(displayText),
-                    color = keyHintColor(textColor, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                    fontSize = hintSize.sp,
-                    lineHeight = (hintSize * 1.2f).sp,
-                    fontWeight = FontWeight.Normal,
+                    text = punctuationKeyLabel(text),
+                    modifier = Modifier.fillMaxWidth().offset(y = if (!swipeText.isNullOrEmpty() && keyHeight >= 40.dp) 2.dp else 0.dp),
+                    color = textColor.copy(alpha = textColor.alpha * keyStyleSpec.alpha),
+                    fontSize = (labelSize * keyStyleSpec.sizeScale).sp,
+                    lineHeight = (labelSize * keyStyleSpec.sizeScale * 1.2f).sp,
+                    fontWeight = AppFonts.targetFontWeight(keyStyleSpec, if (text.length > 2) FontWeight.Medium else FontWeight.Normal),
                     textAlign = TextAlign.Center,
                     maxLines = 1,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
-                    fontFamily = keyLabelFontFamily
+                    fontFamily = keyFontFamily
                 )
             }
 
+            val keyInputPrefs = LocalKeyboardInputPreferences.current
+            if (keyInputPrefs.cornerBadgeEnabled && keyInputPrefs.symbolBadgeStyle != SymbolBadgeStyle.NONE &&
+                flickPreview?.fromTop != true && !swipeText.isNullOrEmpty() && swipeText != badgeText
+            ) {
+                val displayText = if (swipeText.length <= 4) swipeText else swipeText.take(4)
+                val cornerColor = keyHintColor(textColor, frostedGlass, 0.5f, keyInputPrefs.cornerHintOpacity)
+                when (keyInputPrefs.symbolBadgeStyle) {
+                    SymbolBadgeStyle.DOT -> Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 4.dp, end = 5.dp)
+                            .size(3.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(cornerColor.copy(alpha = cornerColor.alpha * cornerStyleSpec.alpha)),
+                    )
+                    SymbolBadgeStyle.ELLIPSIS -> Text(
+                        text = "…",
+                        color = cornerColor.copy(alpha = cornerColor.alpha * cornerStyleSpec.alpha),
+                        fontSize = (hintSize * cornerStyleSpec.sizeScale).sp,
+                        lineHeight = (hintSize * cornerStyleSpec.sizeScale * 1.2f).sp,
+                        fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Normal),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
+                        fontFamily = keyLabelFontFamily
+                    )
+                    SymbolBadgeStyle.CONTENT -> {
+                        val shown = formatCornerBadgeLabel(punctuationKeyLabel(displayText), keyInputPrefs.cornerBadgeLimitWidth)
+                        if (shown.isNotEmpty()) Text(
+                            text = shown,
+                            color = cornerColor.copy(alpha = cornerColor.alpha * cornerStyleSpec.alpha),
+                            fontSize = (hintSize * cornerStyleSpec.sizeScale).sp,
+                            lineHeight = (hintSize * cornerStyleSpec.sizeScale * 1.2f).sp,
+                            fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Normal),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
+                            fontFamily = keyLabelFontFamily
+                        )
+                    }
+                    SymbolBadgeStyle.NONE -> Unit
+                }
+            }
+
             if (badgeText != null && !(flickPreview?.fromTop == true && flickPreview?.text == badgeText)) {
+                val badgeColor = keyHintColor(textColor, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity)
                 Text(
                     text = badgeText,
-                    color = keyHintColor(textColor, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                    fontSize = (10f * hintScale).sp,
-                    lineHeight = (12f * hintScale).sp,
-                    fontWeight = FontWeight.Normal,
+                    color = badgeColor.copy(alpha = badgeColor.alpha * cornerStyleSpec.alpha),
+                    fontSize = (10f * hintScale * cornerStyleSpec.sizeScale).sp,
+                    lineHeight = (12f * hintScale * cornerStyleSpec.sizeScale).sp,
+                    fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Normal),
                     textAlign = TextAlign.End,
                     maxLines = 1,
                     modifier = Modifier
@@ -418,13 +462,17 @@ fun SwipeableKeyButton(
     val fourteenSingle = LocalFourteenKeyLayout.current && inputPreferences.fourteenLetterSwipe &&
         text.length == 1 && text[0].lowercaseChar() in 'a'..'z'
     val crossFlickActive = inputPreferences.crossFlickInput && !inputPreferences.octaFlickInput &&
-        inputPreferences.symbolInputMode == SymbolInputMode.SWIPE_UP &&
+        symbolInputMode == SymbolInputMode.SWIPE_UP &&
         !LocalLetterGlide.current && LocalT9GlideKeys.current == null &&
         (!swipeLeftText.isNullOrEmpty() || !swipeRightText.isNullOrEmpty() || !swipeText.isNullOrEmpty() || !swipeDownText.isNullOrEmpty() || !symbolInputText.isNullOrEmpty() || !symbolInputDownText.isNullOrEmpty())
     val octaFlickActive = inputPreferences.octaFlickInput &&
-        inputPreferences.symbolInputMode == SymbolInputMode.SWIPE_UP &&
+        symbolInputMode == SymbolInputMode.SWIPE_UP &&
         !LocalLetterGlide.current && LocalT9GlideKeys.current == null &&
         (!swipeLeftText.isNullOrEmpty() || !swipeRightText.isNullOrEmpty() || !swipeText.isNullOrEmpty() || !swipeDownText.isNullOrEmpty() || !symbolInputText.isNullOrEmpty() || !symbolInputDownText.isNullOrEmpty() || customLongPressSymbols.isNotEmpty())
+    val leftRightFlickActive = inputPreferences.leftRightFlickInput && !crossFlickActive && !octaFlickActive &&
+        symbolInputMode == SymbolInputMode.SWIPE_UP &&
+        !LocalLetterGlide.current && LocalT9GlideKeys.current == null &&
+        (!swipeLeftText.isNullOrEmpty() || !swipeRightText.isNullOrEmpty() || onSwipeLeft != null || onSwipeRight != null)
     var octaDirection by remember { mutableStateOf(OctaFlickDirection.TAP) }
     val discKey = (inputPreferences.flickDirectionDisc && (flick != null || letters != null || fourteenSingle || crossFlickActive)) ||
         (inputPreferences.octaFlickDisc && octaFlickActive)
@@ -465,15 +513,17 @@ fun SwipeableKeyButton(
     // 「上下滑输入符号」关着时（用户 11-14：关了提示还能滑出符号，要能真关）：直接上屏的角标不接上下滑、也不接长按。
     // 用户给字母设的上下滑动作（撤销、复制这类）和功能键的滑动不是角标，照旧。
     val inputActions = LocalKeyboardInputActions.current
-    val cornerSymbols = inputPreferences.cornerSymbolInput
+    val cornerSymbols = inputPreferences.cornerSymbolInput &&
+        (symbolInputMode != SymbolInputMode.NONE || keepSymbolSwipeOnLongPress)
+    val verticalCornerSuppressed = !cornerSymbols || (leftRightFlickActive && !keepSymbolSwipeOnLongPress)
     val upSymbol = symbolInputText?.takeIf { it.isNotEmpty() }
     val downSymbol = symbolInputDownText?.takeIf { it.isNotEmpty() }
     // 滑不出来的角标也不画（用户 11-16：功能关了还显示上下角标）。用户给这个字母设了动作的那一角照画动作名。
     // 只是不画，「上方/下方角标提示」存的值不动，功能打开后照原来的显示。
-    val boundCorners = if (cornerSymbols || letterGroup?.length != 1) null to null
+    val boundCorners = if (!verticalCornerSuppressed || letterGroup?.length != 1) null to null
         else letterSwipeCornerLabels(letterGroup.lowercase())
-    val upCornerOff = !cornerSymbols && upSymbol != null && boundCorners.first == null
-    val downCornerOff = !cornerSymbols && downSymbol != null && boundCorners.second == null
+    val upCornerOff = verticalCornerSuppressed && upSymbol != null && boundCorners.first == null
+    val downCornerOff = verticalCornerSuppressed && downSymbol != null && boundCorners.second == null
     val upCornerLabel = (swipeUpKeyLabel ?: swipeText)?.takeUnless { upCornerOff }
         ?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel)
     val downCornerLabel = swipeDownKeyLabel?.takeUnless { reserveDragForGlide && !letterGlideOwnsDrag || downCornerOff }
@@ -488,8 +538,8 @@ fun SwipeableKeyButton(
             }
         }
     }
-    val keyOnSwipe = wrapActionCallback(onSwipe.takeUnless { !cornerSymbols && upSymbol != null })
-    val keyOnSwipeDown = wrapActionCallback(onSwipeDown.takeUnless { !cornerSymbols && downSymbol != null })
+    val keyOnSwipe = wrapActionCallback(onSwipe.takeUnless { verticalCornerSuppressed && upSymbol != null && boundCorners.first == null })
+    val keyOnSwipeDown = wrapActionCallback(onSwipeDown.takeUnless { verticalCornerSuppressed && downSymbol != null && boundCorners.second == null })
     val wrappedLongPressSelect = wrapActionCallback(onLongPressSelect)
     // 角标提示关着时键上不画角标，滑动时照样提示要输入的符号（用户 11-14：长按有提示，上下滑没有）。
     val upHint = swipeText?.takeIf { it.isNotEmpty() } ?: upSymbol?.takeIf { keyOnSwipe != null }
@@ -660,7 +710,11 @@ fun SwipeableKeyButton(
         onRight = letters?.let { { onLetterSelection?.invoke(it.second); Unit } } ?: onSwipeRight,
         rightText = letters?.second?.let { if (inputPreferences.uppercaseKeyLabels) it.uppercase() else it }
             ?: swipeRightText?.let(com.kingzcheung.xime.settings.KeySymbolConfigCodec::displayLabel),
-        horizontalThresholdDp = if (letters != null || anyWheelActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else 50f,
+        horizontalThresholdDp = when {
+            letters != null || anyWheelActive -> normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp)
+            leftRightFlickActive -> normalizeSymbolSwipeDistance(inputPreferences.symbolSwipeDp)
+            else -> 50f
+        },
         // 上下滑输入符号要滑多远（#426，默认 50dp 和原来一样）；拂动键（上面那支）照旧用拂动距离。
         verticalThresholdDp = if (anyWheelActive) normalizeLetterSwipeDistance(inputPreferences.fourteenLetterSwipeDp) else normalizeSymbolSwipeDistance(inputPreferences.symbolSwipeDp),
         reserveHorizontalSwipe = letters != null || anyWheelActive || onSwipeLeft != null || onSwipeRight != null,
@@ -681,8 +735,8 @@ fun SwipeableKeyButton(
         longPressTimeoutMillis = longPressTimeoutMillis,
         onLongPressFeedback = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) },
     ).let { actions ->
-        // 「上下滑输入符号」关着或处于十字/米字拂动模式：长按不出角标气泡。
-        if (!cornerSymbols || anyWheelActive) actions
+        // 「上下滑输入符号」关着、选择「无」手势或处于十字/米字拂动模式：长按不出角标气泡。
+        if (!cornerSymbols || anyWheelActive || (symbolInputMode == SymbolInputMode.NONE && !keepSymbolSwipeOnLongPress)) actions
         else if (longPressMenuFirst && !longPressItems.isNullOrEmpty()) actions
         // 26 键滑行开着时字母键的滑动给了滑行：长按弹出上下左右与扩展符号，挪过去松手选。
         else if (letterGlideOwnsDrag) actions.withGlideCornerMenu(symbolInputText, symbolInputDownText,
@@ -810,7 +864,7 @@ fun SwipeableKeyButton(
     // 九键数字键换成它代表的字母的用途，左上角写数字（用户 11-03）。
     // 俄、韩语键盘按位置换成 26 键的字母（ЙЦУКЕН 的 с 是 Ctrl+C）；ñ、х 这类没有对应字母的键不换键面。
     val ctrlLetter = (ctrlShortcutLetter ?: shiftLetters?.singleOrNull()?.let { shiftTargets?.ctrlLetter(it) })
-        ?.takeIf { shiftTargets?.ctrlFaces == true }
+        ?.takeIf { shiftTargets?.ctrlFaces == true || shiftTargets?.altFaces == true }
     // 从 0 起渐变：14 键这时才拆成单字母键，新键也要渐变出来，不能一出现就是快捷键键面。
     val ctrlFade = remember { androidx.compose.animation.core.Animatable(0f) }
     androidx.compose.runtime.LaunchedEffect(ctrlLetter != null) {
@@ -847,6 +901,8 @@ fun SwipeableKeyButton(
     val keyClipShape = remember(keyCornerRadius, hexagonal) { if (hexagonal) HexagonShape else RoundedCornerShape(keyCornerRadius) }
     val keyLabelFontFamily = AppFonts.keyLabelFontFamily
     val keyFontFamily = AppFonts.keyFontFamily
+    val keyStyleSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.KEY)
+    val cornerStyleSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CORNER)
 
     BoxWithConstraints(
         modifier = modifier
@@ -953,12 +1009,12 @@ fun SwipeableKeyButton(
                     } else {
                         Text(
                             text = customLayoutLabel(customLayout, punctuationKeyLabel(text), glassLabelSurface ?: resolvedBackground, customAccent, textColor),
-                            color = resolvedText,
-                            fontSize = labelSize.sp,
-                            fontWeight = if (text.length > 2) FontWeight.Medium else FontWeight.Normal,
+                            color = resolvedText.copy(alpha = resolvedText.alpha * keyStyleSpec.alpha),
+                            fontSize = (labelSize * keyStyleSpec.sizeScale).sp,
+                            fontWeight = AppFonts.targetFontWeight(keyStyleSpec, if (text.length > 2) FontWeight.Medium else FontWeight.Normal),
                             textAlign = TextAlign.Start,
                             maxLines = 1,
-                            lineHeight = (labelSize * 1.2f).sp,
+                            lineHeight = (labelSize * keyStyleSpec.sizeScale * 1.2f).sp,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(top = 2.dp, start = 4.dp),
@@ -999,7 +1055,7 @@ fun SwipeableKeyButton(
                             ) {
                                 val displayText = if (swipeDownHint.length <= 12) swipeDownHint else swipeDownHint.take(12)
                                 Text(
-                                    text = punctuationKeyLabel(displayText),
+                                    text = formatCornerBadgeLabel(punctuationKeyLabel(displayText), inputPreferences.cornerBadgeLimitWidth),
                                     color = keyHintColor(resolvedText, frostedGlass, 0.7f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
                                     fontSize = adjustedFontSize,
                                     fontWeight = FontWeight.Medium,
@@ -1021,8 +1077,12 @@ fun SwipeableKeyButton(
                         modifier = Modifier.size(mainIconSize)
                     )
                 } else {
-                    val showCrossHints = inputPreferences.crossCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
-                    val showOctaHints = inputPreferences.octaCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
+                    val showCrossHints = inputPreferences.cornerBadgeEnabled &&
+                        inputPreferences.symbolBadgeStyle != SymbolBadgeStyle.NONE &&
+                        inputPreferences.crossCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
+                    val showOctaHints = inputPreferences.cornerBadgeEnabled &&
+                        inputPreferences.symbolBadgeStyle != SymbolBadgeStyle.NONE &&
+                        inputPreferences.octaCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
                     val wheelCenterScale = when {
                         showOctaHints -> 0.80f
                         showCrossHints -> 0.88f
@@ -1048,10 +1108,10 @@ fun SwipeableKeyButton(
                             .then(if (dpCornerLayout != null) Modifier
                                 .height((dpCornerLayout.letterSp * 1.2f * density.fontScale).dp)
                                 .clipToBounds().wrapContentHeight(unbounded = true) else Modifier),
-                        color = resolvedText,
-                        fontSize = mainFontSp.sp,
-                        lineHeight = (mainFontSp * 1.2f).sp,
-                        fontWeight = if (text.length > 2) FontWeight.Medium else FontWeight.Normal,
+                        color = resolvedText.copy(alpha = resolvedText.alpha * keyStyleSpec.alpha),
+                        fontSize = (mainFontSp * keyStyleSpec.sizeScale).sp,
+                        lineHeight = (mainFontSp * keyStyleSpec.sizeScale * 1.2f).sp,
+                        fontWeight = AppFonts.targetFontWeight(keyStyleSpec, if (text.length > 2) FontWeight.Medium else FontWeight.Normal),
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         fontFamily = keyFontFamily
@@ -1063,62 +1123,120 @@ fun SwipeableKeyButton(
                 val boxFullWidth = inputPreferences.fullWidthCharBox
                 val boxOpacity = inputPreferences.fullWidthCharBoxOpacity.coerceIn(0f, 1f)
                 val hintColorUp = keyHintColor(resolvedText, frostedGlass, 0.6f, inputPreferences.cornerHintOpacity)
+                    .let { it.copy(alpha = it.alpha * cornerStyleSpec.alpha) }
                 val hintColorDown = keyHintColor(resolvedText, frostedGlass, 0.5f, inputPreferences.cornerHintOpacity)
-                val showCrossHints = inputPreferences.crossCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
-                val showOctaHints = inputPreferences.octaCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
+                    .let { it.copy(alpha = it.alpha * cornerStyleSpec.alpha) }
+                val scaledSwipeFontSize = (effectiveSwipeFontSize.value * cornerStyleSpec.sizeScale).sp
+                val cornerEnabled = inputPreferences.cornerBadgeEnabled
+                val badgeStyle = inputPreferences.symbolBadgeStyle
+                val limitBadgeWidth = inputPreferences.cornerBadgeLimitWidth
+                val showCrossHints = cornerEnabled && inputPreferences.crossCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
+                val showOctaHints = cornerEnabled && inputPreferences.octaCornerHints && !dpHidesCorners && hintsVisible && flickPreview == null
                 val wheelCornerMode = showCrossHints || showOctaHints
-                if (!wheelCornerMode && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != true && !upCornerLabel.isNullOrEmpty() && upCornerLabel != badgeText) {
-                    val rawUp = (swipeUpKeyLabel ?: swipeText).orEmpty()
-                    val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawUp)
-                    val shown = punctuationKeyLabel(upCornerLabel)
-                    val fadeLong = !isAction && shown.length > 3
-                    val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                    Text(
-                        text = shown,
-                        color = hintColorUp,
-                        fontSize = effectiveSwipeFontSize,
-                        lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = if (fadeLong) TextAlign.Start else TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 2.dp, end = 5.dp)
-                            .then(if (fadeLong) Modifier.widthIn(max = (keyWidthDp * 0.65f).dp.coerceAtLeast(20.dp)).trailingFadeOut() else Modifier)
-                            .then(if (wrapBox) Modifier.border(0.7.dp, hintColorUp.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
-                        fontFamily = keyLabelFontFamily
-                    )
+                if (cornerEnabled && badgeStyle != SymbolBadgeStyle.NONE && !wheelCornerMode && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != true && !upCornerLabel.isNullOrEmpty() && upCornerLabel != badgeText) {
+                    when (badgeStyle) {
+                        SymbolBadgeStyle.DOT -> Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 5.dp)
+                                .size(3.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(hintColorUp.copy(alpha = 0.78f))
+                        )
+                        SymbolBadgeStyle.ELLIPSIS -> Text(
+                            text = "…",
+                            color = hintColorUp,
+                            fontSize = scaledSwipeFontSize,
+                            lineHeight = (scaledSwipeFontSize.value * 1.2f).sp,
+                            fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Medium),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
+                            fontFamily = keyLabelFontFamily
+                        )
+                        SymbolBadgeStyle.CONTENT -> {
+                            val rawUp = (swipeUpKeyLabel ?: swipeText).orEmpty()
+                            val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawUp)
+                            val shown = formatCornerBadgeLabel(punctuationKeyLabel(upCornerLabel), limitBadgeWidth)
+                            if (shown.isNotEmpty()) {
+                                val fadeLong = !isAction && shown.length > 3
+                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
+                                Text(
+                                    text = shown,
+                                    color = hintColorUp,
+                                    fontSize = scaledSwipeFontSize,
+                                    lineHeight = (scaledSwipeFontSize.value * 1.2f).sp,
+                                    fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Medium),
+                                    textAlign = if (fadeLong) TextAlign.Start else TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 2.dp, end = 5.dp)
+                                        .then(if (fadeLong) Modifier.widthIn(max = (keyWidthDp * 0.65f).dp.coerceAtLeast(20.dp)).trailingFadeOut() else Modifier)
+                                        .then(if (wrapBox) Modifier.border(0.7.dp, hintColorUp.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
+                                    fontFamily = keyLabelFontFamily
+                                )
+                            }
+                        }
+                        SymbolBadgeStyle.NONE -> Unit
+                    }
                 }
 
-                if (!wheelCornerMode && downLine == null && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != false && !downCornerLabel.isNullOrEmpty()) {
-                    val rawDown = swipeDownKeyLabel.orEmpty()
-                    val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawDown)
-                    val shown = punctuationKeyLabel(downCornerLabel)
-                    val fadeLong = !isAction && shown.length > 3
-                    val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                    Text(
-                        text = shown,
-                        color = hintColorDown,
-                        fontSize = effectiveSwipeFontSize,
-                        lineHeight = (effectiveSwipeFontSize.value * 1.2f).sp,
-                        fontWeight = FontWeight.Normal,
-                        textAlign = if (fadeLong) TextAlign.Start else TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 5.dp, bottom = 2.dp)
-                            .then(if (fadeLong) Modifier.widthIn(max = (keyWidthDp * 0.65f).dp.coerceAtLeast(20.dp)).trailingFadeOut() else Modifier)
-                            .then(if (wrapBox) Modifier.border(0.7.dp, hintColorDown.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
-                        fontFamily = keyLabelFontFamily
-                    )
+                if (cornerEnabled && badgeStyle != SymbolBadgeStyle.NONE && !wheelCornerMode && downLine == null && hintsVisible && !dpHidesCorners && flickPreview?.fromTop != false && !downCornerLabel.isNullOrEmpty()) {
+                    when (badgeStyle) {
+                        SymbolBadgeStyle.DOT -> Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 5.dp, bottom = 4.dp)
+                                .size(3.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(hintColorDown.copy(alpha = 0.78f))
+                        )
+                        SymbolBadgeStyle.ELLIPSIS -> Text(
+                            text = "…",
+                            color = hintColorDown,
+                            fontSize = scaledSwipeFontSize,
+                            lineHeight = (scaledSwipeFontSize.value * 1.2f).sp,
+                            fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Normal),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 2.dp),
+                            fontFamily = keyLabelFontFamily
+                        )
+                        SymbolBadgeStyle.CONTENT -> {
+                            val rawDown = swipeDownKeyLabel.orEmpty()
+                            val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawDown)
+                            val shown = formatCornerBadgeLabel(punctuationKeyLabel(downCornerLabel), limitBadgeWidth)
+                            if (shown.isNotEmpty()) {
+                                val fadeLong = !isAction && shown.length > 3
+                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
+                                Text(
+                                    text = shown,
+                                    color = hintColorDown,
+                                    fontSize = scaledSwipeFontSize,
+                                    lineHeight = (scaledSwipeFontSize.value * 1.2f).sp,
+                                    fontWeight = AppFonts.targetFontWeight(cornerStyleSpec, FontWeight.Normal),
+                                    textAlign = if (fadeLong) TextAlign.Start else TextAlign.Center,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 5.dp, bottom = 2.dp)
+                                        .then(if (fadeLong) Modifier.widthIn(max = (keyWidthDp * 0.65f).dp.coerceAtLeast(20.dp)).trailingFadeOut() else Modifier)
+                                        .then(if (wrapBox) Modifier.border(0.7.dp, hintColorDown.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)).padding(horizontal = 1.dp) else Modifier),
+                                    fontFamily = keyLabelFontFamily
+                                )
+                            }
+                        }
+                        SymbolBadgeStyle.NONE -> Unit
+                    }
                 }
 
                 // 十字轮盘角标 / 米字轮盘角标：按 9 点钟顺时针方向与轮盘一一对应显示全部方位
-                if (wheelCornerMode) {
+                if (wheelCornerMode && badgeStyle != SymbolBadgeStyle.NONE) {
                     val wheelOrdered = buildList {
                         add(swipeLeftText.orEmpty())
                         add(upHint.orEmpty())
@@ -1127,71 +1245,97 @@ fun SwipeableKeyButton(
                         addAll(customLongPressSymbols)
                     }
                     val baseMiniSp = (effectiveSwipeFontSize.value * (if (showOctaHints) 0.76f else 0.84f)).coerceAtLeast(6.0f)
-                    val slots: List<Pair<Alignment, String>> = if (showOctaHints && customLongPressSymbols.isNotEmpty()) {
+                    val slots: List<Pair<SymbolBadgePosition, String>> = if (showOctaHints && customLongPressSymbols.isNotEmpty()) {
                         listOf(
-                            Alignment.CenterStart to wheelOrdered.getOrNull(0).orEmpty(),
-                            Alignment.TopStart to wheelOrdered.getOrNull(1).orEmpty(),
-                            Alignment.TopCenter to wheelOrdered.getOrNull(2).orEmpty(),
-                            Alignment.TopEnd to wheelOrdered.getOrNull(3).orEmpty(),
-                            Alignment.CenterEnd to wheelOrdered.getOrNull(4).orEmpty(),
-                            Alignment.BottomEnd to wheelOrdered.getOrNull(5).orEmpty(),
-                            Alignment.BottomCenter to wheelOrdered.getOrNull(6).orEmpty(),
-                            Alignment.BottomStart to wheelOrdered.getOrNull(7).orEmpty(),
+                            SymbolBadgePosition.CENTER_LEFT to wheelOrdered.getOrNull(0).orEmpty(),
+                            SymbolBadgePosition.TOP_LEFT to wheelOrdered.getOrNull(1).orEmpty(),
+                            SymbolBadgePosition.TOP_CENTER to wheelOrdered.getOrNull(2).orEmpty(),
+                            SymbolBadgePosition.TOP_RIGHT to wheelOrdered.getOrNull(3).orEmpty(),
+                            SymbolBadgePosition.CENTER_RIGHT to wheelOrdered.getOrNull(4).orEmpty(),
+                            SymbolBadgePosition.BOTTOM_RIGHT to wheelOrdered.getOrNull(5).orEmpty(),
+                            SymbolBadgePosition.BOTTOM_CENTER to wheelOrdered.getOrNull(6).orEmpty(),
+                            SymbolBadgePosition.BOTTOM_LEFT to wheelOrdered.getOrNull(7).orEmpty(),
                         )
                     } else {
                         listOf(
-                            Alignment.CenterStart to wheelOrdered.getOrNull(0).orEmpty(),
-                            Alignment.TopCenter to wheelOrdered.getOrNull(1).orEmpty(),
-                            Alignment.CenterEnd to wheelOrdered.getOrNull(2).orEmpty(),
-                            Alignment.BottomCenter to wheelOrdered.getOrNull(3).orEmpty(),
+                            SymbolBadgePosition.CENTER_LEFT to wheelOrdered.getOrNull(0).orEmpty(),
+                            SymbolBadgePosition.TOP_CENTER to wheelOrdered.getOrNull(1).orEmpty(),
+                            SymbolBadgePosition.CENTER_RIGHT to wheelOrdered.getOrNull(2).orEmpty(),
+                            SymbolBadgePosition.BOTTOM_CENTER to wheelOrdered.getOrNull(3).orEmpty(),
                         )
                     }
-                    slots.forEach { (align, rawToken) ->
+                    val selectedPositions = inputPreferences.symbolBadgePositions
+                    slots.forEach { (pos, rawToken) ->
                         if (rawToken.isEmpty()) return@forEach
-                        val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawToken)
-                        val shown = punctuationKeyLabel(com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawToken))
-                        if (shown.isEmpty()) return@forEach
-                        val isVerticalCenter = align == Alignment.TopCenter || align == Alignment.BottomCenter
-                        val slotMaxWidthDp = when {
-                            showOctaHints -> (keyWidthDp * 0.34f).coerceAtLeast(12f)
-                            isVerticalCenter -> (keyWidthDp * 0.86f).coerceAtLeast(22f)
-                            else -> (keyWidthDp * 0.42f).coerceAtLeast(14f)
+                        if (selectedPositions.isNotEmpty() && pos !in selectedPositions) return@forEach
+                        val align = pos.toAlignment()
+                        when (badgeStyle) {
+                            SymbolBadgeStyle.DOT -> Box(
+                                modifier = Modifier
+                                    .align(align)
+                                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                                    .size(3.dp)
+                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                    .background(hintColorDown.copy(alpha = 0.78f))
+                            )
+                            SymbolBadgeStyle.ELLIPSIS -> Text(
+                                text = "…",
+                                color = hintColorDown,
+                                fontSize = baseMiniSp.sp,
+                                lineHeight = baseMiniSp.sp,
+                                maxLines = 1,
+                                modifier = Modifier.align(align).padding(horizontal = 2.dp, vertical = 1.dp),
+                                fontFamily = keyLabelFontFamily
+                            )
+                            SymbolBadgeStyle.CONTENT -> {
+                                val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawToken)
+                                val rawDisplay = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawToken)
+                                val shown = formatCornerBadgeLabel(punctuationKeyLabel(rawDisplay), limitBadgeWidth)
+                                if (shown.isEmpty()) return@forEach
+                                val isVerticalCenter = align == Alignment.TopCenter || align == Alignment.BottomCenter
+                                val slotMaxWidthDp = when {
+                                    showOctaHints -> (keyWidthDp * 0.34f).coerceAtLeast(12f)
+                                    isVerticalCenter -> (keyWidthDp * 0.86f).coerceAtLeast(22f)
+                                    else -> (keyWidthDp * 0.42f).coerceAtLeast(14f)
+                                }
+                                val fadeLong = !isAction && shown.length > 3
+                                val measureText = if (fadeLong) shown.take(3) else shown
+                                val fittedSp = KeyboardKeyMetrics.labelSizeSp(
+                                    measureText,
+                                    baseMiniSp,
+                                    slotMaxWidthDp,
+                                    (keyHeight.value * 0.34f).coerceAtLeast(10f),
+                                    density.fontScale,
+                                    scaleOverride = 1f,
+                                ).coerceAtLeast(5.2f).sp
+                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
+                                Text(
+                                    text = shown,
+                                    color = hintColorDown,
+                                    fontSize = fittedSp,
+                                    lineHeight = fittedSp,
+                                    style = androidx.compose.ui.text.TextStyle(
+                                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Clip,
+                                    modifier = Modifier
+                                        .align(align)
+                                        .padding(horizontal = 2.dp, vertical = 1.dp)
+                                        .then(if (fadeLong) Modifier.widthIn(max = slotMaxWidthDp.dp).trailingFadeOut() else Modifier)
+                                        .then(if (wrapBox) Modifier.border(0.6.dp, hintColorDown.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)) else Modifier),
+                                    fontFamily = keyLabelFontFamily,
+                                )
+                            }
+                            SymbolBadgeStyle.NONE -> Unit
                         }
-                        val fadeLong = !isAction && shown.length > 3
-                        val measureText = if (fadeLong) shown.take(3) else shown
-                        val fittedSp = KeyboardKeyMetrics.labelSizeSp(
-                            measureText,
-                            baseMiniSp,
-                            slotMaxWidthDp,
-                            (keyHeight.value * 0.34f).coerceAtLeast(10f),
-                            density.fontScale,
-                            scaleOverride = 1f,
-                        ).coerceAtLeast(5.2f).sp
-                        val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                        Text(
-                            text = shown,
-                            color = hintColorDown,
-                            fontSize = fittedSp,
-                            lineHeight = fittedSp,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Clip,
-                            modifier = Modifier
-                                .align(align)
-                                .padding(horizontal = 2.dp, vertical = 1.dp)
-                                .then(if (fadeLong) Modifier.widthIn(max = slotMaxWidthDp.dp).trailingFadeOut() else Modifier)
-                                .then(if (wrapBox) Modifier.border(0.6.dp, hintColorDown.copy(alpha = boxOpacity), RoundedCornerShape(2.dp)) else Modifier),
-                            fontFamily = keyLabelFontFamily,
-                        )
                     }
                 }
 
                 // 右下角圆点角标：配置了长按气泡或更多扩展符号的按键显示细小圆点提示
                 val hasMoreExtensions = customLongPressSymbols.isNotEmpty() || (!longPressItems.isNullOrEmpty() && longPressItems.size > 1)
-                if (inputPreferences.showLongPressDot && hintsVisible && !dpHidesCorners && !showOctaHints && hasMoreExtensions && flickPreview == null) {
+                if (cornerEnabled && badgeStyle != SymbolBadgeStyle.NONE && inputPreferences.showLongPressDot && hintsVisible && !dpHidesCorners && !showOctaHints && hasMoreExtensions && flickPreview == null) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -1235,12 +1379,13 @@ fun SwipeableKeyButton(
         if (ctrlLetter != null) Box(Modifier.matchParentSize().graphicsLayer { alpha = ctrlFade.value }) {
             CtrlShortcutFace(ctrlLetter, resolvedText, frostedGlass, labelSize,
                 effectiveSwipeFontSize, hintsVisible, keyWidthDp, keyFontFamily,
-                cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase())
+                cornerLabel = badgeText?.takeIf { ctrlShortcutLetter != null } ?: ctrlLetter.uppercase(),
+                isAlt = shiftTargets?.altFaces == true)
         }
         else if (showOctaDisc && octaLabels != null) {
             if (flickEffect == FlickVisualEffect.SECTOR) {
                 OctaDirectionIndicator(octaDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
-            } else if (octaDirection != OctaFlickDirection.TAP) {
+            } else if (flickEffect == FlickVisualEffect.CHAR_FADE && octaDirection != OctaFlickDirection.TAP) {
                 val chosen = octaLabels[octaDirection].orEmpty()
                 if (chosen.isNotEmpty()) {
                     val origin = when (octaDirection) {
@@ -1258,7 +1403,7 @@ fun SwipeableKeyButton(
         } else if (showDisc && discLabels != null) {
             if (flickEffect == FlickVisualEffect.SECTOR) {
                 KanaDirectionIndicator(discDirection, MaterialTheme.colorScheme.primary.copy(alpha = .6f))
-            } else if (discDirection != KanaFlickDirection.TAP) {
+            } else if (flickEffect == FlickVisualEffect.CHAR_FADE && discDirection != KanaFlickDirection.TAP) {
                 val chosen = discLabels[discDirection].orEmpty()
                 if (chosen.isNotEmpty()) {
                     val origin = when (discDirection) {
@@ -1279,7 +1424,7 @@ fun SwipeableKeyButton(
                     KeyFlickSector(keyFlickDragDirection(preview, currentActions.upPreviewFromTop, currentActions.downPreviewFromTop),
                         MaterialTheme.colorScheme.primary, preview.progress)
                 }
-            } else {
+            } else if (flickEffect == FlickVisualEffect.CHAR_FADE) {
                 KeyFlickLabels(flickFade, resolvedText, maxWidth.value, maxHeight.value, effectiveSwipeFontSize.value, labelSize,
                     icons = buildMap {
                         swipeLeftIcon?.let { put(KeyFlickOrigin.LEFT, it) }
@@ -1620,12 +1765,14 @@ fun SwipeableIconKeyButton(
         // 「功能键不显示提示字」只藏这行字，滑动和滑动时的预览照旧（GitHub #60）。
         if (!swipeText.isNullOrEmpty() && flickPreview?.text != swipeText && honeycombEdge == null && hintFits &&
             !LocalKeyboardInputPreferences.current.hideFunctionKeyHints) {
+            val iconCornerSpec = AppFonts.effectiveStyleSpec(AppFonts.FontTarget.CORNER)
+            val iconHintColor = keyHintColor(iconColor, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity)
             Text(
                 text = punctuationKeyLabel(swipeText),
-                color = keyHintColor(iconColor, frostedGlass, 0.5f, LocalKeyboardInputPreferences.current.cornerHintOpacity),
-                fontSize = hintSize.sp,
-                lineHeight = (hintSize * 1.2f).sp,
-                fontWeight = FontWeight.Normal,
+                color = iconHintColor.copy(alpha = iconHintColor.alpha * iconCornerSpec.alpha),
+                fontSize = (hintSize * iconCornerSpec.sizeScale).sp,
+                lineHeight = (hintSize * iconCornerSpec.sizeScale * 1.2f).sp,
+                fontWeight = AppFonts.targetFontWeight(iconCornerSpec, FontWeight.Normal),
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 modifier = Modifier.offset(y = -hintOffset),

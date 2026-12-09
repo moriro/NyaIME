@@ -107,13 +107,14 @@ fun CellDictionarySettingsPanel(
     // One list grouped by category: store/built-in first, then Sogou, then the user's own imports.
     val rows = buildList {
         CellDictionaryCatalog.builtins.forEach { builtin ->
-            add(DictionaryItem(builtin.id, builtin.name, builtin.category, installed[builtin.id], null, builtin, builtin.sourceUrl))
+            val url = builtin.sourceUrl.ifBlank { "https://github.com/moriro/NyaIME" }
+            add(DictionaryItem(builtin.id, builtin.name, builtin.category, installed[builtin.id], null, builtin, url, builtin.author))
         }
         CellDictionaryCatalog.offers.forEach { offer ->
-            add(DictionaryItem(offer.id, offer.name, offer.category, installed[offer.id], offer, null, offer.sourceUrl))
+            add(DictionaryItem(offer.id, offer.name, offer.category, installed[offer.id], offer, null, offer.sourceUrl, offer.author))
         }
         dictionaries.installed.filter { it.id !in catalogIds }.forEach {
-            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, null, ""))
+            add(DictionaryItem(it.id, it.name, MY_IMPORTS, it, null, null, "", "本地导入"))
         }
     }.filter { matches(it.name, it.category) }.groupBy { it.category }
     // 每个词库各自让打字慢多少，底部写开着的合计（CellDictionaryCost，全是生僻词时的最坏估计）。
@@ -243,7 +244,7 @@ private const val MY_IMPORTS = "我导入的"
 private data class DictionaryItem(
     val id: String, val name: String, val category: String,
     val installed: InstalledCellDictionary?, val offer: CellDictionaryOffer?,
-    val builtin: BuiltinCellDictionary?, val sourceUrl: String,
+    val builtin: BuiltinCellDictionary?, val sourceUrl: String, val author: String = "",
 )
 
 /** 正常灰字；超出正常用橙色，很慢用红色。橙色按底色深浅取明度，浅色、深色和玻璃底上都看得清。 */
@@ -268,38 +269,53 @@ private fun DictionaryRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val installed = item.installed
-    val detail = when {
-        installed == null && item.builtin != null -> "分类词库 · 按需下载"
-        installed == null -> "${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载"
-        selected != applied -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效"
-        else -> "${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}"
+    val detail = buildString {
+        when {
+            installed == null && item.builtin != null -> append("分类词库 · 按需下载")
+            installed == null -> append("${words(item.offer?.entryCount ?: 0)} · 最多慢 ${CellDictionaryCost.format(cost)} · 需下载")
+            selected != applied -> append("${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)} · 应用后生效")
+            else -> append("${words(installed.count + installed.english + installed.stroke)} · 最多慢 ${CellDictionaryCost.format(cost)}")
+        }
+        if (item.author.isNotBlank()) append(" · ${item.author}")
     }
     val level = CellDictionaryCost.level(cost)
     // Delete only what is not in use: switch it off and apply first.
     val removable = installed != null && onRemove != null && !selected && !applied && !busy
-    SettingsListRow(item.name, detail,
-        detailColor = if (level == CellDictionaryCost.Level.NORMAL) Color.Unspecified else costColor(level)) {
-        if (installed != null) Switch(checked = selected, onCheckedChange = onSelect, enabled = !busy,
-            colors = settingsSwitchColors(),
-            modifier = Modifier.semantics { contentDescription = "启用${item.name}" })
-        else TextButton(onClick = onDownload, enabled = !busy) { Text("下载") }
-        if (onSource != null || installed != null) Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "${item.name}的更多操作") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (onSource != null) DropdownMenuItem(text = { Text("查看来源") }, onClick = { menu = false; onSource() })
-                if (installed != null) {
-                    val label = when {
-                        onRemove == null -> "内置词库，可关闭"
-                        selected -> "删除前请关闭词库并应用更改"
-                        applied -> "应用更改后可删除"
-                        else -> "删除词库"
+    Column(Modifier.fillMaxWidth()) {
+        SettingsListRow(item.name, detail,
+            detailColor = if (level == CellDictionaryCost.Level.NORMAL) Color.Unspecified else costColor(level)) {
+            if (installed != null) Switch(checked = selected, onCheckedChange = onSelect, enabled = !busy,
+                colors = settingsSwitchColors(),
+                modifier = Modifier.semantics { contentDescription = "启用${item.name}" })
+            else TextButton(onClick = onDownload, enabled = !busy) { Text("下载") }
+            if (onSource != null || installed != null) Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "${item.name}的更多操作") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (onSource != null) DropdownMenuItem(text = { Text("查看来源 ↗") }, onClick = { menu = false; onSource() })
+                    if (installed != null) {
+                        val label = when {
+                            onRemove == null -> "内置词库，可关闭"
+                            selected -> "删除前请关闭词库并应用更改"
+                            applied -> "应用更改后可删除"
+                            else -> "删除词库"
+                        }
+                        DropdownMenuItem(text = { Text(label, color = if (removable)
+                            MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }, enabled = removable,
+                            onClick = { menu = false; onRemove?.invoke() })
                     }
-                    DropdownMenuItem(text = { Text(label, color = if (removable)
-                        MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant) }, enabled = removable,
-                        onClick = { menu = false; onRemove?.invoke() })
                 }
             }
-        } else Spacer(Modifier.width(48.dp))
+        }
+        if (onSource != null) {
+            Text(
+                text = if (item.author.isNotBlank()) "作者：${item.author} · 来源 ↗" else "来源 ↗",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                    .clickable(onClick = onSource),
+            )
+        }
     }
 }
 
@@ -307,5 +323,5 @@ private fun DictionaryRow(
 internal fun exportFileName(name: String, format: DictionaryExport.Format, date: java.util.Date = java.util.Date()): String {
     val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).format(date)
     val safe = name.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").trim('_').take(40).ifBlank { "词库" }
-    return "CyIME词库-$safe-$day.${format.extension}"
+    return "NyaIME词库-$safe-$day.${format.extension}"
 }

@@ -382,6 +382,13 @@ fun KeyboardView(
         if (storedInputPreferences.splitKeyboardEnabled && !splitFitsScreen)
             storedInputPreferences.copy(splitKeyboardEnabled = false) else storedInputPreferences
     }
+    val effectiveKeyCornerDp = com.kingzcheung.xime.ui.theme.KeyShapes.current.radius(
+        if (SettingsPreferences.getPrefsPublic(LocalContext.current).contains("key_corner_radius_dp")) {
+            inputPreferences.keyCornerRadiusDp.dp
+        } else {
+            kbKey.cornerRadius.dp
+        }
+    )
     // 「ing 放在 Shift 键上」决定 26 键第二排补不补分号键；只由输入法自己的键盘交给 KeysConfigHelper（设置页的预览不改它）。
     LaunchedEffect(inputPreferences.doublePinyinSemicolonOnShift) {
         com.kingzcheung.xime.settings.KeysConfigHelper.setSemicolonOnShift(inputPreferences.doublePinyinSemicolonOnShift)
@@ -480,7 +487,7 @@ fun KeyboardView(
             (state.isAsciiMode || state.inputProfile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) &&
             !(inputPreferences.splitKeyboardEnabled && supportsSplitKeyboard(state.currentSchemaId, state.isAsciiMode))
         ) 0.5f else 0.8f,
-        LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
+        LocalKeyCornerRadius provides effectiveKeyCornerDp,
         // 汉字按当前输入语言的写法画（见 inputTextLocaleTag）：注音按台湾字形（#371：大陆字形把 ㄧ 画成竖线），
         // 简体按大陆字形，日语、韩语各按自己的；日文系统上打中文不再是日本写法。系统字体没有那种字形时不变。
         androidx.compose.material3.LocalTextStyle provides androidx.compose.material3.LocalTextStyle.current.let { base ->
@@ -629,8 +636,11 @@ fun KeyboardView(
         val previewPaddingDp = remember(sessionKey) { mutableIntStateOf(initialPadding) }
         // 调节界面里转动的角度：只在本次调节里改，确认才写回，取消即丢。
         val resizeRotation = remember(sessionKey) { mutableFloatStateOf(if (state.isFloatingMode) state.floatingRotation else 0f) }
-        val renderedBottomPaddingDp = if (resizeActive && !state.isFloatingMode)
-            previewPaddingDp.intValue else state.keyboardBottomPaddingDp
+        val renderedBottomPaddingDp = when {
+            resizeActive && !state.isFloatingMode -> previewPaddingDp.intValue
+            state.bottomRowDp > 0 -> 0
+            else -> state.keyboardBottomPaddingDp
+        }
         // 调节键盘时底部留白在被拖动改高度，不当移光标区。
         val bottomLiftCursorOn = inputPreferences.bottomLiftCursor && !resizeActive && !state.isFloatingMode
 
@@ -707,7 +717,7 @@ fun KeyboardView(
             .inlineQuickActionGestures(inlineEditor).onSizeChanged { size ->
             if (!barScaleFrozen && size.width > 0 && size.height > 0) {
                 candidateBarScaleState.floatValue = candidateBarScale(size.width / resizeControlDensity.density,
-                    size.height / resizeControlDensity.density - renderedBottomPaddingDp)
+                    size.height / resizeControlDensity.density - renderedBottomPaddingDp - state.bottomRowDp)
             }
         }) {
         if (backgroundMotion != null && backgroundImageSlot != null) {
@@ -1069,9 +1079,17 @@ fun KeyboardView(
             state.inputProfile.scheme in setOf(com.kingzcheung.xime.settings.InputScheme.PINYIN,
                 com.kingzcheung.xime.settings.InputScheme.DOUBLE_PINYIN, com.kingzcheung.xime.settings.InputScheme.CANGJIE,
                 com.kingzcheung.xime.settings.InputScheme.ZHUYIN)
+        val glideSupported = state.inputProfile.layout.kind in setOf(
+            com.kingzcheung.xime.settings.LayoutKind.ALPHABETIC,
+            com.kingzcheung.xime.settings.LayoutKind.T9,
+        ) && (nineGlideMenu || state.isAsciiMode || chineseGlideMenu) &&
+            inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD
+        val autoFullWidthSupported = !state.isAsciiMode && !state.isHandwritingMode &&
+            state.inputProfile.language in setOf(com.kingzcheung.xime.settings.InputLanguage.CHINESE, com.kingzcheung.xime.settings.InputLanguage.JAPANESE)
         fun quickAction(id: String, forArrange: Boolean = false): ToolbarAction? {
             val item = resolveToolbarButtonItem(id, state.toolbarPluginButtons) ?: return null
             val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
+            var actionEnabled = true
             val onClick: () -> Unit = when (item) {
                 is ToolbarButtonItem.Builtin -> when (item.button) {
                     ToolbarButton.EMOJI -> ({ viewModel.toggleOverlay(OverlayRoute.Emoji) })
@@ -1091,12 +1109,18 @@ fun KeyboardView(
                         callbacks.onHandwritingToggle?.invoke()
                     })
                     ToolbarButton.EDIT -> ({ viewModel.toggleOverlay(OverlayRoute.Edit) })
-                    ToolbarButton.UNDO -> if (!forArrange && !state.canUndo) return null else ({
-                        callbacks.onToolbarEditingAction?.invoke("undo")
-                    })
-                    ToolbarButton.REDO -> if (!forArrange && !state.canRedo) return null else ({
-                        callbacks.onToolbarEditingAction?.invoke("redo")
-                    })
+                    ToolbarButton.UNDO -> {
+                        actionEnabled = forArrange || state.canUndo
+                        ({
+                            if (state.canUndo) callbacks.onToolbarEditingAction?.invoke("undo")
+                        })
+                    }
+                    ToolbarButton.REDO -> {
+                        actionEnabled = forArrange || state.canRedo
+                        ({
+                            if (state.canRedo) callbacks.onToolbarEditingAction?.invoke("redo")
+                        })
+                    }
                     ToolbarButton.IME_PICKER -> ({
                         val imm = quickContext.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                             as? android.view.inputmethod.InputMethodManager
@@ -1106,14 +1130,16 @@ fun KeyboardView(
                     // 字幕是独立全屏页面，键盘随之收起，麦克风交给字幕页。没装「字幕」插件就不出现（排列页也不列）。
                     ToolbarButton.CAPTION -> if (com.kingzcheung.xime.ui.caption.CaptionPlugin.isActive(quickContext))
                         ({ viewModel.closeOverlay(); com.kingzcheung.xime.ui.caption.CaptionActivity.open(quickContext) }) else return null
-                    // 布局手势开关只在适用的布局出现；排列页用同一规则（[quickAction] 为 null 即不列出）。
-                    ToolbarButton.GLIDE, ToolbarButton.T9_FLICK, ToolbarButton.FOURTEEN_SWIPE,
+                    // 布局手势开关：滑行输入与自动全角对当前布局/语言不支持时保留显示但置灰；其他手势开关按原规则只在适用布局列出。
+                    ToolbarButton.GLIDE -> {
+                        actionEnabled = forArrange || glideSupported
+                        if (glideSupported) ({
+                            item.button.flipGesture(quickContext, inputPreferences, chineseGlideMenu, nineGlideMenu)
+                        }) else ({})
+                    }
+                    ToolbarButton.T9_FLICK, ToolbarButton.FOURTEEN_SWIPE,
                     ToolbarButton.KANA_HINTS, ToolbarButton.FLICK_DISC ->
-                        if (item.button.appliesTo(state.inputProfile.layout.kind) &&
-                            // 滑行开关：英文 26 键开关英文滑行，中文全拼、双拼 26 键开关中文滑行，九键开关九键滑行；
-                            // 被「键盘滑动」占用时不出现。
-                            (item.button != ToolbarButton.GLIDE ||
-                                ((nineGlideMenu || state.isAsciiMode || chineseGlideMenu) && inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD)))
+                        if (item.button.appliesTo(state.inputProfile.layout.kind))
                             ({ item.button.flipGesture(quickContext, inputPreferences, chineseGlideMenu, nineGlideMenu) }) else return null
                     ToolbarButton.SOUND -> ({
                         SettingsPreferences.setSoundAndVibrationEnabled(quickContext, !(quickToggles.sound || quickToggles.vibration))
@@ -1131,7 +1157,20 @@ fun KeyboardView(
                         else incognitoConfirm = true
                     })
                     // 英文状态标点固定半角，入口不出现，避免“点了看不到变化，实际却改了状态”。
-                    ToolbarButton.FULL_SHAPE -> widthSwitch?.let { sw -> { callbacks.onToggleSchemaSwitch?.invoke(sw) } } ?: return null
+                    ToolbarButton.FULL_SHAPE -> {
+                        val supported = widthSwitch != null || autoFullWidthSupported
+                        if (!supported && !forArrange) return null
+                        actionEnabled = forArrange || supported
+                        ({
+                            if (widthSwitch != null) {
+                                val nextFull = widthSwitch.states.getOrNull(widthSwitch.currentIndex) != "全角"
+                                callbacks.onToggleSchemaSwitch?.invoke(widthSwitch)
+                                SettingsPreferences.setAutoFullWidthEnabled(quickContext, nextFull)
+                            } else if (autoFullWidthSupported) {
+                                SettingsPreferences.setAutoFullWidthEnabled(quickContext, !inputPreferences.autoFullWidth)
+                            }
+                        })
+                    }
                     // 拼音、双拼、仓颉、注音共用一个简繁开关。
                     ToolbarButton.TRADITIONAL -> if (traditionalSwitchApplies) ({
                         inputPreferences.copy(traditionalOutput = !inputPreferences.traditionalOutput).save(quickContext)
@@ -1173,7 +1212,7 @@ fun KeyboardView(
                 com.kingzcheung.xime.keyboard.ToolbarPressMenu(load = { load(plugin.pluginId) },
                     onChoose = { key, option -> toolbarFeedback(); choose(plugin.pluginId, key, option) })
             }
-            return ToolbarAction(item, onLongClick = openSettings, pressMenu = pressMenu, active = if (item is ToolbarButtonItem.Plugin)
+            return ToolbarAction(item, onLongClick = openSettings, pressMenu = pressMenu, enabled = actionEnabled, active = if (item is ToolbarButtonItem.Plugin)
                 item.action == "open_panel" && toolPanelOpenFor(state.toolPanelVisible, state.toolPanelPluginId, item.pluginId)
                 else item is ToolbarButtonItem.Builtin && when (item.button) {
                 ToolbarButton.EDIT -> (page as? KeyboardPage.Overlay)?.route == OverlayRoute.Edit
@@ -1192,8 +1231,10 @@ fun KeyboardView(
                 ToolbarButton.FLOATING -> state.isFloatingMode
                 ToolbarButton.GLASS -> inputPreferences.frostedGlass.enabled
                 ToolbarButton.INCOGNITO -> quickToggles.incognito
+                ToolbarButton.GLIDE -> glideSupported && item.button.gestureOn(inputPreferences, chineseGlideMenu, nineGlideMenu)
                 in ToolbarButton.LAYOUT_GESTURES -> item.button.gestureOn(inputPreferences, chineseGlideMenu, nineGlideMenu)
-                ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true
+                ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true ||
+                    (autoFullWidthSupported && inputPreferences.autoFullWidth)
                 ToolbarButton.TRADITIONAL -> inputPreferences.traditionalOutput
                 else -> false
             }) {
@@ -1202,16 +1243,21 @@ fun KeyboardView(
             }
         }
         // 无痕只在它自己的位置（工具栏或菜单）显示开启状态，不额外插入图标。
-        val toolbarQuickActions = (if (inlineEditor.active) inlineEditor.toolbar else state.toolbarButtons)
-            .mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
+        val visibleToolbarIds = if (inlineEditor.active) inlineEditor.toolbar
+            else resolveVisibleToolbarIds(state.toolbarButtons, state.canUndo, state.canRedo)
+        val toolbarQuickActions = visibleToolbarIds.mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
         val menuQuickActions = (if (inlineEditor.active) inlineEditor.menu else state.menuButtons)
             .mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
+        val bottomQuickActions = (if (inlineEditor.active) inlineEditor.bottom else state.bottomButtons)
+            .mapNotNull { quickAction(it, forArrange = inlineEditor.active) }
+        val activeBottomRowDp = if (state.bottomRowDp > 0) state.bottomRowDp else if (inlineEditor.active) BOTTOM_BUTTON_ROW_DP else 0
         val unusedQuickActions = if (inlineEditor.active) inlineEditor.unused.mapNotNull { quickAction(it, forArrange = true) } else emptyList()
         val startInlineEditing: (() -> Unit)? = callbacks.onUpdateQuickActions?.takeIf { inlineEditingEnabled }?.let { {
             toolbarFeedback()
-            inlineEditor.start(QuickActionLayout(state.toolbarButtons, state.menuButtons),
+            inlineEditor.start(QuickActionLayout(state.toolbarButtons, state.menuButtons, state.bottomButtons),
                 state.toolbarButtons.filter { quickAction(it, forArrange = true) != null },
                 state.menuButtons.filter { quickAction(it, forArrange = true) != null },
+                state.bottomButtons.filter { quickAction(it, forArrange = true) != null },
                 (ToolbarButton.CUSTOMIZABLE.map { it.id } + state.toolbarPluginButtons.map { it.id })
                     .distinct().filter { quickAction(it, forArrange = true) != null })
         } }
@@ -1773,19 +1819,18 @@ fun KeyboardView(
                             return@select
                         }
                         if (liveGlide != null || englishGlide != null) return@select
-                        if (!showHandwritingCandidates && !callbacks.isCandidateSnapshotCurrent(cs)) return@select
+                        val global = !showHandwritingCandidates && expandedDataMode && !cs.showsCalculator
+                        // 单字筛选后的栏内位置要先还原成所见列表的全局位置，再核对这一个词。
+                        val original = if (global) railExpanded.getOrNull(index)?.first ?: return@select else index
+                        val selected = if (showHandwritingCandidates || callbacks.isCandidateSnapshotCurrent(cs)) original
+                            else callbacks.updatedTapIndex(cs, original, global) ?: return@select
                         closePreeditEditor()
                         if (showHandwritingCandidates && index in handwritingCandidates.indices) {
                             selectHandwriting(index)
-                        } else if (expandedDataMode && !cs.showsCalculator) {
-                            // 展开态候选栏数据源=全量列表（筛选态为其单字子列表）：
-                            // 位置索引经 railExpanded 换算全局索引再走全局链路
-                            val globalIndex = railExpanded.getOrNull(index)?.first
-                            if (globalIndex != null) {
-                                callbacks.onGlobalCandidateSelect?.invoke(globalIndex)
-                            }
+                        } else if (global) {
+                            callbacks.onGlobalCandidateSelect?.invoke(selected)
                         } else {
-                            callbacks.onCandidateSelect(index)
+                            callbacks.onCandidateSelect(selected)
                         }
                     },
                     onCandidateStripScrolled = {
@@ -1981,7 +2026,7 @@ fun KeyboardView(
                     finally { if (request == syllableRequest) syllableRequest++ }
                 }
                 val railPinyinOptions =
-                    if (isT9Layout) t9Controller.firstOptions.map { it.pinyin }
+                    if (isT9Layout) t9Controller.firstOptions.map { it.label }
                     else syllableChoices?.labels.orEmpty()
                 val railPinyinNear = if (isT9Layout) t9Controller.firstOptions.map { it.near } else emptyList()
                 val railSelectedPinyinIndex =
@@ -2074,9 +2119,10 @@ fun KeyboardView(
                                 return@CandidatePageCallbacks
                             }
                             if (!expandedReady || !candidateState.value.expandedCandidatesLoaded) return@CandidatePageCallbacks
-                            if (!callbacks.isCandidateSnapshotCurrent(cs)) return@CandidatePageCallbacks
+                            val selected = if (callbacks.isCandidateSnapshotCurrent(cs)) entry.globalIndex
+                                else callbacks.updatedTapIndex(cs, entry.globalIndex, true) ?: return@CandidatePageCallbacks
                             // entry.globalIndex 即跨页全局索引（引擎侧 select_candidate）
-                            callbacks.onGlobalCandidateSelect?.invoke(entry.globalIndex)
+                            callbacks.onGlobalCandidateSelect?.invoke(selected)
                         },
                         onCandidateLongPress = { entry ->
                             if (sentenceEdit != null) return@CandidatePageCallbacks
@@ -2474,7 +2520,7 @@ fun KeyboardView(
                         shadowEnabled = kbShadow.enabled,
                         shadowElevation = kbShadow.elevation.dp,
                         shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
+                        keyCornerRadius = effectiveKeyCornerDp,
                         keySpacingX = numberSpacing.first?.dp,
                         keySpacingY = numberSpacing.second?.dp,
                         isJapaneseKana = japaneseNumberPage,
@@ -2516,7 +2562,7 @@ fun KeyboardView(
                         shadowEnabled = kbShadow.enabled,
                         shadowElevation = kbShadow.elevation.dp,
                         shadowShapeRadius = kbShadow.shapeRadius.dp,
-                        keyCornerRadius = kbKey.cornerRadius.dp,
+                        keyCornerRadius = effectiveKeyCornerDp,
                         keySpacingX = kbKey.spacingFor("symbol").first?.dp,
                         keySpacingY = kbKey.spacingFor("symbol").second?.dp,
                         onKeyPressDown = callbacks.onKeyPressDown,
@@ -2537,7 +2583,7 @@ fun KeyboardView(
                     .then(if (overlayVisible) Modifier.clearAndSetSemantics {} else Modifier),
                 revealState = candidateReveal,
             ) {
-                CompositionLocalProvider(LocalKeyCornerRadius provides kbKey.cornerRadius.dp,
+                CompositionLocalProvider(LocalKeyCornerRadius provides effectiveKeyCornerDp,
                     LocalCandidateBarScale provides candidateBarScaleState.floatValue) {
                     // The closing curtain retains its content. A quick reopen must start a new list.
                     key(candidatePageOpening, state.inputSessionId) {
@@ -2569,9 +2615,22 @@ fun KeyboardView(
             // 按住空格说话时键区右上角浮出的锁按钮（SpaceVoiceLock）：最上面一层，不接触摸、不占布局。
             SpaceVoiceLockLayer(spaceVoiceLock, accentColor, keyBgColor, Modifier.matchParentSize().zIndex(30f))
             }
-
-            val configuration = LocalConfiguration.current
-            val isLandscapeBottom = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            if (activeBottomRowDp > 0) {
+                KeyboardBottomRowHost(
+                    state = state,
+                    inlineEditor = inlineEditor,
+                    actions = bottomQuickActions,
+                    candidateTextColor = candidateTextColor,
+                    dividerColor = dividerColor,
+                    accentColor = accentColor,
+                    candidateSelectedTextColor = candidateSelectedTextColor,
+                    keyBgColor = keyBgColor,
+                    voiceAmplitudeState = voiceAmplitudeState,
+                    onUpdateQuickActions = callbacks.onUpdateQuickActions,
+                    keyboardBgColor = keyboardBgColor,
+                    isShownForArrange = { quickAction(it, forArrange = true) != null },
+                )
+            }
         }
 
         state.voiceNotice?.let { notice ->
@@ -2703,7 +2762,7 @@ fun KeyboardView(
                 modifier = (handwritingOverlaySlot?.let { slot ->
                     Modifier.align(Alignment.BottomCenter).absoluteOffset(x = slot.offsetXDp.dp).width(slot.widthDp.dp)
                         .height((slot.heightDp - candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom)).coerceAtLeast(0f).dp)
-                } ?: Modifier.fillMaxSize().belowCandidateBar(aboveCandidateBarPx,
+                } ?: Modifier.fillMaxSize().padding(bottom = activeBottomRowDp.dp).belowCandidateBar(aboveCandidateBarPx,
                     (candidateBarHeightDp(candidateBarScaleState.floatValue * candidateZoom) + state.preeditStripDp).dp))
                     .testTag("keyboard-overlay"),
                 visibility = overlayVisibility,
@@ -2726,9 +2785,17 @@ fun KeyboardView(
                             isFloatingMode = state.isFloatingMode,
                             schemaSwitches = state.schemaSwitches,
                             isAsciiMode = state.isAsciiMode,
+                            languageCode = state.inputProfile.language.id,
                         ),
                         actions = menuQuickActions,
                         hiddenActions = unusedQuickActions,
+                        onInstallMore = {
+                            if (inlineEditor.active) {
+                                callbacks.onUpdateQuickActions?.invoke(inlineEditor.finish())
+                            }
+                            viewModel.closeOverlay()
+                            callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.MarketTools)
+                        },
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight(),
                     )
                     is OverlayRoute.Ocr -> com.kingzcheung.xime.ocr.OcrCameraPanel(
@@ -2804,6 +2871,8 @@ fun KeyboardView(
                     is OverlayRoute.ToolbarCustomize -> ToolbarCustomizeView(
                         toolbarButtons = state.toolbarButtons,
                         menuButtons = state.menuButtons,
+                        bottomButtons = state.bottomButtons,
+                        languageCode = state.inputProfile.language.id,
                         // 排列页只列当前键盘工具栏／菜单里真会出现的入口，与菜单一致。
                         isShown = { quickAction(it, forArrange = true) != null },
                         pluginButtons = state.toolbarPluginButtons,
@@ -2814,6 +2883,10 @@ fun KeyboardView(
                         onUpdateQuickActions = callbacks.onUpdateQuickActions,
                         onDismiss = { viewModel.closeOverlay() },
                         bottomPaddingDp = renderedBottomPaddingDp,
+                        onInstallMore = {
+                            viewModel.closeOverlay()
+                            callbacks.onSettingsPage?.invoke(com.kingzcheung.xime.ui.settings.SettingsRoutes.MarketTools)
+                        },
                         modifier = panelMaterial.fillMaxWidth().fillMaxHeight().then(if (onPreviewArrangePositioned == null)
                             Modifier else Modifier.onGloballyPositioned {
                                 val r = it.boundsInWindow()
@@ -2935,7 +3008,7 @@ fun KeyboardView(
             }
             }
         }
-        InlineQuickActionOverlay(inlineEditor, toolbarQuickActions + menuQuickActions, showInlineSaveHint,
+        InlineQuickActionOverlay(inlineEditor, toolbarQuickActions + menuQuickActions + bottomQuickActions + unusedQuickActions, showInlineSaveHint,
             keyBgColor, keyTextColor, accentColor)
         // 画在面板之后：从菜单或打开着的面板上点「无痕」时，确认卡也在最上面。
         if (incognitoConfirm) {
@@ -2983,7 +3056,8 @@ fun KeyboardView(
             aspectLimits = KeyboardAspectLimits.forLayout(state.inputProfile.layout.kind, splitActive, splitGapFraction),
             squareSnap = KeyboardSquareSnap.forLayout(state.inputProfile.layout.kind, splitActive, splitGapFraction,
                 inputPreferences.wideKeys, numberRow = inputPreferences.numberRow,
-                numberRowFullHeight = inputPreferences.numberRowFullHeight)
+                numberRowFullHeight = inputPreferences.numberRowFullHeight,
+                numberRowHeightPercent = inputPreferences.numberRowHeightPercent)
                 ?.copy(candidateZoom = candidateTextZoom(rememberCandidateTextSize())),
             splitGapFraction = splitGapSetting,
             splitPitchDp = splitPitchDp,
@@ -3458,3 +3532,25 @@ private fun keyboardSwipeCursor(onCursorMove: ((Int) -> Unit)?, inputPreferences
 /** 工具栏上这个插件的按钮对应的面板正开着：再点是关，按钮亮着。 */
 internal fun toolPanelOpenFor(visible: Boolean, openPluginId: String, pluginId: String): Boolean =
     visible && openPluginId == pluginId
+
+/**
+ * 解析工具栏可见按钮列表：
+ * - 当配置里只放了「撤销」而未放「重做」，且当前可重做时，在「撤销」紧邻右侧自动补入「重做」。
+ */
+internal fun resolveVisibleToolbarIds(
+    configuredIds: List<String>,
+    canUndo: Boolean,
+    canRedo: Boolean,
+): List<String> {
+    val undoId = com.kingzcheung.xime.keyboard.ToolbarButton.UNDO.id
+    val redoId = com.kingzcheung.xime.keyboard.ToolbarButton.REDO.id
+    if (undoId !in configuredIds || redoId in configuredIds || !canRedo) {
+        return configuredIds
+    }
+    return buildList(configuredIds.size + 1) {
+        for (id in configuredIds) {
+            add(id)
+            if (id == undoId) add(redoId)
+        }
+    }
+}

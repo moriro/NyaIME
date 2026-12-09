@@ -11,11 +11,26 @@ object LanguagePreferences {
     fun enabled(context: Context): Set<InputLanguage> {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val stored = prefs.getStringSet(KEY, null)
-        // 默认启用中、英、日（长辈版仅中英）；其余语言方案随包安装但不默认编译部署。
+        // 默认启用英语 + 系统语言（若系统语言为其他语种）；其余语言可在语言列表或快速设置按需开启。
+        val sysLang = systemLanguageFromLocale(context)
         val defaultLangs = if (com.kingzcheung.xime.BuildConfig.ELDER) setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)
-            else setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH, InputLanguage.JAPANESE)
+            else setOf(InputLanguage.ENGLISH, sysLang)
         return (if (stored == null) defaultLangs
         else InputLanguage.entries.filterTo(mutableSetOf()) { it.id in stored } + InputLanguage.ENGLISH) + InputLanguage.UNSPECIFIED
+    }
+
+    internal fun systemLanguageFromLocale(context: Context): InputLanguage {
+        val locale = context.resources.configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: java.util.Locale.getDefault()
+        return when (locale.language.lowercase()) {
+            "zh" -> InputLanguage.CHINESE
+            "ja" -> InputLanguage.JAPANESE
+            "ko" -> InputLanguage.KOREAN
+            "fr" -> InputLanguage.FRENCH
+            "de" -> InputLanguage.GERMAN
+            "es" -> InputLanguage.SPANISH
+            "en" -> InputLanguage.ENGLISH
+            else -> InputLanguage.CHINESE
+        }
     }
     /**
      * 语言列表里开着日语。没开时日语专用的设置项（日语语音、假名方向提示、长音键、布局管理的日语）都不显示，

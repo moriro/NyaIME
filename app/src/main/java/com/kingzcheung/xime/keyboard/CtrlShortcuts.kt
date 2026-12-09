@@ -116,6 +116,51 @@ object CtrlShortcuts {
     const val BACKSPACE_COMMAND = "ctrl:backspace"
     /** 按住 Shift 点回车、从 Shift 拖到回车上松手：Shift+回车，换行（用户 11-04）。 */
     const val SHIFT_ENTER_COMMAND = "shift:enter"
+    /** 按住 123 数字面板键当 Alt：拖到按键或组合按下时发送 Alt+按键。 */
+    const val ALT_ENTER_COMMAND = "alt:enter"
+    const val ALT_BACKSPACE_COMMAND = "alt:backspace"
+
+    fun altKeyEvents(letter: Char, now: Long): List<KeyEvent> {
+        val lower = letter.lowercaseChar()
+        require(lower in 'a'..'z')
+        val code = KeyEvent.KEYCODE_A + (lower - 'a')
+        val meta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        fun event(action: Int, keyCode: Int, metaState: Int) =
+            KeyEvent(now, now, action, keyCode, 0, metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags)
+        return listOf(
+            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, meta),
+            event(KeyEvent.ACTION_DOWN, code, meta),
+            event(KeyEvent.ACTION_UP, code, meta),
+            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, 0),
+        )
+    }
+
+    fun altEnterKeyEvents(now: Long): List<KeyEvent> {
+        val meta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        fun event(action: Int, keyCode: Int, metaState: Int) =
+            KeyEvent(now, now, action, keyCode, 0, metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags)
+        return listOf(
+            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, meta),
+            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER, meta),
+            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER, meta),
+            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, 0),
+        )
+    }
+
+    fun altBackspaceKeyEvents(now: Long): List<KeyEvent> {
+        val meta = KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
+        val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        fun event(action: Int, keyCode: Int, metaState: Int) =
+            KeyEvent(now, now, action, keyCode, 0, metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, flags)
+        return listOf(
+            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, meta),
+            event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, meta),
+            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, meta),
+            event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, 0),
+        )
+    }
 
     /** 键盘层经 [GestureAction.COMMAND] 传给服务的命令名。 */
     fun command(letter: Char): String = when (letter) {
@@ -123,6 +168,13 @@ object CtrlShortcuts {
         BACKSPACE -> BACKSPACE_COMMAND
         else -> "ctrl:${letter.lowercaseChar()}"
     }
+    fun altCommand(letter: Char): String = when (letter) {
+        ENTER -> ALT_ENTER_COMMAND
+        BACKSPACE -> ALT_BACKSPACE_COMMAND
+        else -> "alt:${letter.lowercaseChar()}"
+    }
     fun letterOf(command: String): Char? =
         command.removePrefix("ctrl:").takeIf { command.startsWith("ctrl:") && it.length == 1 && it[0] in 'a'..'z' }?.get(0)
+    fun altLetterOf(command: String): Char? =
+        command.removePrefix("alt:").takeIf { command.startsWith("alt:") && it.length == 1 && it[0] in 'a'..'z' }?.get(0)
 }

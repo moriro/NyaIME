@@ -237,9 +237,9 @@ fun SpaceKeyButton(
                     var lastX = down.position.x
                     var lastY = down.position.y
                     val cursorSteps = CursorStepAccumulator(step)
-                    // A line is a much larger edit than a character. Keep its threshold
-                    // independent of fast horizontal settings; coalesced events never skip rows.
-                    val verticalSteps = CursorStepAccumulator(maxOf(48f * cursorUnitPx, step * 5f))
+                    // 从底排空格上下拖移：纵向步长控制在约 20dp（4mm 左右），
+                    // 既能顺畅逐行上下移动，也不会像 48dp+ 那样在底边拖不动。
+                    val verticalSteps = CursorStepAccumulator(maxOf(20f * cursorUnitPx, step * 1.8f))
                     val timer = scope.launch {
                         if (endsLock) return@launch
                         delay(settings.spaceHoldDelayMs)
@@ -340,11 +340,25 @@ fun SpaceKeyButton(
                             if (cursorActive) {
                                 cursorSteps.stepPx = lineCursorStepPx(view.rootView.width / 2f, settings.cursorSwipeLines,
                                     CursorLineMetrics.charsPerLine, step, cursorUnitPx)
-                                val steps = cursorSteps.move(dx)
+                                val absDx = abs(dx)
+                                val absDy = abs(dy)
+                                var steps = 0
+                                var rows = 0
+                                when {
+                                    absDx > absDy * 1.3f -> {
+                                        steps = cursorSteps.move(dx)
+                                        verticalSteps.reset()
+                                    }
+                                    absDy > absDx * 1.3f -> {
+                                        rows = verticalSteps.move(dy).coerceIn(-1, 1)
+                                        cursorSteps.reset()
+                                    }
+                                    absDx >= absDy -> steps = cursorSteps.move(dx)
+                                    else -> rows = verticalSteps.move(dy).coerceIn(-1, 1)
+                                }
                                 gapLightTrigger.cursorAt(change.position.x)
                                 if (steps != 0) gapLightTrigger.cursorStep()
                                 if (steps != 0) onMove?.invoke(steps)
-                                val rows = verticalSteps.move(dy).coerceIn(-1, 1)
                                 if (rows != 0) onMoveVertical?.invoke(rows)
                                 if (steps != 0 || rows != 0) SpaceAfterCursorGuard.mark(change.uptimeMillis)
                             }
@@ -538,12 +552,12 @@ private fun SpaceCursorHint(color: Color, widthDp: Float, heightDp: Float, fontS
     val textSize = (heightDp * 0.32f / fontScale).coerceIn(9f, 16f)
     val arrow = (heightDp * 0.5f).coerceIn(12f, 24f)
     // 四个字、两个箭头、中间留的空都放得下才写字。
-    val showLabel = label && widthDp >= textSize * fontScale * 4.4f + arrow * 2f + 8f
+    val showLabel = label && widthDp >= textSize * fontScale * 5.2f + arrow * 2f + 8f
     // 平时的空格图标不在了：读屏和测试仍按「空格」找到这个键。
     Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp).testTag("space-cursor-hint").semantics { contentDescription = "空格" },
         horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, tint = color, modifier = Modifier.size(arrow.dp))
-        if (showLabel) Text("移动光标", color = color, fontSize = textSize.sp, lineHeight = (textSize * 1.2f).sp,
+        if (showLabel) Text("⇅ 移动光标", color = color, fontSize = textSize.sp, lineHeight = (textSize * 1.2f).sp,
             maxLines = 1, softWrap = false, fontFamily = AppFonts.keyFontFamily)
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = color, modifier = Modifier.size(arrow.dp))
     }

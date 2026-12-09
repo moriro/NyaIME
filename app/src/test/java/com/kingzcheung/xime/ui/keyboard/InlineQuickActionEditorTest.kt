@@ -120,4 +120,23 @@ class InlineQuickActionEditorTest {
         assertEquals(listOf("emoji"), editor.toolbar)
         assertEquals(listOf("settings"), editor.menu)
     }
+
+    @Test fun resetRestoresDefaultToolbarMenuAndUnusedOrderAndDropIntoUnusedWorks() {
+        val editor = InlineQuickActionEditor()
+        val available = listOf("emoji", "clipboard", "edit", "settings", "voice", "ocr")
+        editor.start(QuickActionLayout(listOf("settings"), listOf("voice")), listOf("settings"), listOf("voice"), available)
+        editor.unusedArea = Rect(0f, 60f, 100f, 90f)
+        editor.register("voice", Rect(10f, 20f, 30f, 40f))
+        editor.begin(Offset(20f, 30f))
+        editor.drop(Offset(50f, 75f))
+        assertEquals(emptyList<String>(), editor.menu)
+        assertEquals(listOf("emoji", "clipboard", "edit", "ocr", "voice"), editor.unused)
+
+        editor.reset()
+        val expectedBar = com.kingzcheung.xime.keyboard.ToolbarButton.DEFAULT_VISIBLE.map { it.id }.filter { it in available }
+        assertEquals(expectedBar, editor.toolbar)
+        val expectedMenu = QuickActionLayout.defaultMenu(expectedBar).filter { it in available && it !in expectedBar }
+        assertEquals(expectedMenu, editor.menu)
+        assertEquals(available.filter { it !in expectedBar && it !in expectedMenu }, editor.unused)
+    }
 }
