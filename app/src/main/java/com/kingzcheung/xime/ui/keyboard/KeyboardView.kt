@@ -536,6 +536,9 @@ fun KeyboardView(
                     action == "syllable_split" -> callbacks.onKeyPress("'", false)
                     action == "voice" -> callbacks.onVoiceStickyToggle?.invoke()
                     action == "switch_ime" -> callbacks.onSwitchKeyboard?.invoke()
+                    action == "hide_keyboard" -> callbacks.onHideKeyboard?.invoke()
+                    action == "menu" -> viewModel.showOverlay(OverlayRoute.Menu)
+                    action == "edit_panel" -> viewModel.showOverlay(OverlayRoute.Edit)
                     action == "cursor_left" -> callbacks.onCursorMove?.invoke(-1)
                     action == "cursor_right" -> callbacks.onCursorMove?.invoke(1)
                     action == "cursor_up" -> callbacks.onCursorMoveVertical?.invoke(-1)
@@ -1084,11 +1087,8 @@ fun KeyboardView(
             com.kingzcheung.xime.settings.LayoutKind.T9,
         ) && (nineGlideMenu || state.isAsciiMode || chineseGlideMenu) &&
             inputPreferences.cursorGesture != CursorGestureMode.KEYBOARD
-        val autoFullWidthSupported = !state.isAsciiMode && !state.isHandwritingMode &&
-            state.inputProfile.language in setOf(com.kingzcheung.xime.settings.InputLanguage.CHINESE, com.kingzcheung.xime.settings.InputLanguage.JAPANESE)
         fun quickAction(id: String, forArrange: Boolean = false): ToolbarAction? {
             val item = resolveToolbarButtonItem(id, state.toolbarPluginButtons) ?: return null
-            val widthSwitch = if (state.isAsciiMode) null else state.schemaSwitches.firstOrNull { it.name == "full_shape" }
             var actionEnabled = true
             val onClick: () -> Unit = when (item) {
                 is ToolbarButtonItem.Builtin -> when (item.button) {
@@ -1156,21 +1156,6 @@ fun KeyboardView(
                         if (quickToggles.incognito) SettingsPreferences.setIncognito(quickContext, false)
                         else incognitoConfirm = true
                     })
-                    // 英文状态标点固定半角，入口不出现，避免“点了看不到变化，实际却改了状态”。
-                    ToolbarButton.FULL_SHAPE -> {
-                        val supported = widthSwitch != null || autoFullWidthSupported
-                        if (!supported && !forArrange) return null
-                        actionEnabled = forArrange || supported
-                        ({
-                            if (widthSwitch != null) {
-                                val nextFull = widthSwitch.states.getOrNull(widthSwitch.currentIndex) != "全角"
-                                callbacks.onToggleSchemaSwitch?.invoke(widthSwitch)
-                                SettingsPreferences.setAutoFullWidthEnabled(quickContext, nextFull)
-                            } else if (autoFullWidthSupported) {
-                                SettingsPreferences.setAutoFullWidthEnabled(quickContext, !inputPreferences.autoFullWidth)
-                            }
-                        })
-                    }
                     // 拼音、双拼、仓颉、注音共用一个简繁开关。
                     ToolbarButton.TRADITIONAL -> if (traditionalSwitchApplies) ({
                         inputPreferences.copy(traditionalOutput = !inputPreferences.traditionalOutput).save(quickContext)
@@ -1188,6 +1173,10 @@ fun KeyboardView(
                             PermissionHelper.requestRecordAudioPermission(quickContext)
                         }
                     })
+                    ToolbarButton.SPACER, ToolbarButton.SPACER_FLEX, ToolbarButton.SPACER_PANEL -> {
+                        actionEnabled = forArrange
+                        ({})
+                    }
                 }
                 is ToolbarButtonItem.Plugin -> ({
                     if (item.action == "open_panel") {
@@ -1233,8 +1222,6 @@ fun KeyboardView(
                 ToolbarButton.INCOGNITO -> quickToggles.incognito
                 ToolbarButton.GLIDE -> glideSupported && item.button.gestureOn(inputPreferences, chineseGlideMenu, nineGlideMenu)
                 in ToolbarButton.LAYOUT_GESTURES -> item.button.gestureOn(inputPreferences, chineseGlideMenu, nineGlideMenu)
-                ToolbarButton.FULL_SHAPE -> widthSwitch?.let { it.states.getOrNull(it.currentIndex) == "全角" } == true ||
-                    (autoFullWidthSupported && inputPreferences.autoFullWidth)
                 ToolbarButton.TRADITIONAL -> inputPreferences.traditionalOutput
                 else -> false
             }) {

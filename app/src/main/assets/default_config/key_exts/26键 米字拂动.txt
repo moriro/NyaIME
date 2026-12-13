@@ -1,0 +1,51 @@
+# 26键 米字拂动
+# 适用于中日英
+# 槽位顺序：←;↖;↑;↗;→;↘;↓;↙
+
+# 第一排
+q = \imeEsc;～;~;^;\imeMenu;\t;\imeTab;\imeShift
+w = \imeSwitchIme;\\;`;/;\imeSwitchLang;\imeNumber;\imeHideKeyboard;\imeSymbol
+e = ¦;‖;|;∣;\imeLineEnd;\imeEnd;\imeEditPanel;\imeSelectLineEnd
+r = ≠;≈;=;≡;∝;≜;≌;∽
+t = 〖;【;[;「;『;〔;［;｢
+y = 〗;】;];」;』;〕;］;｣
+u = ≪;《;<;〈;≤;≮;‹;«
+i = ≫;》;>;〉;≥;≯;›;»
+o = ｛;⟨;{;⌈;⌊;⊂;⊆;∈
+p = ｝;⟩;};⌉;⌋;⊃;⊇;∉
+
+# 第二排
+a = \imeSelectAll;©;@;®;™;\imeHome;\imeLineStart;\imeSelectLineStart
+s = \imeSplit;№;#;%;‰;§;\imeVoice;¶
+d = \imeDelete;¥;$;€;£;¢;\imeForwardDelete;￥
+f = \s;‾;_;＿;\w;\imeSpace;﹏;﹍
+g = \imeCursorLeft;&;\imeCursorUp;※;\imeCursorRight;\imeSelectRight;\imeCursorDown;\imeSelectLeft
+h = ←;–;-;—;→;↔;－;⇒
+j = ±;×;+;÷;∞;√;∑;∓
+k = ⁽;（;(;₍;∩;∀;∧;∵
+l = ⁾;）;);₎;∪;∃;∨;∴
+
+# 第三排
+z = \imeUndo;★;*;☆;\imeRedo;✦;\imeUndoClear;•
+x = \imeCut;“;";”;″;\imeClearAll;\imeClear;＂
+c = \imeCopy;‘;';’;′;℃;℉;°
+v = \imePaste;\imeClipboard;:;：;\imePastePlain;∶;∷;⋮
+b = ；;、;\;;·;…;▪;◦;▫
+n = ！;¡;!;‼;⁉;\imeEnter;\imeNewline;\imeSend
+m = ？;¿;?;⁇;⁈;π;Ω;μ
+
+# 数字行
+1 = ①;⑴;¹;½;Ⅰ;壹;₁;❶
+2 = ②;⑵;²;⅔;Ⅱ;贰;₂;❷
+3 = ③;⑶;³;⅓;Ⅲ;叁;₃;❸
+4 = ④;⑷;⁴;¼;Ⅳ;肆;₄;❹
+5 = ⑤;⑸;⁵;⅝;Ⅴ;伍;₅;❺
+6 = ⑥;⑹;⁶;⅚;Ⅵ;陆;₆;❻
+7 = ⑦;⑺;⁷;⅞;Ⅶ;柒;₇;❼
+8 = ⑧;⑻;⁸;⅛;Ⅷ;捌;₈;❽
+9 = ⑨;⑼;⁹;¾;Ⅸ;玖;₉;❾
+0 = ⓪;⑩;⁰;ⁿ;Ⅹ;零;₀;∅
+
+# 逗号句号
+, = ,;、;，;；;\;;：;:;·
+. = .;？;。;！;…;\n;—;/

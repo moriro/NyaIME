@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
+import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
 import com.kingzcheung.xime.settings.KeysConfigHelper
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.tr
@@ -154,7 +155,7 @@ internal fun CandidateToolbarSample(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val items = remember {
         SettingsPreferences.getToolbarButtons(context).mapNotNull { id ->
-            ToolbarButton.fromId(id)?.let { ToolbarButtonItem.Builtin(it) }
+            resolveToolbarButtonItem(id, emptyList())
         }
     }
     Box(modifier) {
@@ -165,7 +166,11 @@ internal fun CandidateToolbarSample(modifier: Modifier = Modifier) {
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically) {
-                items.forEach { ToolbarButtonIcon(it, tint = look.text, modifier = Modifier.size(20.dp)) }
+                items.forEach { item ->
+                    val isSpacer = (item as? ToolbarButtonItem.Builtin)?.button in ToolbarButton.SPACERS
+                    if (isSpacer) Spacer(Modifier.size(20.dp))
+                    else ToolbarButtonIcon(item, tint = look.text, modifier = Modifier.size(20.dp))
+                }
             }
             SampleEdge(Icons.Filled.KeyboardArrowDown, look, filled = false)
         }

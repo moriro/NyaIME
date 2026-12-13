@@ -26,24 +26,35 @@ class KeySymbolConfigCodecTest {
         CustomKeySymbols.saveCharKeys(app, true, emptyMap(), reload = false)
     }
 
-    @Test fun parsesSingleCharsDelimitedEscapesAndUnicode() {
-        assertEquals(listOf("F", "_", "f"), KeySymbolConfigCodec.parseValue("F_f"))
+    @Test fun parsesDelimitedEscapesAndUnicodeWithoutSingleCharSplit() {
+        // 强制使用 ; 分隔，无分号的多字符文本保持为一个完整条目
+        assertEquals(listOf("F_f"), KeySymbolConfigCodec.parseValue("F_f"))
+        assertEquals(listOf("23456789"), KeySymbolConfigCodec.parseValue("23456789"))
+        assertEquals(listOf("2", "3", "4", "5", "6", "7", "8", "9"), KeySymbolConfigCodec.parseValue("2;3;4;5;6;7;8;9"))
         assertEquals(listOf("A", "a", "/", "\\", ";"), KeySymbolConfigCodec.parseValue("""A;a;/;\\;\;"""))
         assertEquals(listOf("_", "——"), KeySymbolConfigCodec.parseValue("_;——"))
-        assertEquals(listOf("；", ";"), KeySymbolConfigCodec.parseValue("""；\;"""))
+        assertEquals(listOf("；;"), KeySymbolConfigCodec.parseValue("""；\;"""))
+        assertEquals(listOf("；", ";"), KeySymbolConfigCodec.parseValue("""；;\;"""))
         assertEquals(listOf(";"), KeySymbolConfigCodec.parseValue("""\;"""))
-        assertEquals(listOf(" ", "\u3000", "\t", "\n"), KeySymbolConfigCodec.parseValue("""\s\w\t\n"""))
-        assertEquals(listOf("\u3000", "A", "😀"), KeySymbolConfigCodec.parseValue("""\u3000\u0041\u{1F600}"""))
+        assertEquals(listOf(" ", "\u3000", "\t", "\n"), KeySymbolConfigCodec.parseValue("""\s;\w;\t;\n"""))
+        assertEquals(listOf("\u3000", "A", "😀"), KeySymbolConfigCodec.parseValue("""\u3000;\u0041;\u{1F600}"""))
         assertEquals(listOf("", "", "a", "b"), KeySymbolConfigCodec.parseValue(";;a;b"))
         assertEquals("␣", KeySymbolConfigCodec.displayLabel(" "))
         assertEquals("□", KeySymbolConfigCodec.displayLabel("\u3000"))
 
-        val withActions = KeySymbolConfigCodec.parseValue("""c;\cyCopy;\cyPaste;\cyUndo;\cyRedo""")
-        assertEquals(listOf("c", "\\cyCopy", "\\cyPaste", "\\cyUndo", "\\cyRedo"), withActions)
+        val withActions = KeySymbolConfigCodec.parseValue("""c;\imeCopy;\imePaste;\imeUndo;\imeRedo""")
+        assertEquals(listOf("c", "\\imeCopy", "\\imePaste", "\\imeUndo", "\\imeRedo"), withActions)
         assertEquals("copy", KeySymbolConfigCodec.actionIdOf(withActions[1]))
         assertEquals("复制", KeySymbolConfigCodec.displayLabel(withActions[1]))
-        assertEquals("""c;\cyCopy;\cyPaste;\cyUndo;\cyRedo""", KeySymbolConfigCodec.formatValue(withActions))
-        assertEquals(listOf("z", "\\cyUndo"), KeySymbolConfigCodec.parseValue("""z\cyUndo"""))
+        assertEquals("""c;\imeCopy;\imePaste;\imeUndo;\imeRedo""", KeySymbolConfigCodec.formatValue(withActions))
+        assertEquals(listOf("z", "\\imeUndo"), KeySymbolConfigCodec.parseValue("""z;\imeUndo"""))
+
+        // 兼容读取历史 \cy... 动作并规范化为 \ime...
+        val legacyActions = KeySymbolConfigCodec.parseValue("""c;\cyCopy;\cyPaste;\cyUndo;\cyRedo""")
+        assertEquals(listOf("c", "\\imeCopy", "\\imePaste", "\\imeUndo", "\\imeRedo"), legacyActions)
+        assertEquals("copy", KeySymbolConfigCodec.actionIdOf("\\cyCopy"))
+        // formatValue 始终用 ; 分隔，不再紧凑连写
+        assertEquals("a;b", KeySymbolConfigCodec.formatValue(listOf("a", "b")))
     }
 
     @Test fun parsesAllBuiltInPresetsWithoutErrors() {
@@ -157,28 +168,47 @@ class KeySymbolConfigCodecTest {
         assertEquals(listOf("]", "ÿ", "«", "»", "ý"), mapped.longPressItems)
     }
 
-    @Test fun parsesCyNoneAndFormatsFourWaySlots() {
-        // 四向拂动顺序同日语假名：左、上、右、下
-        val raw = """a;b;\cyNone;c;d;eve"""
-        val parsed = KeySymbolConfigCodec.parseValue(raw)
-        assertEquals(listOf("a", "b", "", "c", "d", "eve"), parsed)
-        val slots = KeySymbolConfigCodec.toSlots4(raw)
+    @Test fun emptyStaysEmptyWithoutCyNoneAndPreservesEmptySlots() {
+        // 兼容解析历史 \cyNone 与 \imeNone 为空位
+        val legacy = KeySymbolConfigCodec.parseValue("""a;b;\cyNone;c;\imeNone;d;eve""")
+        assertEquals(listOf("a", "b", "", "c", "", "d", "eve"), legacy)
+        assertTrue(KeySymbolConfigCodec.isNoneToken("\\imeNone"))
+        assertTrue(KeySymbolConfigCodec.isNoneToken("\\cyNone"))
+        val slots = KeySymbolConfigCodec.toSlots4("""a;b;;c;d;;eve""")
         assertEquals("a", slots.left)
         assertEquals("b", slots.up)
         assertEquals("", slots.right)
         assertEquals("c", slots.down)
-        assertEquals(listOf("d", "eve"), slots.extras)
+        // extras 中间空位保留，不因过滤导致后续方向错位
+        assertEquals(listOf("d", "", "eve"), slots.extras)
 
         val formatted = KeySymbolConfigCodec.formatValue4(
-            KeySymbolConfigCodec.fromSlots4(left = "a", up = "b", right = "", down = "c", extras = listOf("d", "eve")),
+            KeySymbolConfigCodec.fromSlots4(left = "a", up = "b", right = "", down = "c", extras = listOf("d", "", "eve")),
         )
-        assertEquals("""a;b;\cyNone;c;d;eve""", formatted)
+        assertEquals("a;b;;c;d;;eve", formatted)
+        assertTrue(!formatted.contains(KeySymbolConfigCodec.NONE_TOKEN))
         assertEquals(slots, KeySymbolConfigCodec.toSlots4(formatted))
 
-        val clearActions = KeySymbolConfigCodec.parseValue("""\cyClear;\cyClearAll;\cyUndoClear""")
-        assertEquals("clear_composition", KeySymbolConfigCodec.actionIdOf(clearActions[0]))
-        assertEquals("clear_all", KeySymbolConfigCodec.actionIdOf(clearActions[1]))
-        assertEquals("undo_clear", KeySymbolConfigCodec.actionIdOf(clearActions[2]))
+        // 可见操作列表不包含 \cyNone，并包含新增实用动作
+        assertTrue(KeySymbolConfigCodec.visibleActionEscapes.none { it.token == KeySymbolConfigCodec.NONE_TOKEN })
+        val moreActions = KeySymbolConfigCodec.parseValue("""\cyClear;\cyClearAll;\cyUndoClear;\cyForwardDelete;\cyHideKeyboard;\cyMenu;\cyEditPanel""")
+        assertEquals("clear_composition", KeySymbolConfigCodec.actionIdOf(moreActions[0]))
+        assertEquals("clear_all", KeySymbolConfigCodec.actionIdOf(moreActions[1]))
+        assertEquals("undo_clear", KeySymbolConfigCodec.actionIdOf(moreActions[2]))
+        assertEquals("forward_delete", KeySymbolConfigCodec.actionIdOf(moreActions[3]))
+        assertEquals("hide_keyboard", KeySymbolConfigCodec.actionIdOf(moreActions[4]))
+        assertEquals("menu", KeySymbolConfigCodec.actionIdOf(moreActions[5]))
+        assertEquals("edit_panel", KeySymbolConfigCodec.actionIdOf(moreActions[6]))
+    }
+
+    @Test fun multiLanguageKeyExtensionStorageIsIsolated() {
+        CustomKeySymbols.saveLangUpDown(app, "ja", mapOf("up.q" to "あ", "down.q" to ""), reload = false)
+        CustomKeySymbols.saveLangHorizontal(app, "ja", mapOf("left.q" to "「", "right.q" to "」"), reload = false)
+        CustomKeySymbols.saveLangExtras(app, "ja", mapOf("q" to listOf("ぁ", "", "ア")), reload = false)
+        assertEquals(mapOf("up.q" to "あ", "down.q" to ""), CustomKeySymbols.loadLangUpDown(app, "ja"))
+        assertEquals(mapOf("left.q" to "「", "right.q" to "」"), CustomKeySymbols.loadLangHorizontal(app, "ja"))
+        assertEquals(mapOf("q" to listOf("ぁ", "", "ア")), CustomKeySymbols.loadLangExtras(app, "ja"))
+        assertTrue(CustomKeySymbols.loadLangUpDown(app, "ko").isEmpty())
     }
 
     @Test fun userPresetCrudRoundTrip() {
@@ -219,5 +249,13 @@ class KeySymbolConfigCodecTest {
         assertEquals("×", appliedOcta.horizValues["right.j"])
         assertEquals("÷", appliedOcta.qwertyValues["down.j"])
         assertEquals(listOf("=", "≠", "≈", "∞"), appliedOcta.letterExtras["j"])
+        // 验证新增 user preset: 26键 米字拂动
+        val imeOcta = KeySymbolPresets.byId("octa_26_ime")!!
+        assertTrue(imeOcta.fourWay)
+        val imeOctaParsed = KeySymbolConfigCodec.parseSchemeCode(imeOcta.code!!)
+        assertTrue(imeOctaParsed.errors.isEmpty())
+        assertEquals("switch_ime", KeySymbolConfigCodec.actionIdOf(imeOctaParsed.entries["w"]!![0]))
+        assertEquals("paste", KeySymbolConfigCodec.actionIdOf(imeOctaParsed.entries["v"]!![0]))
+        assertEquals("clipboard", KeySymbolConfigCodec.actionIdOf(imeOctaParsed.entries["v"]!![1]))
     }
 }

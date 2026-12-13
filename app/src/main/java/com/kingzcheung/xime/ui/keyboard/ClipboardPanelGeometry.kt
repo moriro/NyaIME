@@ -7,7 +7,7 @@ import com.kingzcheung.xime.keyboard.OverlayRoute
 internal fun clipboardPanelCanExpand(page: KeyboardPage, resizing: Boolean, compact: Boolean): Boolean =
     !resizing && !compact && (page as? KeyboardPage.Overlay)?.route.let {
         it is OverlayRoute.Clipboard || it is OverlayRoute.SplitWords || it is OverlayRoute.ToolbarCustomize ||
-            it is OverlayRoute.Symbol || it is OverlayRoute.Emoji
+            it is OverlayRoute.Symbol || it is OverlayRoute.Emoji || it is OverlayRoute.Menu
     }
 
 internal data class ClipboardPanelBounds(val collapsed: Int, val expanded: Int) {

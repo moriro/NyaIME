@@ -181,7 +181,7 @@ class SettingsSearchTest {
         assertTrue("数字转阿拉伯数字" in titles("中文数字"))
         assertTrue("语音纠错" in titles("纠错"))
         assertTrue("语音纠错" in titles("同音字"))
-        assertTrue("数字后标点自动半角" in titles("数字 标点 半角"))
+        assertFalse("数字后标点自动半角" in titles("数字 标点 半角"))
         assertTrue("左右滑展开距离" in titles("左右滑 灵敏度"))
     }
 

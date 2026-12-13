@@ -1,6 +1,9 @@
 package com.kingzcheung.xime.data
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.kingzcheung.xime.settings.KeySymbolConfigCodec
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +51,13 @@ object CustomSymbolTabs {
     @Volatile private var cachedTabs: List<CustomSymbolTab>? = null
     @Volatile private var cachedTabOrder: List<String>? = null
     @Volatile private var cachedHiddenTabs: Set<String>? = null
+
+    /** 每次符号分类、排序或显隐变更时递增，供设置页与键盘同步刷新。 */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    private fun prefs(context: Context) =
+        (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     const val DEFAULT_PER_LINE = 10
 
@@ -181,17 +191,18 @@ object CustomSymbolTabs {
 
     fun load(context: Context): List<CustomSymbolTab> {
         cachedTabs?.let { return it }
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs(context)
             .getString(KEY_TABS_JSON, null) ?: return emptyList<CustomSymbolTab>().also { cachedTabs = it }
         return decodeJson(raw).also { cachedTabs = it }
     }
 
     fun save(context: Context, tabs: List<CustomSymbolTab>) {
         cachedTabs = tabs
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
             .putString(KEY_TABS_JSON, encodeJson(tabs))
-            .apply()
+            .commit()
+        revision++
     }
 
     fun addFromCode(context: Context, code: String): CustomSymbolTab? {
@@ -241,7 +252,7 @@ object CustomSymbolTabs {
 
     fun loadTabOrder(context: Context): List<String> {
         cachedTabOrder?.let { return it }
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs(context)
             .getString(KEY_TAB_ORDER_JSON, null) ?: return emptyList<String>().also { cachedTabOrder = it }
         val parsed = runCatching {
             val arr = JSONArray(raw)
@@ -264,15 +275,16 @@ object CustomSymbolTabs {
         cachedTabOrder = clean
         val arr = JSONArray()
         clean.forEach { arr.put(it) }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
             .putString(KEY_TAB_ORDER_JSON, arr.toString())
-            .apply()
+            .commit()
+        revision++
     }
 
     fun loadHiddenTabs(context: Context): Set<String> {
         cachedHiddenTabs?.let { return it }
-        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs(context)
             .getString(KEY_HIDDEN_TABS_JSON, null) ?: return emptySet<String>().also { cachedHiddenTabs = it }
         val parsed = runCatching {
             val arr = JSONArray(raw)
@@ -292,16 +304,18 @@ object CustomSymbolTabs {
         cachedHiddenTabs = clean
         val arr = JSONArray()
         clean.forEach { arr.put(it) }
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs(context)
             .edit()
             .putString(KEY_HIDDEN_TABS_JSON, arr.toString())
-            .apply()
+            .commit()
+        revision++
     }
 
     internal fun clearCache() {
         cachedTabs = null
         cachedTabOrder = null
         cachedHiddenTabs = null
+        revision++
     }
 
     internal fun encodeJson(tabs: List<CustomSymbolTab>): String {

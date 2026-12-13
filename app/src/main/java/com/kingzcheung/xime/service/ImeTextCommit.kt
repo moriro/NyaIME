@@ -300,17 +300,11 @@ internal class ImeTextCommit(private val service: XimeInputMethodService) {
         return submit
     }
 
-    /** 当前输入上下文是否适用数字后全角标点规则（中文、日语及其他非直接出字母的全角标点语言，且在普通应用输入框里）。 */
-    internal fun digitSeparatorContextAllowed(): Boolean {
-        val ui = service.uiState.value
-        return !ui.isAsciiMode && !ui.inputProfile.language.typesLettersDirectly &&
-            !ui.inputTarget.isInternal && !service.keyRouter.usesDirectFieldInput && !service.isTerminalEditor()
-    }
+    /** 所输即所得：关闭数字后标点自动转半角规则。 */
+    internal fun digitSeparatorContextAllowed(): Boolean = false
 
-    /** 数字后的句号、逗号先半角再看下一个字（[DigitSeparatorGuess]）。 */
-    internal fun digitSeparatorAllowed(): Boolean =
-        digitSeparatorContextAllowed() &&
-            com.kingzcheung.xime.settings.SettingsPreferences.isDigitSmartPunctuationEnabled(service)
+    /** 数字后标点保持原样上屏，不再自动切换全/半角。 */
+    internal fun digitSeparatorAllowed(): Boolean = false
 
     /** 屏幕键盘打出的一个数字（半角或全角），见 [literalSubmission] 里的 candidateFirst。 */
     private fun isComposingDigit(literal: String): Boolean =

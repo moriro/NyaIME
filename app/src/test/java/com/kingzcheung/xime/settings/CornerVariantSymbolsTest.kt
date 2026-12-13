@@ -107,9 +107,8 @@ class CornerVariantSymbolsTest {
         // @ 和 … 只有一种写法，数字也不跟随。
         assertFalse("up.a" in preset); assertFalse("up.d" in preset); assertFalse("up.q" in preset)
         assertTrue(QwertySwipeSymbols.followPreset(false, CornerVariant.DOWN).all { it.startsWith("down.") })
-        val effective = QwertySwipeSymbols.follows(false, CornerVariant.UP, mapOf("up.g" to false, "down.f" to true))
-        assertFalse("up.g" in effective)
-        assertTrue("down.f" in effective)
+        // 所输即所得：follows 始终返回空集，不再按全/半角自动改写角标。
+        assertEquals(emptySet<String>(), QwertySwipeSymbols.follows(false, CornerVariant.UP, mapOf("up.g" to false, "down.f" to true)))
         assertEquals(emptySet<String>(), QwertySwipeSymbols.follows(true, CornerVariant.UP, mapOf("up.g" to true)))
     }
 

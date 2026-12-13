@@ -20,40 +20,211 @@ internal object KeySymbolPresets {
             code = null,
         ),
         Preset(
+            id = "octa_26_ime",
+            name = "26键 米字拂动",
+            description = "适用于中日英：9 点顺时针 8 方位完整符号、数字分数与 \\ime 编辑动作",
+            fourWay = true,
+            code = """
+# 26键 米字拂动
+# 适用于中日英
+# 槽位顺序：←;↖;↑;↗;→;↘;↓;↙
+
+# 第一排
+q = \imeEsc;～;~;^;\imeMenu;\t;\imeTab;\imeShift
+w = \imeSwitchIme;\\;`;/;\imeSwitchLang;\imeNumber;\imeHideKeyboard;\imeSymbol
+e = ¦;‖;|;∣;\imeLineEnd;\imeEnd;\imeEditPanel;\imeSelectLineEnd
+r = ≠;≈;=;≡;∝;≜;≌;∽
+t = 〖;【;[;「;『;〔;［;｢
+y = 〗;】;];」;』;〕;］;｣
+u = ≪;《;<;〈;≤;≮;‹;«
+i = ≫;》;>;〉;≥;≯;›;»
+o = ｛;⟨;{;⌈;⌊;⊂;⊆;∈
+p = ｝;⟩;};⌉;⌋;⊃;⊇;∉
+
+# 第二排
+a = \imeSelectAll;©;@;®;™;\imeHome;\imeLineStart;\imeSelectLineStart
+s = \imeSplit;№;#;%;‰;§;\imeVoice;¶
+d = \imeDelete;¥;${'$'};€;£;¢;\imeForwardDelete;￥
+f = \s;‾;_;＿;\w;\imeSpace;﹏;﹍
+g = \imeCursorLeft;&;\imeCursorUp;※;\imeCursorRight;\imeSelectRight;\imeCursorDown;\imeSelectLeft
+h = ←;–;-;—;→;↔;－;⇒
+j = ±;×;+;÷;∞;√;∑;∓
+k = ⁽;（;(;₍;∩;∀;∧;∵
+l = ⁾;）;);₎;∪;∃;∨;∴
+
+# 第三排
+z = \imeUndo;★;*;☆;\imeRedo;✦;\imeUndoClear;•
+x = \imeCut;“;";”;″;\imeClearAll;\imeClear;＂
+c = \imeCopy;‘;';’;′;℃;℉;°
+v = \imePaste;\imeClipboard;:;：;\imePastePlain;∶;∷;⋮
+b = ；;、;\;;·;…;▪;◦;▫
+n = ！;¡;!;‼;⁉;\imeEnter;\imeNewline;\imeSend
+m = ？;¿;?;⁇;⁈;π;Ω;μ
+
+# 数字行
+1 = ①;⑴;¹;½;Ⅰ;壹;₁;❶
+2 = ②;⑵;²;⅔;Ⅱ;贰;₂;❷
+3 = ③;⑶;³;⅓;Ⅲ;叁;₃;❸
+4 = ④;⑷;⁴;¼;Ⅳ;肆;₄;❹
+5 = ⑤;⑸;⁵;⅝;Ⅴ;伍;₅;❺
+6 = ⑥;⑹;⁶;⅚;Ⅵ;陆;₆;❻
+7 = ⑦;⑺;⁷;⅞;Ⅶ;柒;₇;❼
+8 = ⑧;⑻;⁸;⅛;Ⅷ;捌;₈;❽
+9 = ⑨;⑼;⁹;¾;Ⅸ;玖;₉;❾
+0 = ⓪;⑩;⁰;ⁿ;Ⅹ;零;₀;∅
+
+# 逗号句号
+, = ,;、;，;；;\;;：;:;·
+. = .;？;。;！;…;\n;—;/
+            """.trimIndent(),
+        ),
+        Preset(
+            id = "gboard_26",
+            name = "26键 Gboard",
+            description = "Gboard 26键符号、数字分数与句号快捷标点",
+            fourWay = true,
+            code = """
+# 26键
+# 第一排
+q = ;~
+w = ;`
+e = ;|
+r = ;=
+t = ;[
+y = ;]
+u = ;<
+i = ;>
+o = ;{
+p = ;}
+
+# 第二排
+a = ;@
+s = ;#
+d = ;${'$'}
+f = ;_
+g = ;&
+h = ;-
+j = ;+
+k = ;(
+l = ;)
+
+# 第三排
+z = ;*
+x = ;"
+c = ;'
+v = ;:
+b = ;\;
+n = ;!
+m = ;?
+
+# 数字行
+1 = ¹;½;⅓;¼;⅛
+2 = ²;⅔
+3 = ³;¾;⅜
+4 = ⁴
+5 = ⁵;⅝
+6 = ⁶
+7 = ⁷;⅞
+8 = ⁸
+9 = ⁹
+0 = ⁰;ⁿ;∅
+
+# 逗号句号
+, = ，
+. = 。;?;!;,;\;;:;';";(;);-;/;@;#;&;%;+
+            """.trimIndent(),
+        ),
+        Preset(
+            id = "gboard_26_accents",
+            name = "26键 Gboard 音节",
+            description = "Gboard 26键符号 + 完整拉丁变音字母长按菜单",
+            fourWay = true,
+            code = """
+# 中文26键
+# 第一排
+q = ;~
+w = ;`
+e = ;|;;é;è;ê;ë;ē;ė;ę;ě;ĕ;ə
+r = ;=;;ř;ŕ
+t = ;[;;ť;þ;ț;ţ
+y = ;];;ÿ;ý
+u = ;<;;ú;û;ü;ù;ū;ŭ;ů;ű;ų
+i = ;>;;í;î;ì;ĭ;ī;ï;ĩ;ĳ;į;ı
+o = ;{;;ó;ô;ö;ò;œ;ø;ō;õ;ő;º
+p = ;}
+
+# 第二排
+a = ;@;;á;à;â;ä;æ;ã;å;ā;ă;ą;ª
+s = ;#;;ß;ś;š;ş;ș
+d = ;${'$'};;ď;đ;ð
+f = ;_
+g = ;&;;ğ;ģ
+h = ;-;;ħ
+j = ;+;;ĵ
+k = ;(;;ķ
+l = ;);;ł;ľ;ĺ;ļ
+
+# 第三排
+z = ;*;;ž;ź;ż
+x = ;"
+c = ;';;ç;ć;č
+v = ;:
+b = ;\;
+n = ;!;;ñ;ń;ň;ņ
+m = ;?
+
+# 数字行
+1 = ¹;½;⅓;¼;⅛
+2 = ²;⅔
+3 = ³;¾;⅜
+4 = ⁴
+5 = ⁵;⅝
+6 = ⁶
+7 = ⁷;⅞
+8 = ⁸
+9 = ⁹
+0 = ⁰;ⁿ;∅
+
+# 逗号句号
+, = ，
+. = 。;?;!;,;\;;:;';";(;);-;/;@;#;&;%;+
+            """.trimIndent(),
+        ),
+        Preset(
             id = "vertical_flick",
             name = "上下拂动预设",
             description = "适配「上下拂动输入」：上拂常用标点/数字，下拂配对符号与快捷动作",
             fourWay = true,
             code = """
 # 上下拂动预设（槽位：左;上;右;下，上下拂动优先使用上/下槽位）
-q = \cyNone;1;\cyNone;~
-w = \cyNone;2;\cyNone;`
-e = \cyNone;3;\cyNone;|
-r = \cyNone;4;\cyNone;=
-t = \cyNone;5;\cyNone;[
-y = \cyNone;6;\cyNone;]
-u = \cyNone;7;\cyNone;<
-i = \cyNone;8;\cyNone;>
-o = \cyNone;9;\cyNone;{
-p = \cyNone;0;\cyNone;}
+q = ;1;;~
+w = ;2;;`
+e = ;3;;|
+r = ;4;;=
+t = ;5;;[
+y = ;6;;]
+u = ;7;;<
+i = ;8;;>
+o = ;9;;{
+p = ;0;;}
 
-a = \cyNone;@;\cyNone;\cySelectAll
-s = \cyNone;#;\cyNone;、
-d = \cyNone;￥;\cyNone;${'$'}
-f = \cyNone;_;\cyNone;——
-g = \cyNone;&;\cyNone;·
-h = \cyNone;-;\cyNone;—
-j = \cyNone;+;\cyNone;±
-k = \cyNone;（;\cyNone;(
-l = \cyNone;）;\cyNone;)
+a = ;@;;\imeSelectAll
+s = ;#;;、
+d = ;￥;;${'$'}
+f = ;_;;——
+g = ;&;;·
+h = ;-;;—
+j = ;+;;±
+k = ;（;;(
+l = ;）;;)
 
-z = \cyNone;*;\cyNone;\cyUndo
-x = \cyNone;“;\cyNone;\cyCut
-c = \cyNone;”;\cyNone;\cyCopy
-v = \cyNone;：;\cyNone;\cyPaste
-b = \cyNone;；;\cyNone;\;
-n = \cyNone;！;\cyNone;!
-m = \cyNone;？;\cyNone;?
+z = ;*;;\imeUndo
+x = ;“;;\imeCut
+c = ;”;;\imeCopy
+v = ;：;;\imePaste
+b = ;；;;\;
+n = ;！;;!
+m = ;？;;?
             """.trimIndent(),
         ),
         Preset(
@@ -74,34 +245,34 @@ i = >;8;》;〉
 o = {;9;｛;『
 p = };0;｝;』
 
-a = \cySelectAll;@;·;\cyHome
+a = \imeSelectAll;@;·;\imeHome
 s = §;#;${'$'};￥
-d = ${'$'};￥;¥;\cyDelete
-f = _;—;——;\cyEnd
-g = &;%;‰;\cyCursorLeft
-h = -;—;–;\cyCursorRight
+d = ${'$'};￥;¥;\imeDelete
+f = _;—;——;\imeEnd
+g = &;%;‰;\imeCursorLeft
+h = -;—;–;\imeCursorRight
 j = +;±;×;÷
 k = (;（;[;【
 l = );）;];】
 
-z = \cyUndo;*;×;\cyRedo
-x = \cyCut;“;”;"
-c = \cyCopy;‘;’;\cyPastePlain
-v = \cyPaste;:;：;\cyClipboard
-b = \cyClipboard;\;;；;、
-n = !;！;\cyNewline;\cySend
-m = ?;？;…;\cyClearAll
+z = \imeUndo;*;×;\imeRedo
+x = \imeCut;“;”;"
+c = \imeCopy;‘;’;\imePastePlain
+v = \imePaste;:;：;\imeClipboard
+b = \imeClipboard;\;;；;、
+n = !;！;\imeNewline;\imeSend
+m = ?;？;…;\imeClearAll
 
-1 = ¹;①;½;\cyHome
-2 = ²;②;⅓;\cyEnd
-3 = ³;③;¼;\cyUndo
-4 = ⁴;④;¾;\cyRedo
-5 = ⁵;⑤;‰;\cySelectAll
-6 = ⁶;⑥;°;\cyCopy
-7 = ⁷;⑦;℃;\cyCut
-8 = ⁸;⑧;±;\cyPaste
-9 = ⁹;⑨;×;\cyClipboard
-0 = ⁰;⓪;÷;\cyClear
+1 = ¹;①;½;\imeHome
+2 = ²;②;⅓;\imeEnd
+3 = ³;③;¼;\imeUndo
+4 = ⁴;④;¾;\imeRedo
+5 = ⁵;⑤;‰;\imeSelectAll
+6 = ⁶;⑥;°;\imeCopy
+7 = ⁷;⑦;℃;\imeCut
+8 = ⁸;⑧;±;\imePaste
+9 = ⁹;⑨;×;\imeClipboard
+0 = ⁰;⓪;÷;\imeClear
 , = 、;，;·;…
 . = 。;.;…;：
             """.trimIndent(),
@@ -124,34 +295,34 @@ i = >;》;8;⁸;≥;→;↔;⇒
 o = {;｛;9;⁹;°;℃;‰;%
 p = };｝;0;⁰;∞;∅;√;π
 
-a = \cySelectAll;@;α;β;γ;δ;\cyHome;\cyCursorLeft
-s = §;#;σ;Σ;${'$'};￥;¥;\cySwitchIme
-d = ${'$'};￥;¥;€;£;¢;\cyDelete;\cyClear
-f = _;—;——;–;-;~;\cyEnd;\cyCursorRight
+a = \imeSelectAll;@;α;β;γ;δ;\imeHome;\imeCursorLeft
+s = §;#;σ;Σ;${'$'};￥;¥;\imeSwitchIme
+d = ${'$'};￥;¥;€;£;¢;\imeDelete;\imeClear
+f = _;—;——;–;-;~;\imeEnd;\imeCursorRight
 g = &;%;‰;§;¶;†;‡;•
 h = -;—;–;~;±;×;÷;=
 j = +;±;×;÷;=;≠;≈;∞
 k = (;（;[;【;{;｛;<;《
 l = );）;];】;};｝;>;》
 
-z = \cyUndo;\cyRedo;*;×;÷;±;\cyClear;\cyUndoClear
-x = \cyCut;“;”;";‘;’;';\cyClearAll
-c = \cyCopy;\cyPastePlain;‘;’;';“;”;"
-v = \cyPaste;\cyClipboard;:;：;\;;；;、;·
-b = \cyClipboard;\;;；;:;：;、;，;。
-n = !;！;?;？;…;——;\cyNewline;\cySend
-m = ?;？;!;！;。;，;、;\cySymbol
+z = \imeUndo;\imeRedo;*;×;÷;±;\imeClear;\imeUndoClear
+x = \imeCut;“;”;";‘;’;';\imeClearAll
+c = \imeCopy;\imePastePlain;‘;’;';“;”;"
+v = \imePaste;\imeClipboard;:;：;\;;；;、;·
+b = \imeClipboard;\;;；;:;：;、;，;。
+n = !;！;?;？;…;——;\imeNewline;\imeSend
+m = ?;？;!;！;。;，;、;\imeSymbol
 
-1 = ¹;₁;①;Ⅰ;½;⅓;¼;\cyHome
-2 = ²;₂;②;Ⅱ;⅔;⅖;‰;\cyEnd
-3 = ³;₃;③;Ⅲ;¾;⅗;°;\cyUndo
-4 = ⁴;₄;④;Ⅳ;⅘;℃;§;\cyRedo
-5 = ⁵;₅;⑤;Ⅴ;⅙;±;¶;\cySelectAll
-6 = ⁶;₆;⑥;Ⅵ;⅚;×;†;\cyCopy
-7 = ⁷;₇;⑦;Ⅶ;⅛;÷;‡;\cyCut
-8 = ⁸;₈;⑧;Ⅷ;⅜;≠;≈;\cyPaste
-9 = ⁹;₉;⑨;Ⅸ;⅝;≤;≥;\cyClipboard
-0 = ⁰;₀;⓪;Ⅹ;⅞;∞;∅;\cyClear
+1 = ¹;₁;①;Ⅰ;½;⅓;¼;\imeHome
+2 = ²;₂;②;Ⅱ;⅔;⅖;‰;\imeEnd
+3 = ³;₃;③;Ⅲ;¾;⅗;°;\imeUndo
+4 = ⁴;₄;④;Ⅳ;⅘;℃;§;\imeRedo
+5 = ⁵;₅;⑤;Ⅴ;⅙;±;¶;\imeSelectAll
+6 = ⁶;₆;⑥;Ⅵ;⅚;×;†;\imeCopy
+7 = ⁷;₇;⑦;Ⅶ;⅛;÷;‡;\imeCut
+8 = ⁸;₈;⑧;Ⅷ;⅜;≠;≈;\imePaste
+9 = ⁹;₉;⑨;Ⅸ;⅝;≤;≥;\imeClipboard
+0 = ⁰;₀;⓪;Ⅹ;⅞;∞;∅;\imeClear
 , = 、;，;,;·;…;\;;；;\s
 . = 。;.;…;：;:;!;！;\w
             """.trimIndent(),
@@ -173,20 +344,20 @@ i = 8;>;》;〉;→;↓;⁸
 o = 9;{;｛;°;℃;⁹
 p = 0;};｝;∅;∞;⁰
 
-a = @;\cySelectAll;\cyHome;α;β;·
+a = @;\imeSelectAll;\imeHome;α;β;·
 s = #;§;σ;Σ;%;‰
 d = ￥;${'$'};¥;€;£;¢
-f = _;——;—;–;\cyEnd
+f = _;——;—;–;\imeEnd
 g = &;%;‰;·;•;★
 h = -;—;–;~;±;×
 j = +;±;×;÷;=;≠
 k = （;(;【;[;《;<
 l = ）;);】;];》;>
 
-z = *;\cyUndo;\cyRedo;×;÷;·
-x = “;”;";\cyCut;‘;’
-c = ‘;’;';\cyCopy;\cyPastePlain
-v = ：;:;\cyPaste;\cyClipboard
+z = *;\imeUndo;\imeRedo;×;÷;·
+x = “;”;";\imeCut;‘;’
+c = ‘;’;';\imeCopy;\imePastePlain
+v = ：;:;\imePaste;\imeClipboard
 b = ；;\;;、;，;。;…
 n = ！;!;？;?;…;·
 m = ？;?;！;!;。;……
@@ -227,17 +398,17 @@ b = \;
 n = !
 m = ?
 
-1 = ¹½⅓¼⅛
-2 = ²⅔
-3 = ³¾⅜
+1 = ¹;½;⅓;¼;⅛
+2 = ²;⅔
+3 = ³;¾;⅜
 4 = ⁴
-5 = ⁵⅝
+5 = ⁵;⅝
 6 = ⁶
-7 = ⁷⅞
+7 = ⁷;⅞
 8 = ⁸
 9 = ⁹
-0 = ⁰ⁿ∅
-. = ?!,\;:'"()-/@#&%+
+0 = ⁰;ⁿ;∅
+. = ?;!;,;\;;:;';";(;);-;/;@;#;&;%;+
             """.trimIndent(),
         ),
         Preset(
@@ -246,49 +417,49 @@ m = ?
             description = "Gboard 简体中文全角/半角配对符号、数字分数与常用中文句号标点",
             code = """
 # Gboard 简体中文
-q = ～~
-w = 、`
-e = ｜|
-r = =＝
-t = 【[「
-y = 】]」
-u = 《<〈
-i = 》>〉
-o = ｛{『
-p = ｝}』
+q = ～;~
+w = 、;`
+e = ｜;|
+r = =;＝
+t = 【;[;「
+y = 】;];」
+u = 《;<;〈
+i = 》;>;〉
+o = ｛;{;『
+p = ｝;};』
 
 a = @
 s = #
-d = ￥${'$'}¥
+d = ￥;${'$'};¥
 f = _;——
-g = &、
-h = -—–
-j = +±
-k = （(
-l = ）)
+g = &;、
+h = -;—;–
+j = +;±
+k = （;(
+l = ）;)
 
-z = *×
-x = “”"
-c = ‘’'
-v = ：:
-b = ；\;
-n = ！!
-m = ？?
+z = *;×
+x = “;”;"
+c = ‘;’;'
+v = ：;:
+b = ；;\;
+n = ！;!
+m = ？;?
 
 # 数字行
-1 = ¹½⅓¼⅛
-2 = ²⅔
-3 = ³¾⅜
+1 = ¹;½;⅓;¼;⅛
+2 = ²;⅔
+3 = ³;¾;⅜
 4 = ⁴
-5 = ⁵⅝
+5 = ⁵;⅝
 6 = ⁶
-7 = ⁷⅞
+7 = ⁷;⅞
 8 = ⁸
 9 = ⁹
-0 = ⁰ⁿ∅
+0 = ⁰;ⁿ;∅
 
 # 逗号句号行
-, = ，、
+, = ，;、
 . = 。;……;？;！;，;、;：;；;“;”;（;）;《;》;——
             """.trimIndent(),
         ),
@@ -300,44 +471,44 @@ m = ？?
 # Gboard Alphabet 音节
 q = ~
 w = `
-e = |éèêëēėęěĕə
-r = =řŕ
-t = [ťþțţ
-y = ]ÿý
-u = <úûüùūŭůűų
-i = >íîìĭīïĩĳįı
-o = {óôöòœøōõőº
+e = |;é;è;ê;ë;ē;ė;ę;ě;ĕ;ə
+r = =;ř;ŕ
+t = [;ť;þ;ț;ţ
+y = ];ÿ;ý
+u = <;ú;û;ü;ù;ū;ŭ;ů;ű;ų
+i = >;í;î;ì;ĭ;ī;ï;ĩ;ĳ;į;ı
+o = {;ó;ô;ö;ò;œ;ø;ō;õ;ő;º
 p = }
 
-a = @áàâäæãåāăąª
-s = #ßśšşș
-d = ${'$'}ďđð
+a = @;á;à;â;ä;æ;ã;å;ā;ă;ą;ª
+s = #;ß;ś;š;ş;ș
+d = ${'$'};ď;đ;ð
 f = _
-g = &ğģ
-h = -ħ
-j = +ĵ
-k = (ķ
-l = )łľĺļ
+g = &;ğ;ģ
+h = -;ħ
+j = +;ĵ
+k = (;ķ
+l = );ł;ľ;ĺ;ļ
 
-z = *žźż
+z = *;ž;ź;ż
 x = "
-c = 'çćč
+c = ';ç;ć;č
 v = :
 b = \;
-n = !ñńňņ
+n = !;ñ;ń;ň;ņ
 m = ?
 
-1 = ¹½⅓¼⅛
-2 = ²⅔
-3 = ³¾⅜
+1 = ¹;½;⅓;¼;⅛
+2 = ²;⅔
+3 = ³;¾;⅜
 4 = ⁴
-5 = ⁵⅝
+5 = ⁵;⅝
 6 = ⁶
-7 = ⁷⅞
+7 = ⁷;⅞
 8 = ⁸
 9 = ⁹
-0 = ⁰ⁿ∅
-. = ?!,\;:'"()-/@#&%+
+0 = ⁰;ⁿ;∅
+. = ?;!;,;\;;:;';";(;);-;/;@;#;&;%;+
             """.trimIndent(),
         ),
     )

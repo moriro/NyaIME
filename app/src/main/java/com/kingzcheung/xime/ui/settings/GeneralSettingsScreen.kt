@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -73,6 +75,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -80,12 +83,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.kingzcheung.xime.R
 import com.kingzcheung.xime.keyboard.QuickActionLayout
 import com.kingzcheung.xime.keyboard.ToolbarButton
@@ -424,6 +431,8 @@ fun GeneralSettingsContent(
                             config = barConfig,
                             inputTextLocation = inputTextLocation,
                             preeditAlign = preeditAlign,
+                            preeditStyle = preeditStyle,
+                            bubbleOpacity = bubbleOpacity,
                             onConfigChange = ::saveBar,
                             onPlaceComposing = { location, align ->
                                 inputTextLocation = location
@@ -437,7 +446,7 @@ fun GeneralSettingsContent(
                         )
 
                         Text(
-                            "点击显示/隐藏，长按拖动排序；编码可拖动或点选至「输入框」或「左 / 中 / 右」",
+                            "直接按住并拖动「编码」至上方「输入框」、中间「左 / 中 / 右」或下方候选栏任意槽位；点击可切换显隐或位置",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -766,20 +775,6 @@ fun GeneralSettingsContent(
                             },
                         )
                         HorizontalDivider()
-                        var digitSmartPunctuation by remember {
-                            mutableStateOf(SettingsPreferences.isDigitSmartPunctuationEnabled(context))
-                        }
-                        SettingsToggleItem(
-                            Icons.TwoTone.Dialpad,
-                            "数字后标点自动半角",
-                            "数字后输入标点先出半角，后续非数字再转全角",
-                            checked = digitSmartPunctuation,
-                            onCheckedChange = {
-                                digitSmartPunctuation = it
-                                SettingsPreferences.setDigitSmartPunctuationEnabled(context, it)
-                            },
-                        )
-                        HorizontalDivider()
                         var enterSends by remember { mutableStateOf(SettingsPreferences.isEnterSendsEnabled(context)) }
                         SettingsToggleItem(
                             Icons.AutoMirrored.TwoTone.Send,
@@ -821,203 +816,299 @@ private fun CandidateBarDropEditor(
     config: CandidateBarLayoutConfig,
     inputTextLocation: String,
     preeditAlign: String,
+    preeditStyle: String,
+    bubbleOpacity: Float,
     onConfigChange: (CandidateBarLayoutConfig) -> Unit,
     onPlaceComposing: (location: String, align: String?) -> Unit,
 ) {
+    val density = LocalDensity.current
     var selectedSlot by remember { mutableStateOf(CandidateBarSlot.COMPOSING) }
     var draggingSlot by remember { mutableStateOf<CandidateBarSlot?>(null) }
     var dragPointerRoot by remember { mutableStateOf(Offset.Zero) }
+    var containerRootTopLeft by remember { mutableStateOf(Offset.Zero) }
     var inputBoxBounds by remember { mutableStateOf(Rect.Zero) }
     val alignBounds = remember { mutableMapOf<String, Rect>() }
+    var barRowBounds by remember { mutableStateOf(Rect.Zero) }
     val slotBounds = remember { mutableMapOf<CandidateBarSlot, Rect>() }
     val latestConfig by rememberUpdatedState(config)
     val latestOnConfigChange by rememberUpdatedState(onConfigChange)
     val latestOnPlaceComposing by rememberUpdatedState(onPlaceComposing)
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // 1. 输入框放置目标
-        val inInputBox = inputTextLocation == SettingsPreferences.INPUT_TEXT_INPUT_BOX
-        val hoverInputBox = draggingSlot == CandidateBarSlot.COMPOSING && inputBoxBounds.contains(dragPointerRoot)
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = when {
-                hoverInputBox -> MaterialTheme.colorScheme.primaryContainer
-                inInputBox -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                else -> MaterialTheme.colorScheme.surfaceContainer
-            },
-            border = BorderStroke(
-                if (inInputBox || hoverInputBox) 1.5.dp else 1.dp,
-                if (inInputBox || hoverInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onGloballyPositioned { inputBoxBounds = it.boundsInRoot() }
-                .clickable { onPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null) }
-                .testTag("drop-target:input-box"),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("输入框", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                Text(
-                    if (inInputBox) "编码正在输入框内显示 ✓" else "点此或拖入「编码」",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (inInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    fun finishComposingDrop(dropPoint: Offset) {
+        when {
+            inputBoxBounds.contains(dropPoint) ->
+                latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null)
+            else -> {
+                val alignTarget = alignBounds.entries.firstOrNull { it.value.contains(dropPoint) }?.key
+                if (alignTarget != null) {
+                    latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignTarget)
+                }
             }
         }
+    }
 
-        // 2. 左 / 中 / 右 位置目标
-        val aligns = listOf(
-            SettingsPreferences.PREEDIT_ALIGN_LEFT to "左",
-            SettingsPreferences.PREEDIT_ALIGN_CENTER to "中",
-            SettingsPreferences.PREEDIT_ALIGN_RIGHT to "右",
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            aligns.forEach { (alignId, alignLabel) ->
-                val active = inputTextLocation == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR && preeditAlign == alignId
-                val hovered = draggingSlot == CandidateBarSlot.COMPOSING &&
-                    alignBounds[alignId]?.contains(dragPointerRoot) == true
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (active || hovered) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(
-                        if (active || hovered) 1.5.dp else 1.dp,
-                        if (active || hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .onGloballyPositioned { alignBounds[alignId] = it.boundsInRoot() }
-                        .clickable { onPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignId) }
-                        .testTag("drop-target:align-$alignId"),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { containerRootTopLeft = it.boundsInRoot().topLeft },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 1. 模拟输入框放置目标（当编码在输入框内时直接展示可拖动的「编码」胶囊）
+            val inInputBox = inputTextLocation == SettingsPreferences.INPUT_TEXT_INPUT_BOX
+            val hoverInputBox = draggingSlot == CandidateBarSlot.COMPOSING && inputBoxBounds.contains(dragPointerRoot)
+            var inputPillBounds by remember { mutableStateOf(Rect.Zero) }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = when {
+                    hoverInputBox -> MaterialTheme.colorScheme.primaryContainer
+                    inInputBox -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.surfaceContainer
+                },
+                border = BorderStroke(
+                    if (inInputBox || hoverInputBox) 1.5.dp else 1.dp,
+                    if (inInputBox || hoverInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { inputBoxBounds = it.boundsInRoot() }
+                    .clickable { onPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null) }
+                    .testTag("drop-target:input-box"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (active) "$alignLabel ✓" else alignLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (active || hovered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("输入框", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        if (inInputBox) {
+                            DraggableComposingBadge(
+                                label = "编码 ni'hao",
+                                preeditStyle = SettingsPreferences.PREEDIT_STYLE_BLOCK,
+                                bubbleOpacity = 1f,
+                                onBoundsChanged = { inputPillBounds = it },
+                                onDragStart = { localOffset ->
+                                    draggingSlot = CandidateBarSlot.COMPOSING
+                                    selectedSlot = CandidateBarSlot.COMPOSING
+                                    dragPointerRoot = inputPillBounds.topLeft + localOffset
+                                },
+                                onDrag = { delta -> dragPointerRoot += delta },
+                                onDragEnd = {
+                                    finishComposingDrop(dragPointerRoot)
+                                    draggingSlot = null
+                                },
+                                onDragCancel = { draggingSlot = null },
+                                modifier = Modifier.testTag("draggable-composing:input"),
+                            )
+                        }
+                    }
+                    Text(
+                        if (hoverInputBox) "松手放入输入框" else if (inInputBox) "可拖至下方左/中/右" else "点此或拖入「编码」",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (inInputBox || hoverInputBox) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 2. 候选栏编码位置（左 / 中 / 右）：当前激活格内嵌可自由拖动的「编码」预览胶囊
+            val aligns = listOf(
+                SettingsPreferences.PREEDIT_ALIGN_LEFT to "左",
+                SettingsPreferences.PREEDIT_ALIGN_CENTER to "中",
+                SettingsPreferences.PREEDIT_ALIGN_RIGHT to "右",
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                aligns.forEach { (alignId, alignLabel) ->
+                    val active = inputTextLocation == SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR && preeditAlign == alignId
+                    val hovered = draggingSlot == CandidateBarSlot.COMPOSING &&
+                        alignBounds[alignId]?.contains(dragPointerRoot) == true
+                    var badgeBounds by remember { mutableStateOf(Rect.Zero) }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = when {
+                            hovered -> MaterialTheme.colorScheme.primaryContainer
+                            active -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                            else -> MaterialTheme.colorScheme.surfaceContainer
+                        },
+                        border = BorderStroke(
+                            if (active || hovered) 1.5.dp else 1.dp,
+                            if (active || hovered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onGloballyPositioned { alignBounds[alignId] = it.boundsInRoot() }
+                            .clickable { onPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignId) }
+                            .testTag("drop-target:align-$alignId"),
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (active) {
+                                DraggableComposingBadge(
+                                    label = "$alignLabel · 编码",
+                                    preeditStyle = preeditStyle,
+                                    bubbleOpacity = bubbleOpacity,
+                                    onBoundsChanged = { badgeBounds = it },
+                                    onDragStart = { localOffset ->
+                                        draggingSlot = CandidateBarSlot.COMPOSING
+                                        selectedSlot = CandidateBarSlot.COMPOSING
+                                        dragPointerRoot = badgeBounds.topLeft + localOffset
+                                    },
+                                    onDrag = { delta -> dragPointerRoot += delta },
+                                    onDragEnd = {
+                                        finishComposingDrop(dragPointerRoot)
+                                        draggingSlot = null
+                                    },
+                                    onDragCancel = { draggingSlot = null },
+                                    modifier = Modifier.testTag("draggable-composing:align-$alignId"),
+                                )
+                            } else {
+                                Text(
+                                    text = if (hovered) "放至$alignLabel" else alignLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (hovered) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (hovered) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        // 3. 候选栏 6 槽位可视化条
-        val rightMergedSlots = config.order.filter {
-            it !in config.hidden && (it == CandidateBarSlot.CLOSE || it == CandidateBarSlot.EXPAND || it == CandidateBarSlot.HIDE_KEYBOARD)
-        }
-        val firstMergedRightSlot = if (config.mergeRightButtons) rightMergedSlots.firstOrNull() else null
-        var mergedCycleIndex by remember { mutableIntStateOf(0) }
-        LaunchedEffect(config.mergeRightButtons, rightMergedSlots) {
-            if (config.mergeRightButtons && rightMergedSlots.size > 1) {
-                while (true) {
-                    kotlinx.coroutines.delay(1200L)
-                    mergedCycleIndex = (mergedCycleIndex + 1) % rightMergedSlots.size
-                }
-            } else {
-                mergedCycleIndex = 0
+            // 3. 候选栏 6 槽位可视化条（「编码」直接拖动，「其他槽位」长按拖动）
+            val rightMergedSlots = config.order.filter {
+                it !in config.hidden && (it == CandidateBarSlot.CLOSE || it == CandidateBarSlot.EXPAND || it == CandidateBarSlot.HIDE_KEYBOARD)
             }
-        }
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
+            val firstMergedRightSlot = if (config.mergeRightButtons) rightMergedSlots.firstOrNull() else null
+            var mergedCycleIndex by remember { mutableIntStateOf(0) }
+            LaunchedEffect(config.mergeRightButtons, rightMergedSlots) {
+                if (config.mergeRightButtons && rightMergedSlots.size > 1) {
+                    while (true) {
+                        kotlinx.coroutines.delay(1200L)
+                        mergedCycleIndex = (mergedCycleIndex + 1) % rightMergedSlots.size
+                    }
+                } else {
+                    mergedCycleIndex = 0
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .onGloballyPositioned { barRowBounds = it.boundsInRoot() },
             ) {
-                config.order.forEach { slot ->
-                    key(slot) {
-                        val hidden = slot in config.hidden && slot.optional
-                        val isSelected = selectedSlot == slot || draggingSlot == slot
-                        val bg = when {
-                            isSelected -> MaterialTheme.colorScheme.primaryContainer
-                            hidden -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f)
-                            else -> MaterialTheme.colorScheme.surface
-                        }
-                        val fg = when {
-                            hidden -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                            isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
-                            else -> MaterialTheme.colorScheme.onSurface
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = bg,
-                            border = BorderStroke(
-                                if (isSelected) 1.5.dp else 1.dp,
-                                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hidden) 0.35f else 0.8f),
-                            ),
-                            modifier = (if (slot == CandidateBarSlot.CANDIDATES) Modifier.weight(1f) else Modifier)
-                                .height(36.dp)
-                                .onGloballyPositioned { slotBounds[slot] = it.boundsInRoot() }
-                                .pointerInput(slot) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = { localOffset ->
-                                            draggingSlot = slot
-                                            selectedSlot = slot
-                                            val b = slotBounds[slot]
-                                            if (b != null) dragPointerRoot = b.topLeft + localOffset
-                                        },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragPointerRoot += dragAmount
-                                            val hoveredSlot = slotBounds.entries.firstOrNull { (other, rect) ->
-                                                other != slot && dragPointerRoot.x in rect.left..rect.right &&
-                                                    dragPointerRoot.y in rect.top..rect.bottom
-                                            }?.key
-                                            if (hoveredSlot != null) {
-                                                val currentOrder = latestConfig.order
-                                                val targetIdx = currentOrder.indexOf(hoveredSlot)
-                                                if (targetIdx >= 0) {
-                                                    latestOnConfigChange(latestConfig.moveToIndex(slot, targetIdx))
-                                                }
-                                            }
-                                        },
-                                        onDragEnd = {
-                                            if (slot == CandidateBarSlot.COMPOSING) {
-                                                when {
-                                                    inputBoxBounds.contains(dragPointerRoot) ->
-                                                        latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_INPUT_BOX, null)
-                                                    else -> {
-                                                        val alignTarget = alignBounds.entries.firstOrNull { it.value.contains(dragPointerRoot) }?.key
-                                                        if (alignTarget != null) {
-                                                            latestOnPlaceComposing(SettingsPreferences.INPUT_TEXT_CANDIDATE_BAR, alignTarget)
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                            draggingSlot = null
-                                        },
-                                        onDragCancel = { draggingSlot = null },
-                                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    config.order.forEach { slot ->
+                        key(slot) {
+                            val hidden = slot in config.hidden && slot.optional
+                            val isSelected = selectedSlot == slot || draggingSlot == slot
+                            val bg = when {
+                                isSelected -> MaterialTheme.colorScheme.primaryContainer
+                                hidden -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.4f)
+                                else -> MaterialTheme.colorScheme.surface
+                            }
+                            val fg = when {
+                                hidden -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                                isSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            fun onSlotDragStart(localOffset: Offset) {
+                                draggingSlot = slot
+                                selectedSlot = slot
+                                val b = slotBounds[slot]
+                                if (b != null) dragPointerRoot = b.topLeft + localOffset
+                            }
+                            fun onSlotDrag(dragAmount: Offset) {
+                                dragPointerRoot += dragAmount
+                                // 「编码」往上拖出候选栏行时专注切换上方/输入框归属，不误改候选栏槽位顺序
+                                if (slot == CandidateBarSlot.COMPOSING &&
+                                    barRowBounds.height > 0f &&
+                                    dragPointerRoot.y < barRowBounds.top - with(density) { 8.dp.toPx() }
+                                ) {
+                                    return
                                 }
-                                .clickable {
-                                    selectedSlot = slot
-                                    if (slot.optional) {
-                                        onConfigChange(config.toggleVisibility(slot))
+                                val hoveredSlot = slotBounds.entries.firstOrNull { (other, rect) ->
+                                    other != slot && dragPointerRoot.x in rect.left..rect.right &&
+                                        dragPointerRoot.y in rect.top..rect.bottom
+                                }?.key
+                                if (hoveredSlot != null) {
+                                    val currentOrder = latestConfig.order
+                                    val targetIdx = currentOrder.indexOf(hoveredSlot)
+                                    if (targetIdx >= 0) {
+                                        latestOnConfigChange(latestConfig.moveToIndex(slot, targetIdx))
                                     }
                                 }
-                                .testTag("general-candidate-slot:${slot.id}"),
-                        ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                                val showCyclingMerged = config.mergeRightButtons &&
-                                    slot == firstMergedRightSlot &&
-                                    rightMergedSlots.size > 1
-                                if (showCyclingMerged) {
-                                    val cycleSlot = rightMergedSlots[mergedCycleIndex % rightMergedSlots.size]
-                                    Crossfade(targetState = cycleSlot, label = "merged-right-slot-icon") { iconSlot ->
-                                        CandidateBarSlotIcon(iconSlot, fg)
+                            }
+                            fun onSlotDragEnd() {
+                                if (slot == CandidateBarSlot.COMPOSING) {
+                                    finishComposingDrop(dragPointerRoot)
+                                }
+                                draggingSlot = null
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = bg,
+                                border = BorderStroke(
+                                    if (isSelected) 1.5.dp else 1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (hidden) 0.35f else 0.8f),
+                                ),
+                                modifier = (if (slot == CandidateBarSlot.CANDIDATES) Modifier.weight(1f) else Modifier)
+                                    .height(36.dp)
+                                    .onGloballyPositioned { slotBounds[slot] = it.boundsInRoot() }
+                                    .pointerInput(slot) {
+                                        if (slot == CandidateBarSlot.COMPOSING) {
+                                            detectDragGestures(
+                                                onDragStart = ::onSlotDragStart,
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    onSlotDrag(amount)
+                                                },
+                                                onDragEnd = ::onSlotDragEnd,
+                                                onDragCancel = { draggingSlot = null },
+                                            )
+                                        } else {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = ::onSlotDragStart,
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    onSlotDrag(amount)
+                                                },
+                                                onDragEnd = ::onSlotDragEnd,
+                                                onDragCancel = { draggingSlot = null },
+                                            )
+                                        }
                                     }
-                                } else {
-                                    CandidateBarSlotIcon(slot, fg)
+                                    .clickable {
+                                        selectedSlot = slot
+                                        if (slot.optional) {
+                                            onConfigChange(config.toggleVisibility(slot))
+                                        }
+                                    }
+                                    .testTag("general-candidate-slot:${slot.id}"),
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                    val showCyclingMerged = config.mergeRightButtons &&
+                                        slot == firstMergedRightSlot &&
+                                        rightMergedSlots.size > 1
+                                    if (showCyclingMerged) {
+                                        val cycleSlot = rightMergedSlots[mergedCycleIndex % rightMergedSlots.size]
+                                        Crossfade(targetState = cycleSlot, label = "merged-right-slot-icon") { iconSlot ->
+                                            CandidateBarSlotIcon(iconSlot, fg)
+                                        }
+                                    } else {
+                                        CandidateBarSlotIcon(slot, fg)
+                                    }
                                 }
                             }
                         }
@@ -1025,11 +1116,94 @@ private fun CandidateBarDropEditor(
                 }
             }
         }
+
+        // 实时跟手浮动幽灵卡片
+        draggingSlot?.let { activeDrag ->
+            val relOffset = dragPointerRoot - containerRootTopLeft
+            val pillHalfW = with(density) { 28.dp.toPx() }
+            val pillHalfH = with(density) { 16.dp.toPx() }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .zIndex(20f)
+                    .offset {
+                        IntOffset(
+                            (relOffset.x - pillHalfW).roundToInt(),
+                            (relOffset.y - pillHalfH).roundToInt(),
+                        )
+                    }
+                    .shadow(6.dp, RoundedCornerShape(10.dp)),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    CandidateBarSlotIcon(activeDrag, MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DraggableComposingBadge(
+    label: String,
+    preeditStyle: String,
+    bubbleOpacity: Float,
+    onBoundsChanged: (Rect) -> Unit,
+    onDragStart: (Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = when (preeditStyle) {
+        SettingsPreferences.PREEDIT_STYLE_LINE -> RoundedCornerShape(4.dp)
+        SettingsPreferences.PREEDIT_STYLE_STRIP -> RoundedCornerShape(6.dp)
+        SettingsPreferences.PREEDIT_STYLE_BLOCK -> RoundedCornerShape(6.dp)
+        else -> RoundedCornerShape(999.dp)
+    }
+    val fillAlpha = if (preeditStyle == SettingsPreferences.PREEDIT_STYLE_BUBBLE) {
+        bubbleOpacity.coerceIn(0.25f, 1f)
+    } else 1f
+    val latestOnDragStart by rememberUpdatedState(onDragStart)
+    val latestOnDrag by rememberUpdatedState(onDrag)
+    val latestOnDragEnd by rememberUpdatedState(onDragEnd)
+    val latestOnDragCancel by rememberUpdatedState(onDragCancel)
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.primary.copy(alpha = fillAlpha),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.25f)),
+        modifier = modifier
+            .onGloballyPositioned { onBoundsChanged(it.boundsInRoot()) }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { latestOnDragStart(it) },
+                    onDrag = { change, amount ->
+                        change.consume()
+                        latestOnDrag(amount)
+                    },
+                    onDragEnd = { latestOnDragEnd() },
+                    onDragCancel = { latestOnDragCancel() },
+                )
+            },
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimary,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
     }
 }
 
 @Composable
 private fun CandidateBarSlotIcon(slot: CandidateBarSlot, fg: Color) {
+    val inputPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
     when (slot) {
         CandidateBarSlot.MENU -> Icon(
             painterResource(R.drawable.cyime_toolbar_mark),
@@ -1039,8 +1213,23 @@ private fun CandidateBarSlotIcon(slot: CandidateBarSlot, fg: Color) {
         )
         CandidateBarSlot.COMPOSING -> Text("编码", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         CandidateBarSlot.CANDIDATES -> Text("候选词", color = fg, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-        CandidateBarSlot.CLOSE -> Icon(Icons.Default.Close, contentDescription = slot.label, tint = fg, modifier = Modifier.size(16.dp))
-        CandidateBarSlot.EXPAND -> Icon(Icons.Default.KeyboardArrowDown, contentDescription = slot.label, tint = fg, modifier = Modifier.size(18.dp))
-        CandidateBarSlot.HIDE_KEYBOARD -> Icon(Icons.Default.KeyboardHide, contentDescription = slot.label, tint = fg, modifier = Modifier.size(16.dp))
+        CandidateBarSlot.CLOSE -> Icon(
+            com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(inputPrefs.candidateBarIconPreset),
+            contentDescription = slot.label,
+            tint = fg,
+            modifier = Modifier.size(16.dp),
+        )
+        CandidateBarSlot.EXPAND -> Icon(
+            com.kingzcheung.xime.keyboard.candidateExpandIconForPreset(inputPrefs.candidateBarIconPreset),
+            contentDescription = slot.label,
+            tint = fg,
+            modifier = Modifier.size(18.dp),
+        )
+        CandidateBarSlot.HIDE_KEYBOARD -> Icon(
+            com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(inputPrefs.hideKeyboardIconPreset),
+            contentDescription = slot.label,
+            tint = fg,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }

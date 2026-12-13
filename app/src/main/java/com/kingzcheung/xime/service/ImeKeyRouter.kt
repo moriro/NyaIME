@@ -752,13 +752,8 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
         return true
     }
 
-    /** 实体键盘：非英文、没在打字、光标前是数字时，. , : 照半角上屏（#527、#548；. , 随自动半角开关）。 */
-    private suspend fun keepsDigitSeparatorHalfWidth(key: String): Boolean =
-        !service.uiState.value.isAsciiMode && service.t9PartialSegments.isEmpty() &&
-            service.rimeEngine.readQueuedComposition()?.input.isNullOrEmpty() &&
-            (key == ":" || SettingsPreferences.isDigitSmartPunctuationEnabled(service)) &&
-            digitSeparatorStaysHalfWidth(key, withEditor {
-                runCatching { service.editorConnection()?.getTextBeforeCursor(1, 0) }.getOrNull() })
+    /** 所输即所得：实体键盘不再对数字后标点做自动半角改写。 */
+    private suspend fun keepsDigitSeparatorHalfWidth(key: String): Boolean = false
 
     /**
      * 实体键盘数字后的 . ,：照半角上屏；选的是全角标点且开着开关时记下来，接着打的不是数字就改成 。，、（[DigitSeparatorGuess]，11-25）。

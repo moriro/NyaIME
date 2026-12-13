@@ -768,7 +768,10 @@ fun CandidateBar(
                                         modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
                                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                         Icon(
-                                            if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                            if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff
+                                            else com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(
+                                                LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+                                            ),
                                             contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                                             tint = protectedVisuals.textColor,
                                             modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -779,7 +782,10 @@ fun CandidateBar(
                                         modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                         Icon(
-                                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
+                                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown
+                                            else com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(
+                                                LocalKeyboardInputPreferences.current.hideKeyboardIconPreset,
+                                            ),
                                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                             tint = protectedVisuals.textColor,
                                             modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -808,7 +814,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff
+                                        else com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(
+                                            LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+                                        ),
                                         contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                                         tint = protectedVisuals.textColor,
                                         modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -819,7 +828,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown
+                                        else com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(
+                                            LocalKeyboardInputPreferences.current.hideKeyboardIconPreset,
+                                        ),
                                         contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                         tint = protectedVisuals.textColor,
                                         modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -840,7 +852,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-close"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff else Icons.Default.Close,
+                                        if (closesAssociation && associationCancelCross) Icons.Outlined.HighlightOff
+                                        else com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(
+                                            LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+                                        ),
                                         contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                                         tint = protectedVisuals.textColor,
                                         modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -851,7 +866,10 @@ fun CandidateBar(
                                     modifier = Modifier.testTag("candidate-slot-hide"), restingFill = edgeButtonFill,
                                     slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
                                     Icon(
-                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
+                                        if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown
+                                        else com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(
+                                            LocalKeyboardInputPreferences.current.hideKeyboardIconPreset,
+                                        ),
                                         contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                                         tint = protectedVisuals.textColor,
                                         modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current),
@@ -1199,14 +1217,22 @@ fun CandidateBar(
                     KeyboardToolbarButton({ callbacks.onCancelInput?.invoke() }, edgePressedFill,
                         modifier = Modifier.testTag("candidate-close-right"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(Icons.Default.Close, contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
+                        Icon(
+                            com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(
+                                LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+                            ),
+                            contentDescription = if (closesAssociation) "关闭联想" else "取消输入",
                             tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                     }
                 } else if (state !is CandidateBarState.Idle && !rightClearShown && callbacks.onHideKeyboard != null) {
                     KeyboardToolbarButton(callbacks.onHideKeyboard, edgePressedFill,
                         modifier = Modifier.testTag("candidate-hide"), restingFill = edgeButtonFill,
                         slotWidth = edgeSlot, cornerRadius = edgeCorner, continuousPill = true) {
-                        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
+                        Icon(
+                            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown
+                            else com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(
+                                LocalKeyboardInputPreferences.current.hideKeyboardIconPreset,
+                            ),
                             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
                             tint = protectedVisuals.textColor, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
                     }
@@ -1240,7 +1266,11 @@ private fun HideKeyboardButton(
     slotWidth: androidx.compose.ui.unit.Dp?,
 ) {
     KeyboardToolbarButton(onHide, background, modifier = Modifier.testTag("toolbar-hide"), slotWidth = slotWidth) {
-        Icon(if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown else Icons.Default.KeyboardHide,
+        Icon(
+            if (isVoiceSticky) Icons.Default.KeyboardDoubleArrowDown
+            else com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(
+                LocalKeyboardInputPreferences.current.hideKeyboardIconPreset,
+            ),
             contentDescription = if (isVoiceSticky) "收起成悬浮条" else "收起键盘",
             tint = tint, modifier = Modifier.size(22.dp * LocalCandidateSizeFactor.current))
     }
@@ -1265,6 +1295,35 @@ internal fun ToolbarActionButton(
     modifier: Modifier = Modifier,
 ) {
     val inlineEditor = LocalInlineQuickActionEditor.current
+    val isSpacer = (action.item as? com.kingzcheung.xime.keyboard.ToolbarButtonItem.Builtin)?.button in
+        com.kingzcheung.xime.keyboard.ToolbarButton.SPACERS
+    if (isSpacer) {
+        if (inlineEditor?.active == true) {
+            BoxWithConstraints(
+                modifier.widthIn(min = 24.dp).height(40.dp).inlineQuickActionTarget(action.item.id)
+                    .graphicsLayer { alpha = if (inlineEditor.dragging == action.item.id) 0f else 1f },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.inlineQuickActionMotion(action.item.id).testTag("toolbar-visual:${action.item.id}")
+                        .size(toolbarPillSize(maxWidth))
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(tint.copy(alpha = 0.08f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ToolbarButtonIcon(
+                        action.item,
+                        tint = tint.copy(alpha = 0.78f),
+                        modifier = Modifier.size(20.dp * LocalCandidateSizeFactor.current),
+                        active = false,
+                    )
+                }
+            }
+        } else {
+            Box(modifier.fillMaxWidth().height(40.dp).testTag("toolbar-spacer:${action.item.id}"))
+        }
+        return
+    }
     val voiceActive = action.active && action.item.id == "voice"
     // 外圈（胶囊底色）固定，内圈只跟随实时音量；峰值按分贝映射，正常说话也能明显撑开。
     val voiceLevel by animateFloatAsState(
@@ -1906,7 +1965,10 @@ private fun CandidateExpansionButton(
     KeyboardToolbarButton(onClick, background, restingFill = restingFill, slotWidth = slotWidth, cornerRadius = cornerRadius,
         continuousPill = continuousPill,
         modifier = Modifier.testTag("candidate-expansion").semantics { stateDescription = if (expanded) "已展开" else "已收起" }) {
-        Icon(CANDIDATE_EXPANSION_ARROW,
+        Icon(
+            com.kingzcheung.xime.keyboard.candidateExpandIconForPreset(
+                LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+            ),
             contentDescription = if (expanded) "返回键盘" else "展开候选词",
             tint = foreground, modifier = Modifier.size(24.dp * LocalCandidateSizeFactor.current).rotate(rotation))
     }

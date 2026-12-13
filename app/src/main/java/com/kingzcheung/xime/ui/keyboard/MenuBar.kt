@@ -154,6 +154,13 @@ fun MenuBar(
         return
     }
     Column(modifier.fillMaxSize().keyboardPanelBackground(state.backgroundColor)) {
+        if (LocalClipboardPanelExpansion.current?.canExpand == true) {
+            PanelDragHandlePill(
+                tint = textColor,
+                touchHeight = 14.dp,
+                modifier = Modifier.testTag("menu-drag-handle"),
+            )
+        }
         if (editing) {
             MenuEditControlStrip(
                 rows = menuRows,
@@ -224,6 +231,10 @@ fun MenuBar(
             preferSinglePage = true,
             overrideRows = menuRows,
             overrideColumns = menuCols,
+            isFullWidthItem = { item ->
+                !editing && (item.toolbarItem as? ToolbarButtonItem.Builtin)?.button == ToolbarButton.SPACER_PANEL
+            },
+            stableRowHeightOnExpand = true,
         ) { item, cellModifier ->
             MenuItemButton(
                 item = item,
@@ -415,6 +426,11 @@ fun MenuItemButton(
     showTitle: Boolean = true,
 ) {
     val inlineEditor = LocalInlineQuickActionEditor.current
+    val isSpacer = (item.toolbarItem as? ToolbarButtonItem.Builtin)?.button in ToolbarButton.SPACERS
+    if (isSpacer && inlineEditor?.active != true) {
+        Box(modifier.fillMaxSize().testTag("menu-spacer:${item.id}"))
+        return
+    }
     val on = item.selected == true
     // 开了玻璃，格子和按键是同一种玻璃键帽（同一个透明度，透出后面）；原来一直是不透明的键色，
     // 玻璃键盘上一整块实心格子（用户 11-09）。

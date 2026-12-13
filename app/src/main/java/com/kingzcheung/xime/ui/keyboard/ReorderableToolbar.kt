@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.keyboard.ToolbarAction
+import com.kingzcheung.xime.keyboard.ToolbarButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -120,20 +121,40 @@ internal fun ReorderableToolbar(
         }) {
         // 每个图标占等宽一格，整格可点；放不下时按最小格宽横向滚动。
         // 不满时不用 horizontalScroll 且按 weight(1f) 均分，避免 dp→px 取整多出 1~2px 造成微幅横滑。
+        val editing = inlineEditor?.active == true
+        val barWidth = maxWidth
         val count = displayedOrder.size.coerceAtLeast(1)
+        val hasPanelSpacer = displayedOrder.any { ToolbarButton.spacerKindOf(it) == ToolbarButton.SPACER_PANEL }
+        val hasFlexSpacer = !hasPanelSpacer && displayedOrder.any { ToolbarButton.spacerKindOf(it) == ToolbarButton.SPACER_FLEX }
         val minSlotPx = with(LocalDensity.current) { 36.dp.roundToPx() }
-        val needsScroll = count * minSlotPx > constraints.maxWidth
-        val slotWidth = maxOf(maxWidth / count, 36.dp)
+        val needsScroll = hasPanelSpacer || count * minSlotPx > constraints.maxWidth
+        val slotWidth = if (hasPanelSpacer) maxOf(36.dp, minOf(46.dp, barWidth / 8)) else maxOf(barWidth / count, 36.dp)
+        val flexFixedWidth = if (hasFlexSpacer && !needsScroll) {
+            val fixedCount = displayedOrder.count { ToolbarButton.spacerKindOf(it) != ToolbarButton.SPACER_FLEX }
+            val flexCount = displayedOrder.size - fixedCount
+            ((barWidth - 24.dp * flexCount) / fixedCount.coerceAtLeast(1)).coerceIn(36.dp, 46.dp)
+        } else null
         Row(
-            if (needsScroll) Modifier.horizontalScroll(scroll, enabled = inlineEditor?.dragging == null).widthIn(min = maxWidth)
+            if (needsScroll) Modifier.horizontalScroll(scroll, enabled = inlineEditor?.dragging == null).widthIn(min = barWidth)
             else Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = if (hasFlexSpacer && !needsScroll) Arrangement.Start else Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             displayedOrder.forEach { id ->
                 val action = actions.firstOrNull { it.item.id == id } ?: return@forEach
+                val spacerKind = ToolbarButton.spacerKindOf(id)
+                val itemModifier = when {
+                    hasPanelSpacer && spacerKind == ToolbarButton.SPACER_PANEL ->
+                        Modifier.width(if (editing) 64.dp else barWidth)
+                    hasPanelSpacer -> Modifier.width(slotWidth)
+                    flexFixedWidth != null && spacerKind == ToolbarButton.SPACER_FLEX ->
+                        Modifier.weight(1f).widthIn(min = 24.dp)
+                    flexFixedWidth != null -> Modifier.width(flexFixedWidth)
+                    needsScroll -> Modifier.width(36.dp)
+                    else -> Modifier.weight(1f)
+                }
                 key(id) {
-                    Box((if (needsScroll) Modifier.width(36.dp) else Modifier.weight(1f)).testTag("toolbar-slot")
+                    Box(itemModifier.testTag("toolbar-slot")
                         .onGloballyPositioned { bounds[id] = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) },
                         contentAlignment = Alignment.Center) {
                         content(action)

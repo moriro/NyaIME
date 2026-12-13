@@ -1308,11 +1308,34 @@ fun KeyboardLayout(
                     @Composable
                     fun RowScope.PunctuationKey(key: SpacePunctuationKey, tag: String, split: Boolean = false,
                         longPress: List<String>? = null, configKey: String = ",", weight: Float = bottom.punctuation) {
+                        val punctActions = LocalKeyboardInputActions.current
                         val customItems = KeysConfigHelper.getCharKeySymbols(configKey, isAsciiMode)
                         val hasCustom = customItems.any { it.isNotEmpty() }
-                        val upSymbol = if (hasCustom) customItems.getOrNull(0).orEmpty() else key.alternate
-                        val downCustom = if (hasCustom && !split) customItems.getOrNull(1)?.takeIf { it.isNotEmpty() } else null
+                        val fourWay = bottomPrefs.mainTapGestureMode in setOf(
+                            MainTapGestureMode.LEFT_RIGHT,
+                            MainTapGestureMode.CROSS,
+                            MainTapGestureMode.OCTA,
+                        )
+                        val leftSymbol = if (hasCustom && fourWay) customItems.getOrNull(0)?.takeIf { it.isNotEmpty() } else null
+                        val upSymbol = if (hasCustom) {
+                            (if (fourWay) customItems.getOrNull(1) else customItems.getOrNull(0)).orEmpty()
+                        } else key.alternate
+                        val rightSymbol = if (hasCustom && fourWay) customItems.getOrNull(2)?.takeIf { it.isNotEmpty() } else null
+                        val downCustom = if (hasCustom && !split) {
+                            (if (fourWay) customItems.getOrNull(3) else customItems.getOrNull(1))?.takeIf { it.isNotEmpty() }
+                        } else null
+                        val customExtras = if (hasCustom) {
+                            customItems.drop(if (fourWay) 4 else 2).dropLastWhile { it.isEmpty() }
+                        } else emptyList()
                         val effectiveLongPress = if (hasCustom) customItems.filter { it.isNotEmpty() }.distinct().ifEmpty { longPress } else longPress
+                        fun dispatchCustomToken(token: String) {
+                            val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+                            if (act != null && punctActions.onLetterSwipeAction != null) {
+                                punctActions.onLetterSwipeAction.invoke(act)
+                            } else {
+                                (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(token)
+                            }
+                        }
                         // 主副字符已按全角/半角写定并原样上屏；键面不能再转一次，否则角标与副字符的宽度相反。
                         CompositionLocalProvider(LocalKeyboardPunctuation provides null) {
                         SwipeableKeyButton(
@@ -1327,25 +1350,30 @@ fun KeyboardLayout(
                             modifier = Modifier.weight(weight).testTag(tag),
                             swipeText = upSymbol.ifEmpty { null },
                             symbolInputText = upSymbol.ifEmpty { null },
-                            onSwipe = if (upSymbol.isEmpty()) null else { _ ->
-                                if (hasCustom) (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(upSymbol)
-                                else commitPunctuation(upSymbol)
+                            swipeLeftText = leftSymbol,
+                            swipeRightText = rightSymbol,
+                            customLongPressSymbols = customExtras,
+                            onSwipe = if (upSymbol.isEmpty()) null else { emitted ->
+                                val tok = emitted.ifEmpty { upSymbol }
+                                if (hasCustom) dispatchCustomToken(tok) else commitPunctuation(tok)
                             },
+                            onSwipeLeft = leftSymbol?.let { sym -> { dispatchCustomToken(sym) } },
+                            onSwipeRight = rightSymbol?.let { sym -> { dispatchCustomToken(sym) } },
                             // 分词占另一个方向；固定上滑副标点时，分词始终下滑。
                             swipeDownText = if (split) SYLLABLE_SEPARATOR else downCustom,
                             swipeDownKeyLabel = if (split && swipeDownHintsEnabled) SYLLABLE_SEPARATOR
                                 else if (downCustom != null && swipeDownHintsEnabled) downCustom else null,
                             onSwipeDown = if (split) { _ -> onKeyPress(SYLLABLE_SEPARATOR) }
-                                else downCustom?.let { sym -> { _ -> (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(sym) } },
+                                else downCustom?.let { sym -> { emitted -> dispatchCustomToken(emitted.ifEmpty { sym }) } },
                             onSwipeStateChange = { state, bounds -> processSwipeState(state, bounds) },
                             onPress = { onKeyPressDown?.invoke(key.primary) },
                             onRelease = { onKeyRelease?.invoke(key.primary) },
                             onLongPressSelect = if (effectiveLongPress == null) null else { label ->
-                                (callbacks.onCommitExactText ?: onCommitText ?: onKeyPress)(label)
+                                dispatchCustomToken(label)
                             },
-                            longPressItems = effectiveLongPress,
+                            longPressItems = if (hasCustom && fourWay) null else effectiveLongPress,
                             longPressCenterItems = listOfNotNull(upSymbol.takeIf { it.isNotEmpty() }),
-                            longPressMenuFirst = effectiveLongPress != null && effectiveLongPress.size > 1,
+                            longPressMenuFirst = !(hasCustom && fourWay) && effectiveLongPress != null && effectiveLongPress.size > 1,
                             shadowEnabled = shadowEnabled,
                             shadowElevation = shadowElevation,
                             shadowShapeRadius = shadowShapeRadius,

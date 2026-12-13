@@ -9,7 +9,7 @@ class QuickActionLayoutTest {
         val toolbar = listOf("schema", "emoji", "ocr", "clipboard")
         val layout = QuickActionLayout.normalize(toolbar, QuickActionLayout.defaultMenu(toolbar))
         assertEquals(toolbar, layout.toolbar)
-        assertEquals(listOf("settings", "float", "sound", "glass", "incognito", "full_shape", "floating", "traditional"), layout.menu.filter { it !in ToolbarButton.LAYOUT_GESTURES.map { g -> g.id } })
+        assertEquals(listOf("settings", "float", "sound", "glass", "incognito", "floating", "traditional"), layout.menu.filter { it !in ToolbarButton.LAYOUT_GESTURES.map { g -> g.id } })
         // 字幕是插件的按钮：新装的默认菜单里没有，装了字幕插件才放进去。
         assertTrue("caption" !in QuickActionLayout.defaultMenu(emptyList()))
     }
@@ -70,5 +70,20 @@ class QuickActionLayoutTest {
         assertEquals(menu, QuickActionLayout.withPluginButtons(listOf(plugin), menu, listOf(plugin)))
         assertEquals(listOf("settings", plugin), QuickActionLayout.withPluginButtons(emptyList(), listOf("settings", plugin), listOf(plugin)))
         assertEquals(listOf("settings", plugin), QuickActionLayout.withPluginButtons(emptyList(), listOf("settings"), listOf(plugin, "")))
+    }
+
+    @Test fun spacerTemplatesStayInUnusedAndInstantiateUniqueIdsInSections() {
+        val start = QuickActionLayout(listOf("emoji", "spacer:1"), listOf("settings", "spacer:2"))
+        val available = listOf("emoji", "settings", "spacer", "spacer_flex", "spacer_panel")
+        val order = start.editorOrder(available)
+        assertEquals(
+            listOf("emoji", "spacer:1", "#menu", "settings", "spacer:2", "#bottom", "#unused", "spacer", "spacer_flex", "spacer_panel"),
+            order,
+        )
+
+        val edited = listOf("emoji", "spacer:1", "spacer", "#menu", "settings", "spacer_flex", "#bottom", "#unused", "spacer", "spacer_flex", "spacer_panel")
+        val parsed = QuickActionLayout.fromEditorOrder(edited)
+        assertEquals(listOf("emoji", "spacer:1", "spacer:2"), parsed.toolbar)
+        assertEquals(listOf("settings", "spacer_flex:1"), parsed.menu)
     }
 }

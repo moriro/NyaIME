@@ -258,6 +258,8 @@ data class KeyboardInputPreferences(
     val autoFullWidth: Boolean = false,
     /** 数字键盘 7 8 9 在上（默认 1 2 3 在上），见 [numberPadRows]、[SettingsPreferences.isNumberPadTop789]。 */
     val numberPadTop789: Boolean = false,
+    /** 当前启用的数字面板 ID（经典 123 / 小键盘 789 / 计算器 / 大键极简 / 自定义面板）。 */
+    val activeNumberPanelId: String = com.kingzcheung.xime.settings.NumberPanelLayouts.ID_CLASSIC_123,
     /** 分体中缝比例（竖屏/横屏），null 为自动。 */
     val splitGapPortrait: Float? = null,
     val splitGapLandscape: Float? = null,
@@ -487,6 +489,10 @@ data class KeyboardInputPreferences(
     val appIconBackground: String = "default",
     /** 工具栏与符号切换键的表情符号图标样式预设。 */
     val emojiSymbolIconPreset: String = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.DIAGONAL_SLANT.id,
+    /** 收起键盘图标预设。 */
+    val hideKeyboardIconPreset: String = com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.MINIMAL_KEYBOARD_DOWN.id,
+    /** 候选栏辅助图标预设（展开/关闭/返回）。 */
+    val candidateBarIconPreset: String = com.kingzcheung.xime.keyboard.CandidateBarIconPreset.ROUNDED_LINE.id,
 ) {
     /** 兼容读取单个主角标位置。 */
     val symbolBadgePosition: SymbolBadgePosition
@@ -653,7 +659,7 @@ data class KeyboardInputPreferences(
                 SettingsPreferences.KEY_PREEDIT_BUBBLE_OPACITY, SettingsPreferences.KEY_PREEDIT_TONES, SettingsPreferences.KEY_PREEDIT_TEXT_SCALE,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.CHINESE, com.kingzcheung.xime.settings.LetterSwipeBindings.ENGLISH,
                 com.kingzcheung.xime.settings.LetterSwipeBindings.T9,
-                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_ROW_HEIGHT_PERCENT, SettingsPreferences.KEY_AUTO_FULL_WIDTH, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, CHINESE_GLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
+                SettingsPreferences.KEY_SPLIT_KEYBOARD, SettingsPreferences.KEY_SPLIT_RIGHT_G, SettingsPreferences.KEY_FILL_KEYBOARD_BLANK, SettingsPreferences.KEY_WIDE_KEYS, SettingsPreferences.KEY_EVEN_MERGED_KEYS, SettingsPreferences.KEY_NUMBER_ROW, SettingsPreferences.KEY_NUMBER_ROW_FULL_HEIGHT, SettingsPreferences.KEY_NUMBER_ROW_HEIGHT_PERCENT, SettingsPreferences.KEY_AUTO_FULL_WIDTH, SettingsPreferences.KEY_NUMBER_PAD_TOP_789, SettingsPreferences.KEY_ACTIVE_NUMBER_PANEL_ID, SettingsPreferences.KEY_SPLIT_GAP_PORTRAIT, SettingsPreferences.KEY_SPLIT_GAP_LANDSCAPE, CHINESE_GLIDE_KEY, DELETE_CHINESE_GLIDE_CHARACTER_KEY, com.kingzcheung.xime.glide.ExternalGlideEncodings.KEY, GLIDE_PREVIEW_KEY, ENGLISH_AUTO_SPACE_KEY, ENGLISH_PUNCTUATION_SPACE_KEY, EMAIL_SUFFIXES_KEY, ADDRESS_FIELDS_ENGLISH_KEY, SYMBOL_NAMES_KEY, GREEK_LETTERS_KEY, CYLM_LONG_ALTERNATIVE_KEY,
                 "space_hold_action", "cursor_gesture_mode", "cursor_hold_seconds", "neighbor_correction", com.kingzcheung.xime.settings.SpellingPatches.DOUBLE_PINYIN_CORRECTION_KEY, MIXED_INPUT_KEY, RARE_CHARACTERS_KEY, TRADITIONAL_OUTPUT_KEY, CANDIDATE_EMOJI_KEY, DATETIME_CANDIDATES_KEY, "symbol_input_mode", "symbol_long_press_seconds", "symbol_long_press_seconds_v2", "cursor_step_dp", "cursor_swipe_lines", "cursor_step_haptic", "cursor_step_sound", "key_text_scale", CORNER_HINT_OPACITY_KEY, HIDE_FUNCTION_KEY_HINTS_KEY, UPPERCASE_KEY_LABELS_KEY, CHINESE_UPPERCASE_KEY_LABELS_KEY, "fixed_symbols",
                 JAPANESE_KANJI_KEY, KOREAN_HANJA_KEY, CANTONESE_CHARACTERS_KEY,
                 "fourteen_letter_swipe", "fourteen_letter_swipe_dp", SYMBOL_SWIPE_DP_KEY, "reverse_symbol_swipe", FLICK_DIRECTION_FIX_KEY, CROSS_FLICK_INPUT_KEY, OCTA_FLICK_INPUT_KEY, OCTA_FLICK_DISC_KEY, CLEAR_ALL_WHILE_COMPOSING_KEY, CLEAR_BEFORE_CURSOR_ONLY_KEY, SWIPE_DISTANCE_DELETE_KEY, com.kingzcheung.xime.keyboard.DeleteRepeatSpeed.KEY, REVERSE_DELETE_SWIPE_KEY, CLEAR_SWIPE_PERCENT_KEY, JAPANESE_LONG_VOWEL_KEY, "syllable_split_key", "shift_syllable_split", SHIFT_TAP_LOCKS_KEY, "kana_direction_hints", "flick_direction_disc", "flick_direction_disc_v2",
@@ -668,6 +674,7 @@ data class KeyboardInputPreferences(
                 "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale", "symbol_panel_long_press_ms",
                 "left_right_flick_input", "symbol_badge_style", "symbol_badge_position", "symbol_badge_positions",
                 "long_press_modifier_latch", "emoji_symbol_icon_preset",
+                "hide_keyboard_icon_preset", "candidate_bar_icon_preset",
                 "key_corner_radius_dp", "press_bubble_corner_radius_dp", "keyboard_material_mode",
                 "app_icon_background",
                 "handwriting_pause_seconds", "handwriting_pause_seconds_v2", "handwriting_formula_delimiter") + FrostedGlassPreferences.keys +
@@ -774,6 +781,7 @@ data class KeyboardInputPreferences(
                 numberRowHeightPercent = SettingsPreferences.numberRowHeightPercent(context),
                 autoFullWidth = SettingsPreferences.isAutoFullWidthEnabled(context),
                 numberPadTop789 = SettingsPreferences.isNumberPadTop789(context),
+                activeNumberPanelId = SettingsPreferences.getActiveNumberPanelId(context),
                 splitGapPortrait = SettingsPreferences.getSplitGapFraction(context, false),
                 splitGapLandscape = SettingsPreferences.getSplitGapFraction(context, true),
                 qwertyStagger = QwertyStaggerMode.entries.firstOrNull { it.name == prefs.getString("qwerty_stagger_mode", null) }
@@ -849,6 +857,12 @@ data class KeyboardInputPreferences(
                 appIconBackground = prefs.getString("app_icon_background", "default") ?: "default",
                 emojiSymbolIconPreset = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.fromId(
                     prefs.getString("emoji_symbol_icon_preset", null),
+                ).id,
+                hideKeyboardIconPreset = com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.fromId(
+                    prefs.getString("hide_keyboard_icon_preset", null),
+                ).id,
+                candidateBarIconPreset = com.kingzcheung.xime.keyboard.CandidateBarIconPreset.fromId(
+                    prefs.getString("candidate_bar_icon_preset", null),
                 ).id,
                 languageMenuHoldSeconds = normalizeLanguageMenuHoldSeconds(languageHold),
                 languageKeyImePicker = prefs.getBoolean(LANGUAGE_KEY_IME_PICKER_KEY, false),
@@ -1051,6 +1065,9 @@ data class KeyboardInputPreferences(
             .putString("keyboard_material_mode", materialMode)
             .putString("app_icon_background", appIconBackground)
             .putString("emoji_symbol_icon_preset", emojiSymbolIconPreset)
+            .putString("hide_keyboard_icon_preset", hideKeyboardIconPreset)
+            .putString("candidate_bar_icon_preset", candidateBarIconPreset)
+            .putString(SettingsPreferences.KEY_ACTIVE_NUMBER_PANEL_ID, activeNumberPanelId)
             .putBoolean("qwerty_period_key", qwertyPeriodKey).apply()
     }
 

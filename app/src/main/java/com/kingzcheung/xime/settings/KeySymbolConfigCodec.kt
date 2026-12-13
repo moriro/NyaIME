@@ -7,19 +7,20 @@ import java.util.Locale
  * 按键滑动与长按符号配置编解码。
  *
  * 规则：
- * - 没有未转义的 `;` 时，按单字（字素簇或转义单元）拆分，如 `F_f` -> `["F", "_", "f"]`，`b = ；\;` -> `["；", ";"]`。
- * - 存在未转义的 `;` 时，按未转义的 `;` 分隔，如 `A;a;/;\\;\;` -> `["A", "a", "/", "\\", ";"]`，`_;——` -> `["_", "——"]`。
+ * - 强制使用未转义的 `;` 分隔各个槽位（不再自动按单字拆分），如 `a;b;c`、`23456789`（整体一项）、`;a;;b`（第 1/3 项为空）。
+ * - 兼容读取历史 `\cyNone` 与 `\imeNone` 视为空占位 `""`，格式化时不再写入 `\imeNone`。
  * - 转义支持：`\\` `\;` `\s` `\ `(空格) `\w`(全角空格) `\t` `\n` `\r` `\uXXXX` `\u{X...}`。
- * - 前两项对应原先的上滑 / 下滑符号，其余项用于长按弹出选择。
+ * - 前两项对应原先的上滑 / 下滑符号（或四向拂动的左/上/右/下），其余项用于长按弹出选择或米字八向。
  */
 internal object KeySymbolConfigCodec {
     const val MAX_ITEMS = 30
-    const val NONE_TOKEN = "\\cyNone"
+    const val NONE_TOKEN = "\\imeNone"
+    private const val LEGACY_NONE_TOKEN = "\\cyNone"
     private const val NONE_SENTINEL = "\u0000"
 
     /**
-     * 通过 `\cy...` 转义触发的特殊编辑/面板动作。
-     * token 形如 `\cyCopy`，内部直接保留该规范串以便区分普通文字与动作，格式化时原样写出。
+     * 通过 `\ime...` 转义触发的特殊编辑/面板动作（兼容读取历史 `\cy...`）。
+     * token 形如 `\imeCopy`，内部直接保留该规范串以便区分普通文字与动作，格式化时原样写出。
      */
     data class ActionEscape(
         val token: String,
@@ -29,33 +30,54 @@ internal object KeySymbolConfigCodec {
     )
 
     val actionEscapes: List<ActionEscape> = listOf(
-        ActionEscape(NONE_TOKEN, "none", "空"),
-        ActionEscape("\\cyClear", "clear_composition", "清空"),
-        ActionEscape("\\cyClearAll", "clear_all", "清全框"),
-        ActionEscape("\\cyUndoClear", "undo_clear", "撤清空"),
-        ActionEscape("\\cyCopy", "copy", "复制"),
-        ActionEscape("\\cyPaste", "paste", "粘贴"),
-        ActionEscape("\\cyPastePlain", "paste_plain", "纯文本"),
-        ActionEscape("\\cyCut", "cut", "剪切"),
-        ActionEscape("\\cyUndo", "undo", "撤销"),
-        ActionEscape("\\cyRedo", "redo", "重做"),
-        ActionEscape("\\cySelectAll", "select_all", "全选"),
-        ActionEscape("\\cyClipboard", "clipboard", "剪贴板"),
-        ActionEscape("\\cyHome", "home", "段首", aliases = listOf("\\cyLineStart")),
-        ActionEscape("\\cyEnd", "end", "段尾", aliases = listOf("\\cyLineEnd")),
-        ActionEscape("\\cySend", "send", "发送"),
-        ActionEscape("\\cyNewline", "newline", "换行"),
-        ActionEscape("\\cySplit", "syllable_split", "分词"),
-        ActionEscape("\\cyDelete", "delete", "退格"),
-        ActionEscape("\\cyVoice", "voice", "语音"),
-        ActionEscape("\\cyCursorLeft", "cursor_left", "左移"),
-        ActionEscape("\\cyCursorRight", "cursor_right", "右移"),
-        ActionEscape("\\cySwitchIme", "switch_ime", "切输入"),
-        ActionEscape("\\cySymbol", "symbol", "符号页"),
-        ActionEscape("\\cyNumber", "number", "数字页"),
-        ActionEscape("\\cyEnter", "enter", "回车"),
-        ActionEscape("\\cySpace", "space", "空格"),
+        ActionEscape(NONE_TOKEN, "none", "空", listOf(LEGACY_NONE_TOKEN)),
+        ActionEscape("\\imeClear", "clear_composition", "清空", listOf("\\cyClear")),
+        ActionEscape("\\imeClearAll", "clear_all", "清全框", listOf("\\cyClearAll")),
+        ActionEscape("\\imeUndoClear", "undo_clear", "撤清空", listOf("\\cyUndoClear")),
+        ActionEscape("\\imeCopy", "copy", "复制", listOf("\\cyCopy")),
+        ActionEscape("\\imePaste", "paste", "粘贴", listOf("\\cyPaste")),
+        ActionEscape("\\imePastePlain", "paste_plain", "纯文本", listOf("\\cyPastePlain")),
+        ActionEscape("\\imeCut", "cut", "剪切", listOf("\\cyCut")),
+        ActionEscape("\\imeUndo", "undo", "撤销", listOf("\\cyUndo")),
+        ActionEscape("\\imeRedo", "redo", "重做", listOf("\\cyRedo")),
+        ActionEscape("\\imeSelectAll", "select_all", "全选", listOf("\\cySelectAll")),
+        ActionEscape("\\imeClipboard", "clipboard", "剪贴板", listOf("\\cyClipboard")),
+        ActionEscape("\\imeHome", "home", "段首", listOf("\\cyHome")),
+        ActionEscape("\\imeEnd", "end", "段尾", listOf("\\cyEnd")),
+        ActionEscape("\\imeLineStart", "line_start", "行首", listOf("\\cyLineStart")),
+        ActionEscape("\\imeLineEnd", "line_end", "行尾", listOf("\\cyLineEnd")),
+        ActionEscape("\\imeSend", "send", "发送", listOf("\\cySend")),
+        ActionEscape("\\imeNewline", "newline", "换行", listOf("\\cyNewline")),
+        ActionEscape("\\imeSplit", "syllable_split", "分词", listOf("\\cySplit")),
+        ActionEscape("\\imeDelete", "delete", "退格", listOf("\\cyDelete")),
+        ActionEscape("\\imeForwardDelete", "forward_delete", "向后删", listOf("\\cyForwardDelete")),
+        ActionEscape("\\imeVoice", "voice", "语音", listOf("\\cyVoice")),
+        ActionEscape("\\imeCursorLeft", "cursor_left", "左移", listOf("\\cyCursorLeft")),
+        ActionEscape("\\imeCursorRight", "cursor_right", "右移", listOf("\\cyCursorRight")),
+        ActionEscape("\\imeCursorUp", "cursor_up", "上移", listOf("\\cyCursorUp")),
+        ActionEscape("\\imeCursorDown", "cursor_down", "下移", listOf("\\cyCursorDown")),
+        ActionEscape("\\imeSelectLeft", "select_arrow_left", "左选", listOf("\\cySelectLeft")),
+        ActionEscape("\\imeSelectRight", "select_arrow_right", "右选", listOf("\\cySelectRight")),
+        ActionEscape("\\imeSelectLineStart", "select_line_start", "选行首", listOf("\\cySelectLineStart")),
+        ActionEscape("\\imeSelectLineEnd", "select_line_end", "选行尾", listOf("\\cySelectLineEnd")),
+        ActionEscape("\\imeTab", "tab", "制表", listOf("\\cyTab")),
+        ActionEscape("\\imeEsc", "esc", "Esc", listOf("\\cyEsc")),
+        ActionEscape("\\imeShift", "shift", "大小写", listOf("\\cyShift")),
+        ActionEscape("\\imeSwitchLang", "switch_language", "切语言", listOf("\\cySwitchLang")),
+        ActionEscape("\\imeSwitchIme", "switch_ime", "切输入", listOf("\\cySwitchIme")),
+        ActionEscape("\\imeHideKeyboard", "hide_keyboard", "收键盘", listOf("\\cyHideKeyboard")),
+        ActionEscape("\\imeMenu", "menu", "工具栏", listOf("\\cyMenu")),
+        ActionEscape("\\imeEditPanel", "edit_panel", "编辑栏", listOf("\\cyEditPanel")),
+        ActionEscape("\\imeSymbol", "symbol", "符号页", listOf("\\cySymbol")),
+        ActionEscape("\\imeNumber", "number", "数字页", listOf("\\cyNumber")),
+        ActionEscape("\\imeEnter", "enter", "回车", listOf("\\cyEnter")),
+        ActionEscape("\\imeSpace", "space", "空格", listOf("\\cySpace")),
     )
+
+    /** 弹窗「操作 ▽」展示的实用操作列表（不包含 `\imeNone` 空占位）。 */
+    val visibleActionEscapes: List<ActionEscape> by lazy {
+        actionEscapes.filterNot { isNoneToken(it.token) }
+    }
 
     private val actionByLowerToken: Map<String, ActionEscape> = buildMap {
         for (entry in actionEscapes) {
@@ -67,7 +89,7 @@ internal object KeySymbolConfigCodec {
     }
 
     fun isNoneToken(token: String?): Boolean =
-        token != null && token.equals(NONE_TOKEN, ignoreCase = true)
+        token != null && (token.equals(NONE_TOKEN, ignoreCase = true) || token.equals(LEGACY_NONE_TOKEN, ignoreCase = true))
 
     /** 若 [token] 是特殊动作转义（如 `\cyCopy`），返回对应的动作 id，否则返回 null（`\cyNone` 返回 null）。 */
     fun actionIdOf(token: String?): String? {
@@ -77,12 +99,10 @@ internal object KeySymbolConfigCodec {
 
     fun isActionToken(token: String?): Boolean = actionIdOf(token) != null
 
-    /** 解析单个按键的配置值，返回按顺序排列的符号列表（允许空串占位，表示该方向不设符号）。 */
+    /** 解析单个按键的配置值，强制按未转义的 `;` 分隔（允许空串占位，表示该方向不设符号）。 */
     fun parseValue(raw: String): List<String> {
         if (raw.isEmpty()) return emptyList()
-        val hasDelimiter = containsUnescapedSemicolon(raw)
-        val parsed = if (hasDelimiter) parseDelimited(raw) else parseSingleUnits(raw)
-        return parsed.take(MAX_ITEMS)
+        return parseDelimited(raw).take(MAX_ITEMS)
     }
 
     /** 解析前两项和长按列表的拆分结果。 */
@@ -103,12 +123,12 @@ internal object KeySymbolConfigCodec {
         val items = parseValue(raw)
         val up = items.getOrNull(0).orEmpty()
         val down = items.getOrNull(1).orEmpty()
-        val extras = items.drop(2).filter { it.isNotEmpty() }.distinct()
+        val extras = items.drop(2).dropLastWhile { it.isEmpty() }
         return KeySlots(up, down, extras)
     }
 
     fun fromSlots(up: String, down: String, extras: List<String>): List<String> {
-        val cleanExtras = extras.filter { it.isNotEmpty() }
+        val cleanExtras = extras.dropLastWhile { it.isEmpty() }
         val result = mutableListOf<String>()
         if (cleanExtras.isNotEmpty()) {
             result += up
@@ -144,40 +164,26 @@ internal object KeySymbolConfigCodec {
         val up = items.getOrNull(1).orEmpty()
         val right = items.getOrNull(2).orEmpty()
         val down = items.getOrNull(3).orEmpty()
-        val extras = items.drop(4).filter { it.isNotEmpty() }.distinct()
+        val extras = items.drop(4).dropLastWhile { it.isEmpty() }
         return KeySlots4(left = left, up = up, right = right, down = down, extras = extras)
     }
 
     fun fromSlots4(left: String, up: String, right: String, down: String, extras: List<String>): List<String> {
-        val cleanExtras = extras.filter { it.isNotEmpty() }
+        val cleanExtras = extras.dropLastWhile { it.isEmpty() }
         val result = mutableListOf(left, up, right, down)
         result += cleanExtras
         while (result.isNotEmpty() && result.last().isEmpty()) result.removeAt(result.lastIndex)
         return result
     }
 
-    /** 格式化为四向拂动友好的配置值：空占位输出 `\cyNone`。 */
-    fun formatValue4(items: List<String>): String {
-        val trimmed = items.dropLastWhile { it.isEmpty() }
-        if (trimmed.isEmpty()) return ""
-        val needDelimiter = trimmed.any { it.isEmpty() || isActionToken(it) || graphemeCount(it) > 1 }
-        return if (needDelimiter) {
-            trimmed.joinToString(";") { if (it.isEmpty()) NONE_TOKEN else escapeToken(it) }
-        } else {
-            trimmed.joinToString("") { escapeToken(it) }
-        }
-    }
+    /** 格式化配置值：强制使用 `;` 分隔，空槽位保持为空（不填充 `\cyNone`）。 */
+    fun formatValue4(items: List<String>): String = formatValue(items)
 
-    /** 将符号列表格式化为配置值：全为非空单字素（且不含特殊动作）时紧凑连写，否则用 `;` 分隔。 */
+    /** 格式化符号列表：强制使用 `;` 分隔，空槽位保持为空串。 */
     fun formatValue(items: List<String>): String {
         val trimmed = items.dropLastWhile { it.isEmpty() }
         if (trimmed.isEmpty()) return ""
-        val needDelimiter = trimmed.any { it.isEmpty() || isActionToken(it) || graphemeCount(it) > 1 }
-        return if (needDelimiter) {
-            trimmed.joinToString(";") { escapeToken(it) }
-        } else {
-            trimmed.joinToString("") { escapeToken(it) }
-        }
+        return trimmed.joinToString(";") { if (it.isEmpty()) "" else escapeToken(it) }
     }
 
     /** 在键帽、长按气泡或预览芯片中显示的友好文案（空白/控制字符与特殊动作可视化，上屏仍按原字符/动作执行）。 */
@@ -263,18 +269,6 @@ internal object KeySymbolConfigCodec {
         else -> key.lowercase(Locale.ROOT)
     }
 
-    private fun containsUnescapedSemicolon(raw: String): Boolean {
-        var i = 0
-        while (i < raw.length) {
-            when (raw[i]) {
-                '\\' -> i += escapeLength(raw, i)
-                ';' -> return true
-                else -> i++
-            }
-        }
-        return false
-    }
-
     private fun parseDelimited(raw: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()
@@ -303,41 +297,18 @@ internal object KeySymbolConfigCodec {
         return result
     }
 
-    private fun parseSingleUnits(raw: String): List<String> {
-        val result = mutableListOf<String>()
-        val plain = StringBuilder()
-        fun flushPlain() {
-            if (plain.isEmpty()) return
-            result += graphemes(plain.toString())
-            plain.setLength(0)
-        }
-        var i = 0
-        while (i < raw.length) {
-            if (raw[i] == '\\') {
-                flushPlain()
-                val (decoded, len) = decodeEscape(raw, i)
-                if (decoded == NONE_SENTINEL) result += ""
-                else if (decoded.isNotEmpty()) result += decoded
-                i += len
-            } else {
-                plain.append(raw[i])
-                i++
-            }
-        }
-        flushPlain()
-        return result
-    }
-
-    private fun escapeLength(raw: String, start: Int): Int = decodeEscape(raw, start).second
-
     private fun decodeEscape(raw: String, start: Int): Pair<String, Int> {
         if (start + 1 >= raw.length) return "\\" to 1
-        // 优先匹配 \cy<ActionName> 特殊动作转义（如 \cyNone / \cyCopy / \cyPaste / \cyUndo）
-        if (start + 3 < raw.length &&
-            (raw[start + 1] == 'c' || raw[start + 1] == 'C') &&
-            (raw[start + 2] == 'y' || raw[start + 2] == 'Y')
-        ) {
-            var end = start + 3
+        // 优先匹配 \ime<ActionName> 与历史 \cy<ActionName> 特殊动作转义
+        val prefixLen = when {
+            start + 4 < raw.length &&
+                raw.regionMatches(start + 1, "ime", 0, 3, ignoreCase = true) -> 4
+            start + 3 < raw.length &&
+                raw.regionMatches(start + 1, "cy", 0, 2, ignoreCase = true) -> 3
+            else -> 0
+        }
+        if (prefixLen > 0) {
+            var end = start + prefixLen
             while (end < raw.length && (raw[end].isLetterOrDigit() || raw[end] == '_')) end++
             val candidate = raw.substring(start, end)
             val matched = actionByLowerToken[candidate.lowercase(Locale.ROOT)]

@@ -111,8 +111,9 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                     val shownLabel = punctuationKeyLabel(label)
                     val showBox = boxFullWidth && item != KanaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
                     val fadeLong = !isAction && item != KanaFlickDirection.TAP && shownLabel.length > 3
-                    val slotWidthDp = if (item == KanaFlickDirection.TAP) 34f * scale else 44f * scale
-                    val slotHeightDp = if (item == KanaFlickDirection.TAP) 34f * scale else 28f * scale
+                    val useCircleSlot = item == KanaFlickDirection.TAP || shownLabel.codePointCount(0, shownLabel.length) <= 1
+                    val slotWidthDp = if (useCircleSlot) 32f * scale else 44f * scale
+                    val slotHeightDp = if (useCircleSlot) 32f * scale else 28f * scale
                     val requestedSp = when {
                         item == KanaFlickDirection.TAP -> 22f
                         selected -> 19f
@@ -120,25 +121,30 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                     } * scale / density.fontScale.coerceAtLeast(1f)
                     val measureText = if (fadeLong) shownLabel.take(3) else shownLabel
                     val sizeSp = KeyboardKeyMetrics.labelSizeSp(measureText, requestedSp,
-                        (slotWidthDp - 4f).coerceAtLeast(18f), (slotHeightDp - 2f).coerceAtLeast(16f),
+                        (slotWidthDp - 4f).coerceAtLeast(18f), (slotHeightDp - 4f).coerceAtLeast(16f),
                         density.fontScale, scaleOverride = 1f)
-                    val slotShape = if (item == KanaFlickDirection.TAP) CircleShape else RoundedCornerShape((slotHeightDp / 2f).dp)
+                    val slotShape = if (useCircleSlot) CircleShape else RoundedCornerShape((slotHeightDp / 2f).dp)
+                    val boxSideDp = (minOf(slotWidthDp, slotHeightDp) - 6f).coerceAtLeast(14f).dp
                     Box(Modifier.align(kanaDirectionAlignment(item)).size(width = slotWidthDp.dp, height = slotHeightDp.dp)
                         .testTag("$tagPrefix-preview-choice:${item.name}").semantics { this.selected = selected }
-                        .background(foreground.copy(alpha = .2f * emphasis), slotShape)
-                        .then(if (showBox) Modifier.padding(2.dp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier),
+                        .background(foreground.copy(alpha = .2f * emphasis), slotShape),
                         contentAlignment = if (fadeLong) Alignment.CenterStart else Alignment.Center) {
-                        Text(shownLabel, color = foreground.copy(alpha = .75f + .25f * emphasis),
-                            fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.08f).sp,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
-                            modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
-                            fontFamily = AppFonts.keyFontFamily)
+                        Box(
+                            modifier = if (showBox) Modifier.size(boxSideDp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier,
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(shownLabel, color = foreground.copy(alpha = .75f + .25f * emphasis),
+                                fontSize = sizeSp.sp, lineHeight = (sizeSp * 1.08f).sp,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
+                                fontFamily = AppFonts.keyFontFamily)
+                        }
                     }
                 }
             }
@@ -226,37 +232,43 @@ internal fun DirectionDiscPreview8(
                         selected -> 17f
                         else -> 14f
                     } * scale / density.fontScale.coerceAtLeast(1f)
-                    val slotW = if (item == OctaFlickDirection.TAP) itemDp else 36f * scale
-                    val slotH = if (item == OctaFlickDirection.TAP) itemDp else 24f * scale
+                    val useCircleSlot = item == OctaFlickDirection.TAP || shownLabel.codePointCount(0, shownLabel.length) <= 1
+                    val slotW = if (useCircleSlot) itemDp else 38f * scale
+                    val slotH = if (useCircleSlot) itemDp else 24f * scale
                     val measureText = if (fadeLong) shownLabel.take(3) else shownLabel
                     val sizeSp = KeyboardKeyMetrics.labelSizeSp(measureText, requestedSp,
                         (slotW - 4f).coerceAtLeast(16f), (slotH - 2f).coerceAtLeast(14f), density.fontScale, scaleOverride = 1f)
-                    val slotShape = if (item == OctaFlickDirection.TAP) CircleShape else RoundedCornerShape((slotH / 2f).dp)
+                    val slotShape = if (useCircleSlot) CircleShape else RoundedCornerShape((slotH / 2f).dp)
+                    val boxSideDp = (minOf(slotW, slotH) - 6f).coerceAtLeast(14f).dp
                     Box(
                         Modifier
                             .offset(x = offsetX, y = offsetY)
                             .size(width = slotW.dp, height = slotH.dp)
                             .testTag("$tagPrefix-preview-choice:${item.name}")
                             .semantics { this.selected = selected }
-                            .background(foreground.copy(alpha = .22f * emphasis), slotShape)
-                            .then(if (showBox) Modifier.padding(2.dp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier),
+                            .background(foreground.copy(alpha = .22f * emphasis), slotShape),
                         contentAlignment = if (fadeLong) Alignment.CenterStart else Alignment.Center,
                     ) {
-                        Text(
-                            shownLabel,
-                            color = foreground.copy(alpha = .75f + .25f * emphasis),
-                            fontSize = sizeSp.sp,
-                            lineHeight = (sizeSp * 1.08f).sp,
-                            style = androidx.compose.ui.text.TextStyle(
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
-                            ),
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
-                            modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
-                            fontFamily = AppFonts.keyFontFamily,
-                        )
+                        Box(
+                            modifier = if (showBox) Modifier.size(boxSideDp).border(0.8.dp, foreground.copy(alpha = boxOpacity), RoundedCornerShape(3.dp)) else Modifier,
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                shownLabel,
+                                color = foreground.copy(alpha = .75f + .25f * emphasis),
+                                fontSize = sizeSp.sp,
+                                lineHeight = (sizeSp * 1.08f).sp,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                ),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                modifier = if (fadeLong) Modifier.fillMaxWidth().padding(horizontal = 2.dp).trailingFadeOut() else Modifier,
+                                fontFamily = AppFonts.keyFontFamily,
+                            )
+                        }
                     }
                 }
             }

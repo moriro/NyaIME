@@ -97,8 +97,7 @@ internal object QwertySwipeSymbols {
     fun loadFollows(context: Context, english: Boolean, variant: CornerVariant): Map<String, Boolean> =
         SettingsPreferences.getPrefsPublic(context).getStringSet(followKey(english, variant), null).orEmpty()
             .mapNotNull { entry -> entry.split('=').takeIf { it.size == 2 }?.let { it[0] to (it[1] == "1") } }.toMap()
-    fun follows(english: Boolean, variant: CornerVariant, overrides: Map<String, Boolean>): Set<String> =
-        if (english) emptySet() else followPreset(english, variant) - overrides.filterValues { !it }.keys + overrides.filterValues { it }.keys
+    fun follows(english: Boolean, variant: CornerVariant, overrides: Map<String, Boolean>): Set<String> = emptySet()
 
     // 2026-10-12 至 10-16 的预设：首次换成固定字符预设时，把当时看到的中文角标另存一份。
     private val v1012Up = preset(

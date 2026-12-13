@@ -4,11 +4,16 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,12 +43,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Schedule
@@ -55,15 +56,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,12 +76,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -124,8 +133,160 @@ import kotlin.math.roundToInt
  * - 颜文字固定每行 4 个；
  * - 长按带变体的符号/Emoji 弹出点按气泡，点选气泡项上屏；
  * - 设置齿轮左侧提供 Emoji 搜索入口（支持英文、中文、shortcode、Unicode 码点）；
- * - 齿轮设置内可切换标签位置、选完符号自动返回、自动展开符号面板以及标签排序。
+ * - 齿轮设置内可切换标签位置、选完符号自动返回、自动展开符号面板与记住展开高度；
+ * - 长按顶部/底部标签栏中的标签并左右拖动可实时调整标签顺序。
  */
+internal fun reorderVisibleTabIds(allTabIds: List<String>, visibleNewOrder: List<String>): List<String> {
+    if (visibleNewOrder.isEmpty()) return allTabIds
+    val visibleSet = visibleNewOrder.toSet()
+    val queue = ArrayDeque(visibleNewOrder)
+    val result = allTabIds.map { id ->
+        if (id in visibleSet && queue.isNotEmpty()) queue.removeFirst() else id
+    }.toMutableList()
+    while (queue.isNotEmpty()) {
+        val extra = queue.removeFirst()
+        if (extra !in result) result.add(extra)
+    }
+    return result
+}
+
+/**
+ * 根据可见标签的实时偏移判断是否应与左右邻居换位：
+ * 要求目标邻居当前仍在预期方向（右邻 offset > 当前 offset，左邻 offset < 当前 offset），
+ * 防止高刷触摸事件在重组布局前用旧坐标把已换位的标签再次换回来。
+ */
+internal fun resolveHorizontalTabSwap(
+    order: List<String>,
+    draggingId: String,
+    pointerX: Float,
+    visibleItems: Map<String, Pair<Int, Int>>,
+): List<String>? {
+    val from = order.indexOf(draggingId)
+    if (from < 0) return null
+    val current = visibleItems[draggingId] ?: return null
+    if (from < order.lastIndex) {
+        val nextId = order[from + 1]
+        val next = visibleItems[nextId]
+        if (next != null && next.first > current.first && pointerX >= next.first + next.second * 0.5f) {
+            return order.toMutableList().apply { add(from + 1, removeAt(from)) }
+        }
+    }
+    if (from > 0) {
+        val prevId = order[from - 1]
+        val prev = visibleItems[prevId]
+        if (prev != null && prev.first < current.first && pointerX <= prev.first + prev.second * 0.5f) {
+            return order.toMutableList().apply { add(from - 1, removeAt(from)) }
+        }
+    }
+    return null
+}
+
+@Stable
+internal class HorizontalTabDragState(
+    val list: LazyListState,
+    initial: List<String>,
+    private val onSave: (List<String>) -> Unit,
+    private val onSwapHaptic: () -> Unit,
+) {
+    var order by mutableStateOf(initial)
+    var dragging by mutableStateOf<String?>(null)
+        private set
+    private var original = initial
+    var hasMoved = false
+        private set
+    private var leadingX by mutableFloatStateOf(0f)
+    private var grabOffset = 0f
+    private var lastPointerX = 0f
+
+    val translationX: Float
+        get() = leadingX - (list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == dragging }?.offset?.toFloat() ?: leadingX)
+
+    fun start(id: String, pointerX: Float): Boolean {
+        val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id } ?: return false
+        original = order.toList()
+        hasMoved = false
+        dragging = id
+        leadingX = item.offset.toFloat()
+        grabOffset = (pointerX - item.offset).coerceIn(0f, item.size.toFloat())
+        lastPointerX = pointerX
+        return true
+    }
+
+    fun dragTo(pointerX: Float) {
+        if (kotlin.math.abs(pointerX - lastPointerX) > 0.5f) {
+            hasMoved = true
+        }
+        leadingX = pointerX - grabOffset
+        lastPointerX = pointerX
+        moveAcrossTabs()
+    }
+
+    private fun moveAcrossTabs() {
+        val id = dragging ?: return
+        val visibleMap = HashMap<String, Pair<Int, Int>>(list.layoutInfo.visibleItemsInfo.size)
+        for (info in list.layoutInfo.visibleItemsInfo) {
+            val k = info.key as? String ?: continue
+            visibleMap[k] = info.offset to info.size
+        }
+        val swapped = resolveHorizontalTabSwap(order, id, leadingX + grabOffset, visibleMap)
+        if (swapped != null) {
+            order = swapped
+            hasMoved = true
+            onSwapHaptic()
+        }
+    }
+
+    fun edgeSpeed(edgePx: Float): Float {
+        if (dragging == null || !hasMoved || edgePx <= 0f) return 0f
+        val info = list.layoutInfo
+        val pointer = leadingX + grabOffset
+        val start = info.viewportStartOffset.toFloat()
+        val end = info.viewportEndOffset.toFloat()
+        return when {
+            pointer < start + edgePx && canScrollToward(first = true) ->
+                -((start + edgePx - pointer) / edgePx).coerceIn(0f, 1f)
+            pointer > end - edgePx && canScrollToward(first = false) ->
+                ((pointer - end + edgePx) / edgePx).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    }
+
+    private fun canScrollToward(first: Boolean): Boolean {
+        val key = (if (first) order.firstOrNull() else order.lastOrNull()) ?: return false
+        val info = list.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return true
+        return if (first) item.offset < info.viewportStartOffset
+        else item.offset + item.size > info.viewportEndOffset
+    }
+
+    suspend fun scroll(pixels: Float) {
+        list.scrollBy(pixels)
+        moveAcrossTabs()
+    }
+
+    fun finish() {
+        if (dragging == null) return
+        val finalOrder = order.toList()
+        val changed = finalOrder != original
+        dragging = null
+        if (changed) onSave(finalOrder)
+    }
+
+    fun cancel() {
+        if (dragging == null) return
+        val finalOrder = order.toList()
+        val shouldCommit = hasMoved && finalOrder != original
+        dragging = null
+        if (shouldCommit) onSave(finalOrder) else order = original
+    }
+
+    fun syncExternal(ids: List<String>) {
+        if (dragging == null) {
+            order = ids
+        }
+    }
+}
+
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun UnifiedSymbolKeyboardLayout(
@@ -159,9 +320,15 @@ fun UnifiedSymbolKeyboardLayout(
     val functionColors = LocalFunctionKeyColors.current
     val expansion = LocalClipboardPanelExpansion.current
 
+    val tabsRevision = CustomSymbolTabs.revision
     var customTabs by remember { mutableStateOf(CustomSymbolTabs.load(context)) }
     var tabOrder by remember { mutableStateOf(CustomSymbolTabs.loadTabOrder(context)) }
-    val hiddenTabs = remember(customTabs, tabOrder) { CustomSymbolTabs.loadHiddenTabs(context) }
+    var hiddenTabs by remember { mutableStateOf(CustomSymbolTabs.loadHiddenTabs(context)) }
+    LaunchedEffect(tabsRevision) {
+        customTabs = CustomSymbolTabs.load(context)
+        tabOrder = CustomSymbolTabs.loadTabOrder(context)
+        hiddenTabs = CustomSymbolTabs.loadHiddenTabs(context)
+    }
     var tabAtBottom by remember { mutableStateOf(SettingsPreferences.isSymbolTabAtBottom(context)) }
     var returnAfterPick by remember { mutableStateOf(SettingsPreferences.isSymbolReturnAfterPickEnabled(context)) }
     var autoExpand by remember { mutableStateOf(SettingsPreferences.isSymbolAutoExpandEnabled(context)) }
@@ -372,23 +539,6 @@ fun UnifiedSymbolKeyboardLayout(
         }
     }
 
-    fun moveTab(index: Int, delta: Int) {
-        val target = index + delta
-        if (index !in tabs.indices || target !in tabs.indices) return
-        val currentId = tabs.getOrNull(pagerState.currentPage)?.id
-        val ids = tabs.map { it.id }.toMutableList()
-        val moved = ids.removeAt(index)
-        ids.add(target, moved)
-        tabOrder = ids
-        CustomSymbolTabs.saveTabOrder(context, ids)
-        if (currentId != null) {
-            val newIdx = ids.indexOf(currentId)
-            if (newIdx >= 0 && newIdx != pagerState.currentPage) {
-                scope.launch { pagerState.scrollToPage(newIdx) }
-            }
-        }
-    }
-
     val inheritBackground = modifier.inheritsKeyboardBackground()
     val canExpand = expansion?.canExpand == true
 
@@ -404,9 +554,22 @@ fun UnifiedSymbolKeyboardLayout(
                 onHapticFeedback?.invoke()
                 scope.launch { pagerState.animateScrollToPage(index) }
             },
-            onLongPressTab = { _ ->
-                onHapticFeedback?.invoke()
-                showTabManager = true
+            onReorderTabs = { visibleNewOrder ->
+                val currentId = tabs.getOrNull(pagerState.currentPage)?.id
+                val fullOrder = reorderVisibleTabIds(
+                    UnifiedSymbolCatalog.allTabs(customTabs, tabOrder).map { it.id },
+                    visibleNewOrder,
+                )
+                tabOrder = fullOrder
+                CustomSymbolTabs.saveTabOrder(context, fullOrder)
+                if (currentId != null) {
+                    val newVisible = UnifiedSymbolCatalog.allTabs(customTabs, fullOrder)
+                        .filterNot { it.id in hiddenTabs }
+                    val newIdx = newVisible.indexOfFirst { it.id == currentId }
+                    if (newIdx >= 0 && newIdx != pagerState.currentPage) {
+                        scope.launch { pagerState.scrollToPage(newIdx) }
+                    }
+                }
             },
             onOpenSearch = {
                 onHapticFeedback?.invoke()
@@ -420,6 +583,7 @@ fun UnifiedSymbolKeyboardLayout(
                 onHapticFeedback?.invoke()
                 showTabManager = true
             },
+            onHapticFeedback = onHapticFeedback,
         )
     }
 
@@ -627,8 +791,6 @@ fun UnifiedSymbolKeyboardLayout(
 
         if (showTabManager) {
             SymbolPanelSettingsOverlay(
-                tabs = tabs,
-                customTabs = customTabs,
                 tabAtBottom = tabAtBottom,
                 returnAfterPick = returnAfterPick,
                 autoExpand = autoExpand,
@@ -657,29 +819,6 @@ fun UnifiedSymbolKeyboardLayout(
                     rememberExpandedHeight = next
                     SettingsPreferences.setSymbolRememberExpandedHeightEnabled(context, next)
                 },
-                onMoveTab = ::moveTab,
-                onEditTab = { tab ->
-                    if (onOpenSymbolSettings != null) {
-                        showTabManager = false
-                        onOpenSymbolSettings()
-                    } else {
-                        Toast.makeText(context, "请在设置 › 按键扩展 › 符号面板编辑「${tab.title}」", Toast.LENGTH_SHORT).show()
-                    }
-                },
-                onResetBuiltInTab = { builtInId ->
-                    customTabs = CustomSymbolTabs.resetBuiltIn(context, builtInId)
-                },
-                onDeleteCustomTab = { id ->
-                    customTabs = CustomSymbolTabs.remove(context, id)
-                    tabOrder = CustomSymbolTabs.loadTabOrder(context)
-                    val remaining = UnifiedSymbolCatalog.allTabs(customTabs, tabOrder).let { all ->
-                        all.filterNot { it.id in hiddenTabs }.ifEmpty { all.take(1) }
-                    }
-                    val maxPage = (remaining.size - 1).coerceAtLeast(0)
-                    if (pagerState.currentPage > maxPage) {
-                        scope.launch { pagerState.scrollToPage(maxPage) }
-                    }
-                },
                 onOpenFullEditor = onOpenSymbolSettings?.let { open ->
                     {
                         showTabManager = false
@@ -693,7 +832,6 @@ fun UnifiedSymbolKeyboardLayout(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun UnifiedSymbolTabBar(
     tabs: List<UnifiedSymbolTab>,
@@ -703,21 +841,62 @@ private fun UnifiedSymbolTabBar(
     accentColor: Color,
     showTopPill: Boolean,
     onSelectTab: (Int) -> Unit,
-    onLongPressTab: (UnifiedSymbolTab) -> Unit,
+    onReorderTabs: (List<String>) -> Unit,
     onOpenSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    onHapticFeedback: (() -> Unit)? = null,
 ) {
+    val density = LocalDensity.current
+    val selectedId = tabs.getOrNull(selectedIndex)?.id
+    val tabsById = remember(tabs) { tabs.associateBy { it.id } }
+    val latestTabs by rememberUpdatedState(tabs)
+    val latestOnSelectTab by rememberUpdatedState(onSelectTab)
+    val latestOnReorderTabs by rememberUpdatedState(onReorderTabs)
+    val latestOnHaptic by rememberUpdatedState(onHapticFeedback)
+
+    val dragState = remember(tabRowState) {
+        HorizontalTabDragState(
+            list = tabRowState,
+            initial = tabs.map { it.id },
+            onSave = { latestOnReorderTabs(it) },
+            onSwapHaptic = { latestOnHaptic?.invoke() },
+        )
+    }
+    LaunchedEffect(tabs) {
+        dragState.syncExternal(tabs.map { it.id })
+    }
+    val edgePx = with(density) { 28.dp.toPx() }
+    val edgeSpeedPxPerSec = with(density) { 360.dp.toPx() }
+    LaunchedEffect(dragState.dragging, edgePx) {
+        if (dragState.dragging == null) return@LaunchedEffect
+        var previous = withFrameNanos { it }
+        while (dragState.dragging != null) {
+            val now = withFrameNanos { it }
+            val seconds = ((now - previous) / 1e9f).coerceAtMost(0.05f)
+            previous = now
+            val dir = dragState.edgeSpeed(edgePx)
+            if (dir != 0f) {
+                dragState.scroll(dir * edgeSpeedPxPerSec * seconds)
+            }
+        }
+    }
+    val orderedTabs = remember(tabsById, dragState.order, tabs) {
+        val base = dragState.order.mapNotNull { tabsById[it] }
+        val extra = tabs.filter { it.id !in dragState.order }
+        base + extra
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clipboardPanelExpandGesture()
             .testTag("unified-symbol-tab-bar"),
     ) {
         if (showTopPill) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 2.dp),
+                    .clipboardPanelExpandGesture()
+                    .padding(top = 4.dp, bottom = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(
@@ -739,57 +918,135 @@ private fun UnifiedSymbolTabBar(
         ) {
             LazyRow(
                 state = tabRowState,
+                userScrollEnabled = dragState.dragging == null,
                 modifier = Modifier
                     .weight(1f)
+                    .pointerInput(tabRowState) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val beforePad = tabRowState.layoutInfo.beforeContentPadding.toFloat()
+                            val downViewportX = down.position.x - beforePad
+                            val hitItem = tabRowState.layoutInfo.visibleItemsInfo.firstOrNull {
+                                downViewportX >= it.offset && downViewportX <= it.offset + it.size
+                            }
+                            val hitId = hitItem?.key as? String ?: return@awaitEachGesture
+                            val touchSlop = viewConfiguration.touchSlop
+                            val longPressMs = viewConfiguration.longPressTimeoutMillis.coerceAtMost(350L)
+                            var lastPos = down.position
+                            val earlyResult = withTimeoutOrNull(longPressMs) {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: return@withTimeoutOrNull false
+                                    lastPos = change.position
+                                    if (!change.pressed) return@withTimeoutOrNull false
+                                    if ((change.position - down.position).getDistance() > touchSlop) {
+                                        return@withTimeoutOrNull false
+                                    }
+                                }
+                                false
+                            }
+                            if (earlyResult != null) return@awaitEachGesture
+
+                            val curPad = tabRowState.layoutInfo.beforeContentPadding.toFloat()
+                            if (!dragState.start(hitId, lastPos.x - curPad)) return@awaitEachGesture
+                            latestOnHaptic?.invoke()
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    val movePad = tabRowState.layoutInfo.beforeContentPadding.toFloat()
+                                    if (!change.pressed) {
+                                        change.consume()
+                                        dragState.finish()
+                                        break
+                                    }
+                                    change.consume()
+                                    dragState.dragTo(change.position.x - movePad)
+                                }
+                            } finally {
+                                if (dragState.dragging != null) {
+                                    dragState.cancel()
+                                }
+                            }
+                        }
+                    }
                     .testTag("unified-symbol-tabs"),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 contentPadding = PaddingValues(horizontal = 2.dp),
             ) {
-                itemsIndexed(tabs, key = { _, tab -> tab.id }) { index, tab ->
-                    val chosen = index == selectedIndex
+                itemsIndexed(orderedTabs, key = { _, tab -> tab.id }) { _, tab ->
+                    val chosen = tab.id == selectedId
+                    val isDragging = dragState.dragging == tab.id
                     val chipShape = if (tab.label.length <= 2) CircleShape else RoundedCornerShape(16.dp)
+                    // 外层 LazyRow 项保持稳定不平移；视觉跟随在内层 graphicsLayer 中按视口实时 Offset 计算
                     Box(
                         modifier = Modifier
-                            .height(32.dp)
-                            .widthIn(min = 34.dp)
-                            .clip(chipShape)
-                            .background(if (chosen) accentColor.copy(alpha = 0.26f) else Color.Transparent)
-                            .combinedClickable(
-                                role = Role.Tab,
-                                onClick = { onSelectTab(index) },
-                                onLongClick = { onLongPressTab(tab) },
-                            )
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .clickable(enabled = dragState.dragging == null) {
+                                val idx = latestTabs.indexOfFirst { it.id == tab.id }
+                                if (idx >= 0) latestOnSelectTab(idx)
+                            }
                             .semantics {
+                                role = Role.Tab
                                 selected = chosen
                                 contentDescription = tab.title
+                                onClick {
+                                    val idx = latestTabs.indexOfFirst { it.id == tab.id }
+                                    if (idx >= 0) latestOnSelectTab(idx)
+                                    true
+                                }
                             }
-                            .padding(horizontal = if (tab.label.length <= 1) 0.dp else 9.dp)
                             .testTag("unified-tab:${tab.id}"),
-                        contentAlignment = Alignment.Center,
                     ) {
-                        val contentTint = if (chosen) textColor else textColor.copy(alpha = 0.65f)
-                        when (tab.kind) {
-                            UnifiedTabKind.RECENT -> Icon(
-                                imageVector = Icons.Outlined.Schedule,
-                                contentDescription = tab.title,
-                                tint = contentTint,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            UnifiedTabKind.EMOJI -> Icon(
-                                imageVector = Icons.Outlined.EmojiEmotions,
-                                contentDescription = tab.title,
-                                tint = contentTint,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            else -> Text(
-                                text = tab.label,
-                                color = contentTint,
-                                fontSize = if (tab.label.length >= 3) 12.sp else 14.sp,
-                                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                        Box(
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    translationX = if (dragState.dragging == tab.id) dragState.translationX else 0f
+                                    val s = if (isDragging) 1.06f else 1f
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                .height(32.dp)
+                                .widthIn(min = 34.dp)
+                                .clip(chipShape)
+                                .background(
+                                    if (isDragging) accentColor.copy(alpha = 0.36f)
+                                    else if (chosen) accentColor.copy(alpha = 0.26f)
+                                    else Color.Transparent,
+                                )
+                                .border(
+                                    width = if (isDragging) 1.dp else 0.dp,
+                                    color = if (isDragging) accentColor else Color.Transparent,
+                                    shape = chipShape,
+                                )
+                                .padding(horizontal = if (tab.label.length <= 1) 0.dp else 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val contentTint = if (chosen) textColor else textColor.copy(alpha = 0.65f)
+                            when (tab.kind) {
+                                UnifiedTabKind.RECENT -> Icon(
+                                    imageVector = Icons.Outlined.Schedule,
+                                    contentDescription = tab.title,
+                                    tint = contentTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                UnifiedTabKind.EMOJI -> Icon(
+                                    imageVector = Icons.Outlined.EmojiEmotions,
+                                    contentDescription = tab.title,
+                                    tint = contentTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                else -> Text(
+                                    text = tab.label,
+                                    color = contentTint,
+                                    fontSize = if (tab.label.length >= 3) 12.sp else 14.sp,
+                                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -2059,8 +2316,6 @@ private fun androidx.compose.foundation.layout.BoxScope.SymbolVariantBadge(
 
 @Composable
 private fun SymbolPanelSettingsOverlay(
-    tabs: List<UnifiedSymbolTab>,
-    customTabs: List<CustomSymbolTab>,
     tabAtBottom: Boolean,
     returnAfterPick: Boolean,
     autoExpand: Boolean,
@@ -2070,15 +2325,10 @@ private fun SymbolPanelSettingsOverlay(
     onToggleReturnAfterPick: () -> Unit,
     onToggleAutoExpand: () -> Unit,
     onToggleRememberExpandedHeight: () -> Unit,
-    onMoveTab: (Int, Int) -> Unit,
-    onEditTab: (UnifiedSymbolTab) -> Unit,
-    onResetBuiltInTab: (String) -> Unit,
-    onDeleteCustomTab: (String) -> Unit,
     onOpenFullEditor: (() -> Unit)?,
     onDismiss: () -> Unit,
 ) {
     val colors = keyboardCardColors()
-    val customById = remember(customTabs) { customTabs.associateBy { it.id } }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -2230,94 +2480,6 @@ private fun SymbolPanelSettingsOverlay(
                             }
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
-                }
-            }
-
-            Text(
-                text = "标签排序",
-                color = colors.text.copy(alpha = 0.68f),
-                fontSize = 12.sp,
-            )
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 150.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                itemsIndexed(tabs, key = { _, t -> t.id }) { index, tab ->
-                    val custom = customById[tab.id]
-                    val isBuiltIn = UnifiedSymbolCatalog.isBuiltInId(tab.id)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.text.copy(alpha = 0.06f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = if (tab.label.isNotEmpty() && tab.label != tab.title) "${tab.label}  ${tab.title}" else tab.title,
-                            color = colors.text,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowUpward,
-                            contentDescription = "上移",
-                            tint = colors.text.copy(alpha = if (index > 0) 0.75f else 0.22f),
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = index > 0) { onMoveTab(index, -1) }
-                                .padding(4.dp),
-                        )
-                        Icon(
-                            imageVector = Icons.Default.ArrowDownward,
-                            contentDescription = "下移",
-                            tint = colors.text.copy(alpha = if (index < tabs.lastIndex) 0.75f else 0.22f),
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .clickable(enabled = index < tabs.lastIndex) { onMoveTab(index, 1) }
-                                .padding(4.dp),
-                        )
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "编辑分类",
-                            tint = colors.text.copy(alpha = 0.75f),
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .clickable { onEditTab(tab) }
-                                .padding(4.dp),
-                        )
-                        if (isBuiltIn) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "重置分类",
-                                tint = colors.text.copy(alpha = if (custom != null) 0.85f else 0.25f),
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable(enabled = custom != null) { onResetBuiltInTab(tab.id) }
-                                    .padding(4.dp),
-                            )
-                        } else if (custom != null) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = "删除分类",
-                                tint = colors.text.copy(alpha = 0.75f),
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onDeleteCustomTab(custom.id) }
-                                    .padding(4.dp),
-                            )
-                        }
-                    }
                 }
             }
         }

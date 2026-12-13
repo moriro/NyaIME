@@ -57,6 +57,7 @@ fun KeyExtensionsScreen(
         )
     }
     val safeTab = selectedTab.coerceIn(0, tabs.lastIndex)
+    var resetNumberPanelExt by remember { mutableStateOf<(() -> Unit)?>(null) }
     var resetNumberPanel by remember { mutableStateOf<(() -> Unit)?>(null) }
     var isDraggingSymbolTab by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
@@ -72,8 +73,11 @@ fun KeyExtensionsScreen(
                     }
                 },
                 actions = {
-                    if (safeTab == 1 && resetNumberPanel != null) {
-                        TextButton(onClick = { resetNumberPanel?.invoke() }) {
+                    if (safeTab == 1 && (resetNumberPanelExt != null || resetNumberPanel != null)) {
+                        TextButton(onClick = {
+                            resetNumberPanelExt?.invoke()
+                            resetNumberPanel?.invoke()
+                        }) {
                             Text("重置")
                         }
                     }
@@ -115,10 +119,17 @@ fun KeyExtensionsScreen(
                         QwertyMainPanelExtensionEditor()
                     }
                     1 -> {
-                        SettingsSection(title = "数字面板") {
+                        SettingsSection(title = "数字面板按键扩展") {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                NumberPanelExtensionEditor(
+                                    onResetReady = { resetNumberPanelExt = it },
+                                )
+                            }
+                        }
+                        SettingsSection(title = "经典数字面板左栏符号") {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    "点击数字面板中的符号格可直接修改字符、调整顺序或删除；修改实时生效。",
+                                    "点击经典数字面板左侧符号格可直接修改字符、调整顺序或删除；修改实时生效。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

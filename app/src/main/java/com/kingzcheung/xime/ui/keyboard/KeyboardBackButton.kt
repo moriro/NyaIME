@@ -100,8 +100,14 @@ internal fun KeyboardBackButton(
 ) {
     KeyboardToolbarButton(onBack, background, modifier, slotWidth = slotWidth, restingFill = restingFill,
         cornerRadius = cornerRadius, continuousPill = continuousPill) {
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = label,
-            tint = foreground, modifier = Modifier.size(24.dp))
+        Icon(
+            imageVector = com.kingzcheung.xime.keyboard.candidateBackIconForPreset(
+                LocalKeyboardInputPreferences.current.candidateBarIconPreset,
+            ),
+            contentDescription = label,
+            tint = foreground,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 

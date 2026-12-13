@@ -1,12 +1,21 @@
 package com.kingzcheung.xime.ui.keyboard
 
 import androidx.compose.animation.core.animate
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.pointerInput
@@ -14,6 +23,7 @@ import kotlin.math.abs
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -22,6 +32,30 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 internal val LocalClipboardPanelExpansion = staticCompositionLocalOf<ClipboardPanelExpansion?> { null }
+
+/** 与符号面板统一的顶部抓手胶囊提示条，支持上下拖拽调节面板高度。 */
+@Composable
+internal fun PanelDragHandlePill(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    touchHeight: Dp = 14.dp,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(touchHeight)
+            .clipboardPanelExpandGesture(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .width(32.dp)
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(tint.copy(alpha = 0.22f)),
+        )
+    }
+}
 
 internal class ClipboardPanelExpansion(
     private val bounds: ClipboardPanelBounds,

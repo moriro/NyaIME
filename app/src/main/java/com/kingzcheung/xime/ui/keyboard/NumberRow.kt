@@ -78,31 +78,61 @@ internal fun NumberKeyRow(
     onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
     isAsciiMode: Boolean = false,
 ) {
-    val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
+    val inputPrefs = LocalKeyboardInputPreferences.current
+    val inputActions = LocalKeyboardInputActions.current
+    val longPressMs = inputPrefs.symbolLongPressMs
+    val fourWay = inputPrefs.mainTapGestureMode in setOf(
+        MainTapGestureMode.LEFT_RIGHT,
+        MainTapGestureMode.CROSS,
+        MainTapGestureMode.OCTA,
+    )
+    fun dispatchNumberRowToken(token: String) {
+        val act = com.kingzcheung.xime.settings.KeySymbolConfigCodec.actionIdOf(token)
+        if (act != null && inputActions.onLetterSwipeAction != null) {
+            inputActions.onLetterSwipeAction.invoke(act)
+        } else {
+            onInput(token)
+        }
+    }
     val spans = numberRowSpans(keys.size, splitAt)
     Row(modifier.fillMaxWidth().testTag("number-row")) {
         keys.forEachIndexed { index, key ->
             if (index == splitAt) SplitGapSpacer(NUMBER_ROW_SPLIT_ROW, splitGap)
             val customItems = com.kingzcheung.xime.settings.KeysConfigHelper.getCharKeySymbols(key, isAsciiMode)
             val hasCustom = customItems.any { it.isNotEmpty() }
-            val upSymbol = if (hasCustom) customItems.getOrNull(0)?.takeIf { it.isNotEmpty() } else numberRowShiftSymbol(key)
-            val downSymbol = if (hasCustom) customItems.getOrNull(1)?.takeIf { it.isNotEmpty() } else numberRowShiftSymbol(key)
+            val leftSymbol = if (hasCustom && fourWay) customItems.getOrNull(0)?.takeIf { it.isNotEmpty() } else null
+            val upSymbol = if (hasCustom) {
+                (if (fourWay) customItems.getOrNull(1) else customItems.getOrNull(0))?.takeIf { it.isNotEmpty() }
+            } else numberRowShiftSymbol(key)
+            val rightSymbol = if (hasCustom && fourWay) customItems.getOrNull(2)?.takeIf { it.isNotEmpty() } else null
+            val downSymbol = if (hasCustom) {
+                (if (fourWay) customItems.getOrNull(3) else customItems.getOrNull(1))?.takeIf { it.isNotEmpty() }
+            } else numberRowShiftSymbol(key)
+            val extras = if (hasCustom) {
+                customItems.drop(if (fourWay) 4 else 2).dropLastWhile { it.isEmpty() }
+            } else emptyList()
             val longPressList = if (hasCustom) customItems.filter { it.isNotEmpty() }.distinct().ifEmpty { null }
                 else numberRowLongPressItems(key)
             SwipeableKeyButton(
                 text = key,
                 swipeText = if (hasCustom) upSymbol else null,
                 swipeDownText = if (hasCustom) downSymbol else null,
+                swipeDownKeyLabel = if (hasCustom) downSymbol else null,
                 symbolInputText = if (hasCustom) upSymbol else null,
                 symbolInputDownText = if (hasCustom) downSymbol else null,
+                swipeLeftText = leftSymbol,
+                swipeRightText = rightSymbol,
+                customLongPressSymbols = extras,
                 followSymbolSwipeDirection = hasCustom,
                 onClick = { onInput(key) },
-                onSwipe = upSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
-                onSwipeDown = downSymbol?.let { symbol -> { _: String -> onInput(symbol) } },
-                longPressItems = longPressList,
+                onSwipe = upSymbol?.let { symbol -> { emitted: String -> dispatchNumberRowToken(emitted.ifEmpty { symbol }) } },
+                onSwipeDown = downSymbol?.let { symbol -> { emitted: String -> dispatchNumberRowToken(emitted.ifEmpty { symbol }) } },
+                onSwipeLeft = leftSymbol?.let { symbol -> { dispatchNumberRowToken(symbol) } },
+                onSwipeRight = rightSymbol?.let { symbol -> { dispatchNumberRowToken(symbol) } },
+                longPressItems = if (fourWay) null else longPressList,
                 longPressCenterItems = listOfNotNull(upSymbol),
-                longPressMenuFirst = hasCustom && !longPressList.isNullOrEmpty(),
-                onLongPressSelect = onInput,
+                longPressMenuFirst = !fourWay && hasCustom && !longPressList.isNullOrEmpty(),
+                onLongPressSelect = ::dispatchNumberRowToken,
                 longPressTimeoutMillis = longPressMs,
                 onSwipeStateChange = onSwipeStateChange,
                 backgroundColor = keyBackgroundColor,

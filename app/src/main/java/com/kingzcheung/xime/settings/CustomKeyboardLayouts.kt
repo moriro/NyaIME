@@ -24,6 +24,7 @@ enum class CustomFunctionKey(
     SPACE("#space", "␣", "space", setOf("space", "空格")),
     SYMBOL("#symbol", "!@#", "symbol", setOf("symbol", "!@#", "符号")),
     NUMBER("#number", "123", "number", setOf("number", "123", "数字")),
+    BACK("#abc", "返回", "abc", setOf("abc", "back", "返回")),
     LANG("#lang", "🌐", "switch_language", setOf("lang", "language", "globe", "earth", "🌐", "语言", "中英")),
     COMMA("#comma", ",", "comma", setOf(",", "，", "comma", "逗号")),
     PERIOD("#period", ".", "period", setOf(".", "。", "period", "句号")),

@@ -20,6 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Backspace
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.SpaceBar
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -32,13 +37,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kingzcheung.xime.keyboard.PreviewEnterIcon
+import com.kingzcheung.xime.keyboard.PreviewShiftIcon
 import android.content.SharedPreferences
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -47,6 +57,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.kingzcheung.xime.settings.CandidateBarLayoutConfig
 import com.kingzcheung.xime.settings.CandidateBarSlot
+import com.kingzcheung.xime.settings.CustomFunctionKey
+import com.kingzcheung.xime.settings.NumberPanelKind
+import com.kingzcheung.xime.settings.NumberPanelLayout
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.keyboard.AppFonts
@@ -54,6 +67,7 @@ import com.kingzcheung.xime.ui.keyboard.FlickVisualEffect
 import com.kingzcheung.xime.ui.keyboard.GlideGestureMode
 import com.kingzcheung.xime.ui.keyboard.KeyBorderColorMode
 import com.kingzcheung.xime.ui.keyboard.MainTapGestureMode
+import com.kingzcheung.xime.ui.keyboard.NineGridFrame
 import com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition
 import com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle
 import com.kingzcheung.xime.ui.keyboard.frostedKeyColor
@@ -132,6 +146,64 @@ internal data class PreviewPalette(
     val dark: Boolean,
 )
 
+internal fun accentForegroundFor(accent: Color): Color =
+    if (accent.luminance() > 0.55f) Color(0xFF1A1C1E) else Color.White
+
+@Composable
+internal fun PreviewKeyCapContent(
+    label: String,
+    fg: Color,
+    iconSize: Dp,
+    fontSizeSp: Float,
+    fontWeight: FontWeight = FontWeight.Medium,
+    fontFamily: FontFamily? = null,
+    useSpaceIcon: Boolean = false,
+) {
+    when {
+        label == "↵" -> Icon(
+            imageVector = PreviewEnterIcon,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize),
+        )
+        label == "⇧" -> Icon(
+            imageVector = PreviewShiftIcon,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize),
+        )
+        label == "⌫" -> Icon(
+            imageVector = Icons.AutoMirrored.Filled.Backspace,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize * 0.92f),
+        )
+        label == "🌐" -> Icon(
+            imageVector = Icons.Default.Language,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize * 0.95f),
+        )
+        label == "␣" && useSpaceIcon -> Icon(
+            imageVector = Icons.Default.SpaceBar,
+            contentDescription = null,
+            tint = fg,
+            modifier = Modifier.size(iconSize),
+        )
+        else -> androidx.compose.material3.Text(
+            text = label,
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp + 1f).sp,
+            fontWeight = fontWeight,
+            fontFamily = fontFamily,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
 /** 语言方案 › 主面板：真实的微缩键帽键盘卡片。 */
 @Composable
 internal fun LiveMainPanelCard(
@@ -175,7 +247,8 @@ internal fun LiveMainPanelCard(
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             row.forEach { label ->
-                                val isFn = label in setOf("⇧", "⌫", "123", "␣", "↵")
+                                val isFn = label in setOf("⇧", "⌫", "123", "␣", "↵", "!@#", "返回")
+                                val accentFg = accentForegroundFor(p.accent)
                                 Surface(
                                     shape = RoundedCornerShape((p.cornerDp * 0.45f).coerceAtLeast(2f).dp),
                                     color = if (label == "↵") p.accent else if (isFn) p.special else p.key,
@@ -185,14 +258,12 @@ internal fun LiveMainPanelCard(
                                         .height(17.dp),
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        androidx.compose.material3.Text(
-                                            text = label,
-                                            fontSize = 7.sp,
-                                            lineHeight = 8.sp,
-                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                                            color = if (label == "↵") Color.White else p.text,
-                                            maxLines = 1,
-                                            softWrap = false,
+                                        PreviewKeyCapContent(
+                                            label = label,
+                                            fg = if (label == "↵") accentFg else p.text,
+                                            iconSize = 10.dp,
+                                            fontSizeSp = 7f,
+                                            useSpaceIcon = true,
                                         )
                                     }
                                 }
@@ -206,6 +277,176 @@ internal fun LiveMainPanelCard(
         }
     }
 }
+
+/** 语言方案 › 数字面板：按真实 NumberKeyboardLayout 几何与配色绘制的微缩数字面板卡片。 */
+@Composable
+internal fun LiveNumberPanelCard(
+    panel: NumberPanelLayout,
+    subtitle: String = panel.subtitle,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val p = rememberPreviewPalette()
+    val borderStroke = if (p.borderAlpha > 0.01f) BorderStroke(0.6.dp, p.text.copy(alpha = p.borderAlpha * 0.6f)) else null
+    val keyRadius = (p.cornerDp * 0.45f).coerceAtLeast(2f).dp
+    val accentFg = accentForegroundFor(p.accent)
+
+    @Composable
+    fun PreviewKeyCap(
+        label: String,
+        bg: Color,
+        fg: Color,
+        modifier: Modifier,
+        fontSizeSp: Float = 7.sp.value,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(keyRadius),
+            color = bg,
+            border = borderStroke,
+            modifier = modifier,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PreviewKeyCapContent(
+                    label = label,
+                    fg = fg,
+                    iconSize = (fontSizeSp * 1.4f).coerceAtLeast(10f).dp,
+                    fontSizeSp = fontSizeSp,
+                    useSpaceIcon = true,
+                )
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            if (isSelected) 1.5.dp else 1.dp,
+            if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+        ),
+        modifier = Modifier
+            .width(164.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = p.bg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(5.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (panel.kind == NumberPanelKind.CLASSIC_123 || panel.kind == NumberPanelKind.CLASSIC_789) {
+                        val digitRows = if (panel.kind == NumberPanelKind.CLASSIC_789) {
+                            listOf(listOf("7", "8", "9"), listOf("4", "5", "6"), listOf("1", "2", "3"))
+                        } else {
+                            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"))
+                        }
+                        // 上方 3 行：左栏符号(+ - * /) + 中间九宫格 + 右栏(⌫ ␣ @)，严格使用 NineGridFrame 比例
+                        val topHeight = 17.dp * 3 + 3.dp * 2
+                        Row(
+                            modifier = Modifier.fillMaxWidth().height(topHeight),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            // 左侧符号条（4 格）
+                            Surface(
+                                shape = RoundedCornerShape(keyRadius),
+                                color = p.key,
+                                border = borderStroke,
+                                modifier = Modifier.weight(NineGridFrame.SIDE).fillMaxSize(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(vertical = 2.dp),
+                                    verticalArrangement = Arrangement.SpaceEvenly,
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    listOf("+", "-", "*", "/").forEach { sym ->
+                                        androidx.compose.material3.Text(
+                                            text = sym,
+                                            fontSize = 6.5.sp,
+                                            lineHeight = 7.sp,
+                                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                            color = p.text,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            // 中间 3x3 数字格
+                            Column(
+                                modifier = Modifier.weight(NineGridFrame.MAIN).fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                digitRows.forEach { dRow ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().weight(1f),
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        dRow.forEach { d ->
+                                            PreviewKeyCap(d, p.key, p.text, Modifier.weight(1f).fillMaxSize())
+                                        }
+                                    }
+                                }
+                            }
+                            // 右栏等宽 3 键：⌫ / ␣ / @
+                            Column(
+                                modifier = Modifier.weight(NineGridFrame.ACTION).fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                PreviewKeyCap("⌫", p.special, p.text, Modifier.fillMaxWidth().weight(1f))
+                                PreviewKeyCap("␣", p.key, p.text, Modifier.fillMaxWidth().weight(1f))
+                                PreviewKeyCap("@", p.key, p.text, Modifier.fillMaxWidth().weight(1f))
+                            }
+                        }
+                        // 底行：!@# + 返回 + 0 + . + ↵
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            PreviewKeyCap("!@#", p.special, p.text, Modifier.weight(NineGridFrame.BOTTOM_MODE).height(17.dp), 6.2f)
+                            PreviewKeyCap("返回", p.special, p.text, Modifier.weight(NineGridFrame.BOTTOM_MODE).height(17.dp), 5.8f)
+                            PreviewKeyCap("0", p.key, p.text, Modifier.weight(NineGridFrame.MAIN - 2 * NineGridFrame.BOTTOM_MODE).height(17.dp))
+                            PreviewKeyCap(".", p.key, p.text, Modifier.weight(NineGridFrame.ACTION).height(17.dp))
+                            PreviewKeyCap("↵", p.accent, accentFg, Modifier.weight(NineGridFrame.ACTION).height(17.dp))
+                        }
+                    } else {
+                        panel.rows.forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                row.forEach { token ->
+                                    val label = NumberPanelLayout.displayToken(token)
+                                    val isEnter = token == CustomFunctionKey.ENTER.token
+                                    val isFn = token.startsWith("#") || CustomFunctionKey.fromToken(token) != null
+                                    val bg = when {
+                                        isEnter -> p.accent
+                                        isFn -> p.special
+                                        else -> p.key
+                                    }
+                                    val fg = if (isEnter) accentFg else p.text
+                                    val w = panel.widthOf(token).coerceAtLeast(0.4f)
+                                    PreviewKeyCap(label, bg, fg, Modifier.weight(w).height(17.dp), if (label.length >= 2) 5.8f else 7f)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text(titleOrName(panel.name), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
+private fun titleOrName(name: String): String = name.ifBlank { "数字面板" }
 
 /** 常规设置 › 主面板手势：3×3 按键方向图实时示意。 */
 @Composable
@@ -305,10 +546,10 @@ internal fun LiveMainGestureDiagramCard(
                         shape = RoundedCornerShape(7.dp),
                         color = p.key,
                         border = BorderStroke(0.8.dp, p.text.copy(alpha = (p.borderAlpha * 0.6f).coerceAtLeast(0.18f))),
-                        modifier = Modifier.align(Alignment.TopCenter).offset(y = (-6).dp),
+                        modifier = Modifier.align(Alignment.TopCenter).offset(y = (-10).dp),
                     ) {
                         androidx.compose.material3.Text(
-                            "! @ #",
+                            "2 3 4 …",
                             fontSize = 8.sp,
                             fontFamily = AppFonts.keyLabelFontFamily,
                             color = p.text,
@@ -417,7 +658,7 @@ internal fun LiveInputModeCard(tapMode: Int, glideActive: Boolean) {
                         modifier = Modifier.align(Alignment.TopCenter).offset(y = (-6).dp),
                     ) {
                         androidx.compose.material3.Text(
-                            "! @ #",
+                            "2 3 4 …",
                             fontSize = 9.sp,
                             fontFamily = AppFonts.keyLabelFontFamily,
                             color = p.text,
@@ -513,7 +754,14 @@ internal fun LiveKeyboardOutlineCard(split: Boolean, wideKeys: Boolean) {
                     Box(contentAlignment = Alignment.Center) { androidx.compose.material3.Text("空格", fontSize = 8.sp, color = p.text.copy(alpha = 0.7f)) }
                 }
                 Surface(shape = RoundedCornerShape(r), color = p.accent, modifier = Modifier.weight(1.4f).height(20.dp)) {
-                    Box(contentAlignment = Alignment.Center) { androidx.compose.material3.Text("↵", fontSize = 9.sp, color = Color.White) }
+                    Box(contentAlignment = Alignment.Center) {
+                        PreviewKeyCapContent(
+                            label = "↵",
+                            fg = accentForegroundFor(p.accent),
+                            iconSize = 12.dp,
+                            fontSizeSp = 9f,
+                        )
+                    }
                 }
             }
         }
@@ -619,6 +867,7 @@ internal fun LiveKeyStyleCard(
                     Brush.radialGradient(listOf(p.accent.copy(alpha = 0.32f), p.key))
                 } else null
                 val boxBg = if (idx == 3) p.accent else p.key
+                val keyFg = if (idx == 3) accentForegroundFor(p.accent) else p.text
                 Box(
                     modifier = Modifier
                         .weight(if (idx == 3) 1.35f else 1f)
@@ -633,12 +882,13 @@ internal fun LiveKeyStyleCard(
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Text(
-                        text = k,
-                        fontFamily = AppFonts.keyFontFamily,
-                        fontSize = (15f * keySpec.sizeScale).coerceIn(10f, 24f).sp,
+                    PreviewKeyCapContent(
+                        label = k,
+                        fg = keyFg.copy(alpha = keySpec.alpha),
+                        iconSize = (17f * keySpec.sizeScale).coerceIn(12f, 24f).dp,
+                        fontSizeSp = (15f * keySpec.sizeScale).coerceIn(10f, 24f),
                         fontWeight = AppFonts.targetFontWeight(keySpec, if (active) FontWeight.Bold else FontWeight.Medium),
-                        color = (if (idx == 3) Color.White else p.text).copy(alpha = keySpec.alpha),
+                        fontFamily = AppFonts.keyFontFamily,
                     )
                 }
             }
@@ -682,11 +932,9 @@ internal fun LiveCornerWheelBubbleCard(
             ) {
                 Box(Modifier.fillMaxWidth().padding(4.dp)) {
                     val cornerTextColor = p.text.copy(alpha = (cornerOpacity * cornerSpec.alpha).coerceIn(0f, 1f))
-                    val cornerBoxMod = if (fullWidthBox) {
-                        Modifier
-                            .border(0.7.dp, cornerTextColor.copy(alpha = (cornerTextColor.alpha * fullWidthBoxOpacity).coerceIn(0f, 1f)), RoundedCornerShape(2.dp))
-                            .padding(horizontal = 2.dp)
-                    } else Modifier
+                    val cornerGlyphSp = (8.5f * cornerSpec.sizeScale).coerceIn(6.5f, 13f)
+                    val cornerBoxSide = (cornerGlyphSp * 1.45f).coerceIn(11f, 18f).dp
+                    val boxAlpha = (cornerTextColor.alpha * fullWidthBoxOpacity).coerceIn(0f, 1f)
                     if (cornerBadgeEnabled) {
                         val contentGlyphs = listOf("。", "(", "№", "*", "?", "!", "~", "§")
                         badgePositions.forEachIndexed { idx, pos ->
@@ -707,13 +955,32 @@ internal fun LiveCornerWheelBubbleCard(
                                 )
                                 SymbolBadgeStyle.CONTENT -> {
                                     val glyph = contentGlyphs[idx % contentGlyphs.size]
-                                    androidx.compose.material3.Text(
-                                        glyph,
-                                        fontSize = (8.5f * cornerSpec.sizeScale).coerceIn(6.5f, 13f).sp,
-                                        fontFamily = AppFonts.keyLabelFontFamily,
-                                        color = cornerTextColor,
-                                        modifier = Modifier.align(align).then(if (idx == 0) cornerBoxMod else Modifier),
-                                    )
+                                    if (idx == 0 && fullWidthBox) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(align)
+                                                .size(cornerBoxSide)
+                                                .border(0.7.dp, cornerTextColor.copy(alpha = boxAlpha), RoundedCornerShape(2.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            androidx.compose.material3.Text(
+                                                glyph,
+                                                fontSize = cornerGlyphSp.sp,
+                                                lineHeight = cornerGlyphSp.sp,
+                                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                                                fontFamily = AppFonts.keyLabelFontFamily,
+                                                color = cornerTextColor,
+                                            )
+                                        }
+                                    } else {
+                                        androidx.compose.material3.Text(
+                                            glyph,
+                                            fontSize = cornerGlyphSp.sp,
+                                            fontFamily = AppFonts.keyLabelFontFamily,
+                                            color = cornerTextColor,
+                                            modifier = Modifier.align(align),
+                                        )
+                                    }
                                 }
                                 SymbolBadgeStyle.NONE -> Unit
                             }

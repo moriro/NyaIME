@@ -79,9 +79,27 @@ class ToolbarButtonItemTest {
             ToolbarButton.normalizeIds(listOf("edit", "emoji", "select_all", "end")))
         assertEquals(listOf("emoji"),
             ToolbarButton.normalizeIds(listOf("symbol", "emoji")))
-        assertEquals(listOf("full_shape"),
+        assertEquals(emptyList<String>(),
             ToolbarButton.normalizeIds(listOf("auto_full_width", "full_shape")))
         assertNull(ToolbarButton.fromId("copy"))
+    }
+
+    @Test fun spacerBaseAndInstanceIdsResolveAndAllocateSequentially() {
+        assertEquals(ToolbarButton.SPACER, ToolbarButton.spacerKindOf("spacer"))
+        assertEquals(ToolbarButton.SPACER, ToolbarButton.spacerKindOf("spacer:1"))
+        assertEquals(ToolbarButton.SPACER_FLEX, ToolbarButton.spacerKindOf("spacer_flex:2"))
+        assertEquals(ToolbarButton.SPACER_PANEL, ToolbarButton.spacerKindOf("spacer_panel:3"))
+        assertNull(ToolbarButton.spacerKindOf("spacer:0"))
+        assertNull(ToolbarButton.spacerKindOf("spacer:abc"))
+
+        val resolved = resolveToolbarButtonItem("spacer_flex:2", emptyList()) as ToolbarButtonItem.Builtin
+        assertEquals(ToolbarButton.SPACER_FLEX, resolved.button)
+        assertEquals("spacer_flex:2", resolved.id)
+
+        assertEquals(
+            "spacer:2",
+            ToolbarButton.nextSpacerInstanceId(ToolbarButton.SPACER, listOf("emoji", "spacer:1", "spacer:3")),
+        )
     }
 
 }

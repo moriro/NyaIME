@@ -43,6 +43,7 @@ import com.kingzcheung.xime.keyboard.QuickActionLayout
 import com.kingzcheung.xime.keyboard.ToolbarAction
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
+import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -71,6 +72,7 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     var saveBounds by mutableStateOf(Rect.Zero)
     var dragFromToolbar by mutableStateOf(false)
         private set
+    private var dragSpawnedFromTemplate = false
     private var grabOffset = Offset.Zero
     private var original = QuickActionLayout(emptyList(), emptyList(), emptyList())
     private var hidden = emptySet<String>()
@@ -98,7 +100,9 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         toolbar = visibleToolbar
         menu = visibleMenu
         bottom = visibleBottom
-        unused = availableIds.filter { it !in saved.toolbar && it !in saved.menu && it !in saved.bottom }
+        unused = availableIds.filter { id ->
+            ToolbarButton.isSpacerBaseId(id) || (id !in saved.toolbar && id !in saved.menu && id !in saved.bottom)
+        }
         hidden = (saved.toolbar + saved.menu + saved.bottom).toSet() - (toolbar + menu + bottom).toSet()
         bounds.clear()
         coordinates.clear()
@@ -122,7 +126,9 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         val defMenu = QuickActionLayout.defaultMenu(defBar).filter { it in visibleSet && it !in defBar }
         val bar = defBar.ifEmpty { toolbar }
         val nextMenu = defMenu
-        val nextUnused = availableIds.filter { it !in bar && it !in nextMenu && it !in hidden }
+        val nextUnused = availableIds.filter { id ->
+            ToolbarButton.isSpacerBaseId(id) || (id !in bar && id !in nextMenu && id !in hidden)
+        }
         orderRevision++
         toolbar = bar
         menu = nextMenu
@@ -135,6 +141,20 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         if (!active || dragging != null) return
         // 「设置」不能撤掉，否则进不了设置页（他 11-14 定的，和「排列」面板一致）。
         if (id == QuickActionLayout.PINNED && id !in unused) return
+        if (id in unused && ToolbarButton.isSpacerBaseId(id)) {
+            val kind = ToolbarButton.spacerKindOf(id) ?: return
+            val spawned = ToolbarButton.nextSpacerInstanceId(kind, toolbar + menu + bottom + unused)
+            menu = menu + spawned
+            return
+        }
+        if (ToolbarButton.isSpacerId(id)) {
+            when (id) {
+                in menu -> menu = menu - id
+                in bottom -> bottom = bottom - id
+                in toolbar -> toolbar = toolbar - id
+            }
+            return
+        }
         when (id) {
             in menu -> { menu = menu - id; unused = unused + id }
             in bottom -> { bottom = bottom - id; unused = unused + id }
@@ -149,7 +169,7 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     }
 
     fun cancel() {
-        active = false; dragging = null; bounds.clear(); coordinates.clear(); owners.clear()
+        active = false; dragging = null; dragSpawnedFromTemplate = false; bounds.clear(); coordinates.clear(); owners.clear()
         bottomArea = Rect.Zero
         motions.values.forEach { it.job?.cancel() }; motions.clear()
     }
@@ -182,8 +202,16 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     fun begin(point: Offset) {
         pointer = point
         val entry = bounds.entries.firstOrNull { it.value.contains(point) }
-        dragging = entry?.key
-        if (entry != null) {
+        val templateKind = entry?.key?.takeIf { it in unused }?.let { ToolbarButton.spacerKindOf(it) }
+        val resolvedDragging = if (templateKind != null) {
+            dragSpawnedFromTemplate = true
+            ToolbarButton.nextSpacerInstanceId(templateKind, toolbar + menu + bottom + unused)
+        } else {
+            dragSpawnedFromTemplate = false
+            entry?.key
+        }
+        dragging = resolvedDragging
+        if (entry != null && resolvedDragging != null) {
             dragFromToolbar = entry.key in toolbar || entry.key in bottom
             dragStartToolbar = toolbar
             dragStartMenu = menu
@@ -214,6 +242,7 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
     fun cancelDrag() {
         if (dragging != null) { toolbar = dragStartToolbar; menu = dragStartMenu; bottom = dragStartBottom; unused = dragStartUnused }
         dragging = null
+        dragSpawnedFromTemplate = false
         lastHover = null
     }
     fun drop(point: Offset) {
@@ -222,6 +251,7 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
         if (!onItem && !toolbarArea.contains(point) && !menuArea.contains(point) &&
             !bottomArea.contains(point) && !unusedArea.contains(point)) { cancelDrag(); return }
         dragging = null
+        dragSpawnedFromTemplate = false
         lastHover = null
     }
     private fun reorderAt(point: Offset) {
@@ -247,6 +277,19 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
             }
             if (destZone == 3) {
                 if (source == QuickActionLayout.PINNED) return
+                if (ToolbarButton.isSpacerId(source)) {
+                    val bar = toolbar.toMutableList().apply { remove(source) }
+                    val cards = menu.toMutableList().apply { remove(source) }
+                    val bot = bottom.toMutableList().apply { remove(source) }
+                    if (bar != toolbar || cards != menu || bot != bottom) {
+                        orderRevision++
+                        toolbar = bar
+                        menu = cards
+                        bottom = bot
+                    }
+                    lastHover = "#unused"
+                    return
+                }
                 if (source in unused && target == null) { lastHover = null; return }
                 val hover = target ?: "#unused"
                 if (hover == lastHover) return
@@ -305,7 +348,9 @@ internal class InlineQuickActionEditor(private val motionScope: CoroutineScope? 
             val bar = toolbar.toMutableList().apply { remove(source) }
             val cards = menu.toMutableList().apply { remove(source) }
             val bot = bottom.toMutableList().apply { remove(source) }
-            val nextUnused = unused.toMutableList().apply { remove(source) }
+            val nextUnused = unused.toMutableList().apply {
+                if (!dragSpawnedFromTemplate && !ToolbarButton.isSpacerId(source)) remove(source)
+            }
             val destination = when (destZone) {
                 0 -> bar
                 1 -> bot
@@ -377,7 +422,9 @@ internal fun BoxScope.InlineQuickActionOverlay(
 ) {
     val density = LocalDensity.current
     val id = editor.dragging ?: return
-    val action = actions.firstOrNull { it.item.id == id } ?: return
+    val action = actions.firstOrNull { it.item.id == id }
+        ?: resolveToolbarButtonItem(id, emptyList())?.let { ToolbarAction(it, enabled = true, onClick = {}) }
+        ?: return
     val bounds = editor.dragBounds
     if (bounds.width <= 0f || bounds.height <= 0f) return
     val width = with(density) { bounds.width.toDp() }

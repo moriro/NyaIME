@@ -16,6 +16,11 @@ internal object CustomKeySymbols {
     private const val FOURTEEN_HORIZ_PREFIX = "k14_horiz_symbols_zh_"
     private fun customExtraPrefix(layoutId: String) = "custom_layout_long_symbols_${layoutId}_"
     private fun customHorizPrefix(layoutId: String) = "custom_layout_horiz_symbols_${layoutId}_"
+    private fun langUpDownPrefix(langId: String) = "lang_ud_symbols_${langId}_"
+    private fun langHorizPrefix(langId: String) = "lang_horiz_symbols_${langId}_"
+    private fun langExtraPrefix(langId: String) = "lang_long_symbols_${langId}_"
+    private fun langCharPrefix(langId: String) = "lang_char_symbols_${langId}_"
+    private const val NUMBER_PANEL_EXT_PREFIX = "number_panel_ext_"
     private const val USER_PRESETS_KEY = "key_ext_user_presets_v1"
 
     val numberRowDefaultKeys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
@@ -85,16 +90,58 @@ internal object CustomKeySymbols {
         }
     }
 
-    private fun saveStringMap(context: Context, prefix: String, values: Map<String, String>, reload: Boolean) {
+    private fun saveStringMap(
+        context: Context,
+        prefix: String,
+        values: Map<String, String>,
+        reload: Boolean,
+        keepEmpty: Boolean = false,
+    ) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val edit = prefs.edit()
         prefs.all.orEmpty().keys.filter { it.startsWith(prefix) }.forEach { edit.remove(it) }
         for ((k, v) in values) {
-            if (k.isNotEmpty() && v.isNotEmpty()) edit.putString(prefix + k, v)
+            if (k.isNotEmpty() && (keepEmpty || v.isNotEmpty())) edit.putString(prefix + k, v)
         }
-        check(edit.commit()) { "无法保存左右拂动配置" }
+        check(edit.commit()) { "无法保存按键配置" }
         if (reload) KeysConfigHelper.loadConfig(context)
     }
+
+    private fun loadRawStringMap(context: Context, prefix: String): Map<String, String> {
+        val prefs = SettingsPreferences.getPrefsPublic(context)
+        return buildMap {
+            for ((k, v) in prefs.all.orEmpty()) {
+                if (!k.startsWith(prefix)) continue
+                val keyName = k.removePrefix(prefix)
+                val raw = v as? String ?: continue
+                put(keyName, raw)
+            }
+        }
+    }
+
+    fun loadLangUpDown(context: Context, langId: String): Map<String, String> =
+        loadRawStringMap(context, langUpDownPrefix(langId))
+
+    fun saveLangUpDown(context: Context, langId: String, values: Map<String, String>, reload: Boolean = true) =
+        saveStringMap(context, langUpDownPrefix(langId), values, reload, keepEmpty = true)
+
+    fun loadLangHorizontal(context: Context, langId: String): Map<String, String> =
+        loadStringMap(context, langHorizPrefix(langId))
+
+    fun saveLangHorizontal(context: Context, langId: String, values: Map<String, String>, reload: Boolean = true) =
+        saveStringMap(context, langHorizPrefix(langId), values, reload)
+
+    fun loadLangExtras(context: Context, langId: String): Map<String, List<String>> =
+        loadMap(context, langExtraPrefix(langId))
+
+    fun saveLangExtras(context: Context, langId: String, values: Map<String, List<String>>, reload: Boolean = true) =
+        saveMap(context, langExtraPrefix(langId), values, reload)
+
+    fun loadLangCharKeys(context: Context, langId: String): Map<String, List<String>> =
+        loadMap(context, langCharPrefix(langId))
+
+    fun saveLangCharKeys(context: Context, langId: String, values: Map<String, List<String>>, reload: Boolean = true) =
+        saveMap(context, langCharPrefix(langId), values, reload)
 
     fun loadQwertyHorizontal(context: Context, english: Boolean): Map<String, String> =
         loadStringMap(context, qwertyHorizPrefix(english))
@@ -165,6 +212,23 @@ internal object CustomKeySymbols {
     fun saveCustomLayoutExtras(context: Context, layout: CustomKeyboardLayout, values: Map<String, List<String>>, reload: Boolean = true) =
         saveMap(context, customExtraPrefix(layout.id), values, reload)
 
+    fun loadNumberPanelExtensions(context: Context): Map<String, List<String>> =
+        loadMap(context, NUMBER_PANEL_EXT_PREFIX)
+
+    fun saveNumberPanelExtensions(context: Context, values: Map<String, List<String>>, reload: Boolean = true) =
+        saveMap(context, NUMBER_PANEL_EXT_PREFIX, values, reload)
+
+    fun exportNumberPanelCode(
+        title: String,
+        keys: Collection<String>,
+        values: Map<String, List<String>>,
+    ): String = KeySymbolConfigCodec.formatSchemeCode(
+        title = title,
+        keyOrderGroups = listOf("数字与字符" to keys.distinct()),
+        itemsForKey = { key -> values[KeySymbolConfigCodec.normalizeKey(key)].orEmpty() },
+        extraKeys = values.keys,
+    )
+
     fun clearCustomLayout(context: Context, layoutId: String) {
         val prefs = SettingsPreferences.getPrefsPublic(context)
         val prefix = customExtraPrefix(layoutId)
@@ -187,8 +251,9 @@ internal object CustomKeySymbols {
         entries: Map<String, List<String>>,
         baseQwertyValues: Map<String, String>,
         fourWay: Boolean = false,
+        validLetterKeys: Collection<String> = QwertySwipeSymbols.keys.map(Char::toString),
     ): AppliedScheme {
-        val qwertyLetters = QwertySwipeSymbols.keys.map(Char::toString).toSet()
+        val qwertyLetters = validLetterKeys.map(KeySymbolConfigCodec::normalizeKey).toSet()
         val nextValues = baseQwertyValues.toMutableMap()
         val nextHoriz = LinkedHashMap<String, String>()
         val nextExtras = LinkedHashMap<String, List<String>>()
@@ -205,19 +270,66 @@ internal object CustomKeySymbols {
                     nextValues["down.$key"] = down
                     if (left.isNotEmpty()) nextHoriz["left.$key"] = left
                     if (right.isNotEmpty()) nextHoriz["right.$key"] = right
-                    val extras = items.drop(4).filter { it.isNotEmpty() }.distinct()
-                    if (extras.isNotEmpty()) nextExtras[key] = extras
+                    val extras = items.drop(4).dropLastWhile { it.isEmpty() }
+                    if (extras.any { it.isNotEmpty() }) nextExtras[key] = extras
                 } else {
                     nextValues["up.$key"] = items.getOrNull(0).orEmpty()
                     nextValues["down.$key"] = items.getOrNull(1).orEmpty()
-                    val extras = items.drop(2).filter { it.isNotEmpty() }.distinct()
-                    if (extras.isNotEmpty()) nextExtras[key] = extras
+                    val extras = items.drop(2).dropLastWhile { it.isEmpty() }
+                    if (extras.any { it.isNotEmpty() }) nextExtras[key] = extras
                 }
             } else if (key.isNotEmpty()) {
-                if (items.any { it.isNotEmpty() }) nextChars[key] = items
+                val cleaned = items.dropLastWhile { it.isEmpty() }
+                if (cleaned.any { it.isNotEmpty() }) nextChars[key] = cleaned
             }
         }
         return AppliedScheme(nextValues, nextExtras, nextChars, nextHoriz)
+    }
+
+    /** 导出任意语言 26 键完整配置（含字符排、数字行、逗号句号与功能键）为代码文本。 */
+    fun exportLanguageBoardCode(
+        title: String,
+        rows: List<List<String>>,
+        upDownValues: Map<String, String>,
+        letterExtras: Map<String, List<String>>,
+        charKeys: Map<String, List<String>>,
+        horizValues: Map<String, String> = emptyMap(),
+        fourWay: Boolean = true,
+    ): String {
+        val letterKeys = rows.flatten().map(KeySymbolConfigCodec::normalizeKey).toSet()
+        val groups = rows.mapIndexed { idx, row -> "第${idx + 1}排" to row } + listOf(
+            "数字行" to numberRowDefaultKeys,
+            "逗号句号" to bottomPunctuationKeys,
+            "功能键" to functionBoardKeys,
+        )
+        return KeySymbolConfigCodec.formatSchemeCode(
+            title = title,
+            keyOrderGroups = groups,
+            itemsForKey = { key ->
+                if (key in letterKeys) {
+                    if (fourWay || horizValues["left.$key"] != null || horizValues["right.$key"] != null) {
+                        KeySymbolConfigCodec.fromSlots4(
+                            left = horizValues["left.$key"].orEmpty(),
+                            up = upDownValues["up.$key"].orEmpty(),
+                            right = horizValues["right.$key"].orEmpty(),
+                            down = upDownValues["down.$key"].orEmpty(),
+                            extras = letterExtras[key].orEmpty(),
+                        )
+                    } else {
+                        KeySymbolConfigCodec.fromSlots(
+                            up = upDownValues["up.$key"].orEmpty(),
+                            down = upDownValues["down.$key"].orEmpty(),
+                            extras = letterExtras[key].orEmpty(),
+                        )
+                    }
+                } else {
+                    charKeys[key].orEmpty()
+                }
+            },
+            extraKeys = charKeys.keys.filter {
+                it !in numberRowDefaultKeys && it !in bottomPunctuationKeys && it !in functionBoardKeys
+            },
+        )
     }
 
     /** 把当前 26 键完整配置导出为代码文本。 */
@@ -324,13 +436,13 @@ internal object CustomKeySymbols {
                 nextValues["down.$key"] = down
                 if (left.isNotEmpty()) nextHoriz["left.$key"] = left
                 if (right.isNotEmpty()) nextHoriz["right.$key"] = right
-                val extra = items.drop(4).filter { it.isNotEmpty() }.distinct()
-                if (extra.isNotEmpty()) nextExtras[key] = extra
+                val extra = items.drop(4).dropLastWhile { it.isEmpty() }
+                if (extra.any { it.isNotEmpty() }) nextExtras[key] = extra
             } else {
                 nextValues["up.$key"] = items.getOrNull(0).orEmpty()
                 nextValues["down.$key"] = items.getOrNull(1).orEmpty()
-                val extra = items.drop(2).filter { it.isNotEmpty() }.distinct()
-                if (extra.isNotEmpty()) nextExtras[key] = extra
+                val extra = items.drop(2).dropLastWhile { it.isEmpty() }
+                if (extra.any { it.isNotEmpty() }) nextExtras[key] = extra
             }
         }
         return Triple(nextValues, nextExtras, nextHoriz)

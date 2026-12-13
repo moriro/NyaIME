@@ -12,7 +12,7 @@ class InlineQuickActionEditorTest {
         val saved = QuickActionLayout(listOf("emoji"), listOf("settings", "unavailable", "sound"))
         val editor = InlineQuickActionEditor()
         val available = listOf("emoji", "settings", "sound", "ocr", "glass")
-        editor.start(saved, listOf("emoji"), listOf("settings", "sound"), available)
+        editor.start(saved, listOf("emoji"), listOf("settings", "sound"), available = available)
         assertEquals(listOf("ocr", "glass"), editor.unused)
         editor.toggleVisibility("sound")
         assertEquals(listOf("settings"), editor.menu)
@@ -22,7 +22,7 @@ class InlineQuickActionEditorTest {
         assertEquals(listOf("glass", "sound"), editor.unused)
         val result = editor.finish()
         assertEquals(listOf("settings", "unavailable", "ocr"), result.menu)
-        editor.start(result, listOf("emoji"), listOf("settings", "ocr"), available)
+        editor.start(result, listOf("emoji"), listOf("settings", "ocr"), available = available)
         editor.toggleVisibility("settings")
         assertEquals("「设置」不能撤掉", listOf("settings", "ocr"), editor.menu)
         assertEquals(listOf("settings", "unavailable", "ocr"), editor.finish().menu)
@@ -124,7 +124,7 @@ class InlineQuickActionEditorTest {
     @Test fun resetRestoresDefaultToolbarMenuAndUnusedOrderAndDropIntoUnusedWorks() {
         val editor = InlineQuickActionEditor()
         val available = listOf("emoji", "clipboard", "edit", "settings", "voice", "ocr")
-        editor.start(QuickActionLayout(listOf("settings"), listOf("voice")), listOf("settings"), listOf("voice"), available)
+        editor.start(QuickActionLayout(listOf("settings"), listOf("voice")), listOf("settings"), listOf("voice"), available = available)
         editor.unusedArea = Rect(0f, 60f, 100f, 90f)
         editor.register("voice", Rect(10f, 20f, 30f, 40f))
         editor.begin(Offset(20f, 30f))
@@ -138,5 +138,44 @@ class InlineQuickActionEditorTest {
         val expectedMenu = QuickActionLayout.defaultMenu(expectedBar).filter { it in available && it !in expectedBar }
         assertEquals(expectedMenu, editor.menu)
         assertEquals(available.filter { it !in expectedBar && it !in expectedMenu }, editor.unused)
+    }
+
+    @Test fun draggingSpacerFromUnusedSpawnsUniqueInstanceAndDroppingBackRemovesIt() {
+        val editor = InlineQuickActionEditor()
+        val available = listOf("emoji", "settings", "spacer", "spacer_flex", "spacer_panel")
+        editor.start(
+            QuickActionLayout(listOf("emoji"), listOf("settings")),
+            visibleToolbar = listOf("emoji"),
+            visibleMenu = listOf("settings"),
+            visibleBottom = emptyList(),
+            available = available,
+        )
+        assertEquals(listOf("spacer", "spacer_flex", "spacer_panel"), editor.unused)
+
+        editor.toolbarArea = Rect(0f, 0f, 200f, 30f)
+        editor.unusedArea = Rect(0f, 100f, 200f, 150f)
+        editor.register("emoji", Rect(0f, 0f, 30f, 30f))
+        editor.register("spacer", Rect(10f, 110f, 50f, 140f))
+
+        // Dragging base spacer template from unused onto toolbar spawns spacer:1 while keeping template in unused.
+        editor.begin(Offset(25f, 125f))
+        assertEquals("spacer:1", editor.dragging)
+        editor.drop(Offset(150f, 15f))
+        assertEquals(listOf("emoji", "spacer:1"), editor.toolbar)
+        assertEquals(listOf("spacer", "spacer_flex", "spacer_panel"), editor.unused)
+
+        // Dragging the same base template again spawns spacer:2.
+        editor.begin(Offset(25f, 125f))
+        assertEquals("spacer:2", editor.dragging)
+        editor.drop(Offset(150f, 15f))
+        assertEquals(listOf("emoji", "spacer:1", "spacer:2"), editor.toolbar)
+        assertEquals(listOf("spacer", "spacer_flex", "spacer_panel"), editor.unused)
+
+        // Dragging spacer:1 back into unused removes that instance cleanly without duplicating template.
+        editor.register("spacer:1", Rect(40f, 0f, 70f, 30f))
+        editor.begin(Offset(55f, 15f))
+        editor.drop(Offset(50f, 125f))
+        assertEquals(listOf("emoji", "spacer:2"), editor.toolbar)
+        assertEquals(listOf("spacer", "spacer_flex", "spacer_panel"), editor.unused)
     }
 }

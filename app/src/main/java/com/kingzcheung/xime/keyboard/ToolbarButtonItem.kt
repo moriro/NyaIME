@@ -13,8 +13,11 @@ sealed class ToolbarButtonItem {
     abstract val id: String
     abstract val label: String
 
-    data class Builtin(val button: ToolbarButton) : ToolbarButtonItem() {
-        override val id: String get() = button.id
+    data class Builtin(
+        val button: ToolbarButton,
+        val instanceId: String = button.id,
+    ) : ToolbarButtonItem() {
+        override val id: String get() = instanceId
         override val label: String get() = button.label
     }
 
@@ -36,4 +39,5 @@ fun resolveToolbarButtonItem(
     pluginItems: List<ToolbarButtonItem.Plugin>,
 ): ToolbarButtonItem? =
     ToolbarButton.fromId(id)?.let { ToolbarButtonItem.Builtin(it) }
+        ?: ToolbarButton.spacerKindOf(id)?.let { ToolbarButtonItem.Builtin(it, id) }
         ?: pluginItems.find { it.id == id }

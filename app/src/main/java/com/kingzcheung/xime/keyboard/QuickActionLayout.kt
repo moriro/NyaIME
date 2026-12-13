@@ -12,7 +12,9 @@ data class QuickActionLayout(
     /** 排列编辑器中的单一列表：分隔条之间即所在区域，拖过分隔条就换区。 */
     fun editorOrder(available: List<String>): List<String> =
         toolbar + MENU_DIVIDER + menu + BOTTOM_DIVIDER + bottom + UNUSED_DIVIDER +
-            available.filter { it !in toolbar && it !in menu && it !in bottom }
+            available.filter { id ->
+                ToolbarButton.isSpacerBaseId(id) || (id !in toolbar && id !in menu && id !in bottom)
+            }
 
     companion object {
         const val MENU_DIVIDER = "#menu"
@@ -39,8 +41,8 @@ data class QuickActionLayout(
         /** 未保存过菜单时使用默认菜单，但不重复已放在工具栏上的入口。 */
         fun defaultMenu(toolbar: List<String>): List<String> {
             val base = ToolbarButton.DEFAULT_MENU.toMutableList()
-            // 悬浮、简繁两个开关也默认放进菜单，紧跟全角/半角（用户 2026-10-31）；简繁只在拼音、双拼、仓颉键盘出现。
-            base.addAll(base.indexOf(ToolbarButton.FULL_SHAPE) + 1, MENU_TOGGLES_1031)
+            // 悬浮、简繁两个开关也默认放进菜单（用户 2026-10-31）；简繁只在拼音、双拼、仓颉键盘出现。
+            base.addAll(base.indexOf(ToolbarButton.INCOGNITO) + 1, MENU_TOGGLES_1031)
             return (base + ToolbarButton.LAYOUT_GESTURES).map { it.id }.filter { it !in toolbar }
         }
 
@@ -96,7 +98,16 @@ data class QuickActionLayout(
                     BOTTOM_DIVIDER -> bottom = slice
                 }
             }
-            return normalize(toolbar, menu, bottom)
+            val usedIds = (toolbar + menu + bottom).toMutableSet()
+            fun instantiateBaseSpacers(section: List<String>): List<String> = section.map { id ->
+                val kind = ToolbarButton.spacerKindOf(id)?.takeIf { ToolbarButton.isSpacerBaseId(id) }
+                if (kind != null) {
+                    ToolbarButton.nextSpacerInstanceId(kind, usedIds).also { usedIds += it }
+                } else {
+                    id
+                }
+            }
+            return normalize(instantiateBaseSpacers(toolbar), instantiateBaseSpacers(menu), instantiateBaseSpacers(bottom))
         }
     }
 }

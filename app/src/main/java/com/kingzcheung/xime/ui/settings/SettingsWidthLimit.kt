@@ -130,5 +130,10 @@ internal fun Modifier.settingsGutterScroll(state: ScrollableState,
 
 /** 设置页整页纵向滚动：同 verticalScroll，两侧留空处也能拖；末尾为预览键盘留空（见 [LocalKeyboardPreviewInset]）。 */
 @Composable
-internal fun Modifier.settingsVerticalScroll(state: ScrollState = rememberScrollState()): Modifier =
-    settingsGutterScroll(state).verticalScroll(state).padding(bottom = LocalKeyboardPreviewInset.current)
+internal fun Modifier.settingsVerticalScroll(
+    state: ScrollState = rememberScrollState(),
+    enabled: Boolean = true,
+): Modifier =
+    (if (enabled) settingsGutterScroll(state) else this)
+        .verticalScroll(state, enabled = enabled)
+        .padding(bottom = LocalKeyboardPreviewInset.current)

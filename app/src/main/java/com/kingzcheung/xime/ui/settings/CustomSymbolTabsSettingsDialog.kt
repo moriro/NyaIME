@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -86,6 +87,7 @@ internal fun SymbolPanelTabEditor(
     onDraggingChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val tabsRevision = CustomSymbolTabs.revision
     var customTabs by remember { mutableStateOf(CustomSymbolTabs.load(context)) }
     var tabOrder by remember { mutableStateOf(CustomSymbolTabs.loadTabOrder(context)) }
     var hiddenTabs by remember { mutableStateOf(CustomSymbolTabs.loadHiddenTabs(context)) }
@@ -97,11 +99,26 @@ internal fun SymbolPanelTabEditor(
 
     val allTabs = remember(customTabs, tabOrder) { UnifiedSymbolCatalog.allTabs(customTabs, tabOrder) }
     val customById = remember(customTabs) { customTabs.associateBy { it.id } }
-    var previewTabId by remember(allTabs) { mutableStateOf(allTabs.firstOrNull { it.id !in hiddenTabs }?.id ?: allTabs.firstOrNull()?.id) }
+    var previewTabId by remember { mutableStateOf(allTabs.firstOrNull { it.id !in hiddenTabs }?.id ?: allTabs.firstOrNull()?.id) }
     val previewTab = allTabs.firstOrNull { it.id == previewTabId } ?: allTabs.firstOrNull()
 
-    var dragOrderIds by remember(allTabs) { mutableStateOf(allTabs.map { it.id }) }
+    var dragOrderIds by remember { mutableStateOf(allTabs.map { it.id }) }
     var draggingId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(allTabs) {
+        if (draggingId == null) {
+            dragOrderIds = allTabs.map { it.id }
+            if (previewTabId == null || allTabs.none { it.id == previewTabId }) {
+                previewTabId = allTabs.firstOrNull { it.id !in hiddenTabs }?.id ?: allTabs.firstOrNull()?.id
+            }
+        }
+    }
+    LaunchedEffect(tabsRevision) {
+        if (draggingId == null) {
+            customTabs = CustomSymbolTabs.load(context)
+            tabOrder = CustomSymbolTabs.loadTabOrder(context)
+            hiddenTabs = CustomSymbolTabs.loadHiddenTabs(context)
+        }
+    }
     var dragTranslationY by remember { mutableFloatStateOf(0f) }
     val rowBounds = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var listCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -367,6 +384,18 @@ internal fun SymbolPanelTabEditor(
                                             val startFingerY = listC.localPositionOf(handleC, down.position).y
                                             val grabOffsetInRow = startFingerY - initialBounds.first
                                             val draggedHeight = initialBounds.second
+                                            val startOrder = latestOrder.toList()
+                                            val workingOrder = startOrder.toMutableList()
+                                            var moved = false
+                                            var committed = false
+                                            fun commitIfNeeded() {
+                                                if (!committed && moved && workingOrder != startOrder) {
+                                                    committed = true
+                                                    val finalOrder = workingOrder.toList()
+                                                    tabOrder = finalOrder
+                                                    CustomSymbolTabs.saveTabOrder(context, finalOrder)
+                                                }
+                                            }
                                             draggingId = tab.id
                                             dragTranslationY = 0f
                                             latestOnDraggingChange(true)
@@ -375,9 +404,8 @@ internal fun SymbolPanelTabEditor(
                                                     val event = awaitPointerEvent(PointerEventPass.Initial)
                                                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                                     if (!change.pressed) {
-                                                        val finalOrder = latestOrder
-                                                        tabOrder = finalOrder
-                                                        CustomSymbolTabs.saveTabOrder(context, finalOrder)
+                                                        change.consume()
+                                                        commitIfNeeded()
                                                         break
                                                     }
                                                     change.consume()
@@ -385,31 +413,35 @@ internal fun SymbolPanelTabEditor(
                                                     val hc = handleCoords?.takeIf { it.isAttached } ?: continue
                                                     val fingerY = lc.localPositionOf(hc, change.position).y
                                                     val desiredTop = fingerY - grabOffsetInRow
-                                                    val currentLayoutTop = rowBounds[tab.id]?.first ?: initialBounds.first
+                                                    val currentBounds = rowBounds[tab.id] ?: initialBounds
+                                                    val currentLayoutTop = currentBounds.first
                                                     dragTranslationY = desiredTop - currentLayoutTop
                                                     val desiredCenter = desiredTop + draggedHeight / 2f
-                                                    val list = latestOrder.toMutableList()
-                                                    val curIdx = list.indexOf(tab.id)
+                                                    val curIdx = workingOrder.indexOf(tab.id)
                                                     if (curIdx >= 0) {
-                                                        if (curIdx < list.lastIndex) {
-                                                            val nextId = list[curIdx + 1]
-                                                            val nextBounds = rowBounds[nextId]
-                                                            if (nextBounds != null && desiredCenter > nextBounds.first + nextBounds.second * 0.5f) {
-                                                                list.add(curIdx + 1, list.removeAt(curIdx))
-                                                                dragOrderIds = list
-                                                            }
-                                                        }
-                                                        if (curIdx > 0) {
-                                                            val prevId = list[curIdx - 1]
-                                                            val prevBounds = rowBounds[prevId]
-                                                            if (prevBounds != null && desiredCenter < prevBounds.first + prevBounds.second * 0.5f) {
-                                                                list.add(curIdx - 1, list.removeAt(curIdx))
-                                                                dragOrderIds = list
-                                                            }
+                                                        val nextId = workingOrder.getOrNull(curIdx + 1)
+                                                        val nextBounds = nextId?.let { rowBounds[it] }
+                                                        val prevId = workingOrder.getOrNull(curIdx - 1)
+                                                        val prevBounds = prevId?.let { rowBounds[it] }
+                                                        if (nextId != null && nextBounds != null &&
+                                                            nextBounds.first > currentBounds.first &&
+                                                            desiredCenter > nextBounds.first + nextBounds.second * 0.5f
+                                                        ) {
+                                                            workingOrder.add(curIdx + 1, workingOrder.removeAt(curIdx))
+                                                            moved = true
+                                                            dragOrderIds = workingOrder.toList()
+                                                        } else if (prevId != null && prevBounds != null &&
+                                                            prevBounds.first < currentBounds.first &&
+                                                            desiredCenter < prevBounds.first + prevBounds.second * 0.5f
+                                                        ) {
+                                                            workingOrder.add(curIdx - 1, workingOrder.removeAt(curIdx))
+                                                            moved = true
+                                                            dragOrderIds = workingOrder.toList()
                                                         }
                                                     }
                                                 }
                                             } finally {
+                                                commitIfNeeded()
                                                 draggingId = null
                                                 dragTranslationY = 0f
                                                 latestOnDraggingChange(false)

@@ -985,6 +985,11 @@ object KeysConfigHelper {
     private var horizSymbolsCustom: Map<String, Map<String, String>> = emptyMap()
     private var charKeySymbolsZh: Map<String, List<String>> = emptyMap()
     private var charKeySymbolsEn: Map<String, List<String>> = emptyMap()
+    private var langUpDownSymbols: Map<String, Map<String, String>> = emptyMap()
+    private var langHorizSymbols: Map<String, Map<String, String>> = emptyMap()
+    private var langLongPressSymbols: Map<String, Map<String, List<String>>> = emptyMap()
+    private var langCharKeySymbols: Map<String, Map<String, List<String>>> = emptyMap()
+    private var numberPanelExtensions: Map<String, List<String>> = emptyMap()
 
     private fun loadXimeConfig(context: Context) {
         try {
@@ -1022,6 +1027,12 @@ object KeysConfigHelper {
                 .associate { it.id to CustomKeySymbols.loadCustomLayoutHorizontal(context, it) }
             charKeySymbolsZh = CustomKeySymbols.loadCharKeys(context, false)
             charKeySymbolsEn = CustomKeySymbols.loadCharKeys(context, true)
+            val otherLanguages = InputLanguage.supported.filter { it != InputLanguage.CHINESE && it != InputLanguage.ENGLISH }
+            langUpDownSymbols = otherLanguages.associate { it.id to CustomKeySymbols.loadLangUpDown(context, it.id) }
+            langHorizSymbols = otherLanguages.associate { it.id to CustomKeySymbols.loadLangHorizontal(context, it.id) }
+            langLongPressSymbols = otherLanguages.associate { it.id to CustomKeySymbols.loadLangExtras(context, it.id) }
+            langCharKeySymbols = otherLanguages.associate { it.id to CustomKeySymbols.loadLangCharKeys(context, it.id) }
+            numberPanelExtensions = CustomKeySymbols.loadNumberPanelExtensions(context)
             // 键盘手势（从原始 YAML 手动解析）
             val parsed = parseKeyboardFromAssets(context)
             _keyGestureConfigZhBase = parsed?.first ?: emptyMap()
@@ -1954,6 +1965,58 @@ object KeysConfigHelper {
         }
     }
 
+    internal fun languageBoardRows(language: InputLanguage): List<List<String>> = when (language) {
+        InputLanguage.CHINESE -> _zhRowsBase
+        InputLanguage.ENGLISH -> _enRowsBase
+        InputLanguage.JAPANESE -> _mergedRows["qwerty_japanese"] ?: DEFAULT_EN_ROWS
+        else -> LetterLanguage.of(language)?.let { ll ->
+            val section = LetterLayouts.chosenSection(language) ?: ll.keyboard
+            _mergedRows[section]
+        } ?: DEFAULT_EN_ROWS
+    }
+
+    internal fun languageSymbolEditorValues(context: Context, language: InputLanguage): Map<String, String> {
+        val rows = languageBoardRows(language)
+        val langOv = CustomKeySymbols.loadLangUpDown(context, language.id)
+        return when (language) {
+            InputLanguage.JAPANESE -> {
+                val baseGestures = _mergedGestureConfigs["qwerty_japanese"].orEmpty()
+                buildMap {
+                    for (rawKey in rows.flatten()) {
+                        val key = KeySymbolConfigCodec.normalizeKey(rawKey)
+                        val base = baseGestures[key]?.let { withoutNumberRowDigits(key, it) }
+                        val upVal = if ("up.$key" in langOv) langOv["up.$key"].orEmpty()
+                        else base?.swipeUp?.let { it.value.ifEmpty { it.label } }.orEmpty()
+                        val downVal = if ("down.$key" in langOv) langOv["down.$key"].orEmpty()
+                        else base?.swipeDown?.let { it.value.ifEmpty { it.label } }.orEmpty()
+                        put("up.$key", upVal)
+                        put("down.$key", downVal)
+                    }
+                }
+            }
+            else -> {
+                val enBase = qwertySymbolEditorValues(context, english = true)
+                buildMap {
+                    val flatKeys = rows.flatten().map(KeySymbolConfigCodec::normalizeKey)
+                    rows.forEachIndexed { rIdx, rKeys ->
+                        rKeys.forEachIndexed { cIdx, rawKey ->
+                            val key = KeySymbolConfigCodec.normalizeKey(rawKey)
+                            val fallbackKey = QwertySwipeSymbols.rows.getOrNull(rIdx)?.getOrNull(cIdx)?.toString() ?: key
+                            val baseUp = enBase["up.$key"] ?: enBase["up.$fallbackKey"].orEmpty()
+                            val baseDown = enBase["down.$key"] ?: enBase["down.$fallbackKey"].orEmpty()
+                            put("up.$key", if ("up.$key" in langOv) langOv["up.$key"].orEmpty() else baseUp)
+                            put("down.$key", if ("down.$key" in langOv) langOv["down.$key"].orEmpty() else baseDown)
+                        }
+                    }
+                    langOv.forEach { (slot, v) ->
+                        val k = slot.substringAfter('.')
+                        if (k !in flatKeys) put(slot, v)
+                    }
+                }
+            }
+        }
+    }
+
     internal fun customLayoutSymbolEditorValues(context: Context, layout: CustomKeyboardLayout): Map<String, String> {
         val overrides = CustomLayoutSymbols.load(context, layout)
         val keys = CustomLayoutSymbols.keys(layout)
@@ -2014,6 +2077,11 @@ object KeysConfigHelper {
         val letters = LetterLanguage.of(profile.language)
         val english = englishKeyboard || letters != null
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
+        if (!isAsciiMode && profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)) {
+            val langMap = langLongPressSymbols[profile.language.id].orEmpty()
+            val direct = langMap[normalized]
+            if (!direct.isNullOrEmpty()) return direct
+        }
         return when (profile.layout.kind) {
             LayoutKind.ALPHABETIC -> {
                 val lpMap = if (english) longPressSymbolsEn else longPressSymbolsZh
@@ -2046,6 +2114,10 @@ object KeysConfigHelper {
         val letters = LetterLanguage.of(profile.language)
         val english = englishKeyboard || letters != null
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
+        if (!isAsciiMode && profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)) {
+            val langHMap = langHorizSymbols[profile.language.id].orEmpty()
+            langHMap["$direction.$normalized"]?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
         val raw = when (profile.layout.kind) {
             LayoutKind.ALPHABETIC -> {
                 val hMap = if (english) horizSymbolsEn else horizSymbolsZh
@@ -2079,8 +2151,44 @@ object KeysConfigHelper {
     fun getCharKeySymbols(key: String, isAsciiMode: Boolean): List<String> {
         val normalized = KeySymbolConfigCodec.normalizeKey(key)
         val profile = InputProfiles.current(_activeSchemaId, isAsciiMode)
+        if (!isAsciiMode && profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH)) {
+            val langChars = langCharKeySymbols[profile.language.id].orEmpty()
+            val direct = langChars[normalized]
+            if (!direct.isNullOrEmpty()) return direct
+            if (profile.language == InputLanguage.JAPANESE) return emptyList()
+        }
         val english = isAsciiMode || profile.language == InputLanguage.ENGLISH || LetterLanguage.of(profile.language) != null
         return (if (english) charKeySymbolsEn else charKeySymbolsZh)[normalized].orEmpty()
+    }
+
+    data class ResolvedNumberKeyExt(
+        val up: String? = null,
+        val down: String? = null,
+        val left: String? = null,
+        val right: String? = null,
+        val extras: List<String> = emptyList(),
+    )
+
+    /** 获取数字面板按键扩展映射（key 已规范化为小写）。 */
+    fun getNumberPanelExtensions(): Map<String, List<String>> = numberPanelExtensions
+
+    /** 解析数字面板单个按键的滑动/长按扩展。 */
+    fun resolveNumberPanelKeyExtension(key: String, fourWay: Boolean): ResolvedNumberKeyExt {
+        val items = numberPanelExtensions[KeySymbolConfigCodec.normalizeKey(key)].orEmpty()
+        if (items.isEmpty()) return ResolvedNumberKeyExt()
+        return if (fourWay) {
+            val left = items.getOrNull(0)?.takeIf { it.isNotEmpty() }
+            val up = items.getOrNull(1)?.takeIf { it.isNotEmpty() }
+            val right = items.getOrNull(2)?.takeIf { it.isNotEmpty() }
+            val down = items.getOrNull(3)?.takeIf { it.isNotEmpty() }
+            val extras = items.drop(4).dropLastWhile { it.isEmpty() }
+            ResolvedNumberKeyExt(up = up, down = down, left = left, right = right, extras = extras)
+        } else {
+            val up = items.getOrNull(0)?.takeIf { it.isNotEmpty() }
+            val down = items.getOrNull(1)?.takeIf { it.isNotEmpty() }
+            val extras = items.drop(2).dropLastWhile { it.isEmpty() }
+            ResolvedNumberKeyExt(up = up, down = down, extras = extras)
+        }
     }
 
     /**
@@ -2096,6 +2204,16 @@ object KeysConfigHelper {
             swipeDown = if (digit(config.swipeDown)) empty else config.swipeDown)
     }
 
+    private fun gestureDefFromToken(raw: String, display: DisplayMode = DisplayMode.BOTH): GestureDef {
+        if (raw.isEmpty()) return GestureDef(action = GestureAction.NONE, display = display)
+        return GestureDef(
+            label = KeySymbolConfigCodec.displayLabel(raw),
+            value = raw,
+            action = GestureAction.COMMIT,
+            display = display,
+        )
+    }
+
     /** 根据输入模式获取某个按键的手势配置。 */
     fun getKeyGesture(key: String, isAsciiMode: Boolean): KeyGestureConfig? {
         val normalized = key.lowercase()
@@ -2104,9 +2222,24 @@ object KeysConfigHelper {
         val englishKeyboard = isAsciiMode || profile.language == InputLanguage.ENGLISH
         val config = if (englishKeyboard) _keyGestureConfigEn.value else _keyGestureConfig.value
         val letters = LetterLanguage.of(profile.language)
-        if (profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH) && letters == null)
-            return config[normalized]?.let { withoutNumberRowDigits(normalized, it) }
-        // 西班牙、德、法、俄、韩语键盘用英文键盘的角标（同一位置同一个半角符号）。
+        if (profile.language !in setOf(InputLanguage.CHINESE, InputLanguage.ENGLISH) && letters == null) {
+            val base = config[normalized]?.let { withoutNumberRowDigits(normalized, it) }
+            val langOv = langUpDownSymbols[profile.language.id].orEmpty()
+            if (profile.language == InputLanguage.JAPANESE &&
+                profile.layout.kind == LayoutKind.ALPHABETIC &&
+                ("up.$normalized" in langOv || "down.$normalized" in langOv)
+            ) {
+                val upDef = langOv["up.$normalized"]?.let {
+                    gestureDefFromToken(it, base?.swipeUp?.display ?: DisplayMode.BOTH)
+                } ?: base?.swipeUp
+                val downDef = langOv["down.$normalized"]?.let {
+                    gestureDefFromToken(it, base?.swipeDown?.display ?: DisplayMode.BOTH)
+                } ?: base?.swipeDown
+                return (base ?: KeyGestureConfig()).copy(swipeUp = upDef, swipeDown = downDef)
+            }
+            return base
+        }
+        // 西班牙、德、法、俄、韩语键盘：优先应用该语言自身的按键扩展覆盖，未覆盖再回退英文26键同位置角标。
         val english = englishKeyboard || letters != null
         val custom = letterLayout(_activeSchemaId, isAsciiMode)
         // 所有字母布局的角标都由下面两条规则出，不再各布局各配一套（用户 10-30：模式太多难免疏忽，统一）。
@@ -2119,14 +2252,27 @@ object KeysConfigHelper {
                 val variant = cornerVariant
                 val globalOv = (if (english) symbolOverridesEn else symbolOverridesZh)[variant].orEmpty()
                 val globalCustom = if (english) symbolCustomEn else symbolCustomZh
+                val langOv = if (!isAsciiMode && letters != null) langUpDownSymbols[profile.language.id].orEmpty() else emptyMap()
                 val hasDirectMainOverride = "up.$normalized" in globalOv || "down.$normalized" in globalOv ||
                     globalCustom.containsKey(normalized)
                 val owner = if (hasDirectMainOverride) normalized
                 else custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
-                QwertySwipeSymbols.apply(owner, config[normalized],
+                val baseGesture = QwertySwipeSymbols.apply(
+                    owner, config[normalized],
                     globalOv,
                     globalCustom[owner], english, variant = variant,
-                    follows = if (english) emptySet() else symbolFollowsZh[variant].orEmpty(), fullWidth = cornerFullWidth)
+                    follows = emptySet(), fullWidth = cornerFullWidth,
+                )
+                if ("up.$normalized" in langOv || "down.$normalized" in langOv) {
+                    val upDef = langOv["up.$normalized"]?.let {
+                        gestureDefFromToken(it, baseGesture?.swipeUp?.display ?: DisplayMode.BOTH)
+                    } ?: baseGesture?.swipeUp
+                    val downDef = langOv["down.$normalized"]?.let {
+                        gestureDefFromToken(it, baseGesture?.swipeDown?.display ?: DisplayMode.BOTH)
+                    } ?: baseGesture?.swipeDown
+                    return (baseGesture ?: KeyGestureConfig()).copy(swipeUp = upDef, swipeDown = downDef)
+                }
+                baseGesture
             }
             // 合并键（14/17/18 键、自建双字母布局）：专属角标优先；单字母键若无专属覆盖则继承统一主面板扩展。
             LayoutKind.MERGED -> {

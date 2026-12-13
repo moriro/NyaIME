@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.kingzcheung.xime.keyboard.QuickActionLayout
 import com.kingzcheung.xime.keyboard.ToolbarButton
 import com.kingzcheung.xime.keyboard.ToolbarButtonItem
+import com.kingzcheung.xime.keyboard.resolveToolbarButtonItem
 import com.kingzcheung.xime.ui.keyboard.ToolbarButtonIcon
 
 /**
@@ -69,9 +70,9 @@ fun ToolbarCustomizeView(
     val allButtons = ToolbarButton.CUSTOMIZABLE.map { ToolbarButtonItem.Builtin(it) } + pluginButtons
     val itemById = allButtons.associateBy { it.id }
     val saved = QuickActionLayout.normalize(
-        toolbarButtons.filter { it in itemById },
-        menuButtons.filter { it in itemById },
-        bottomButtons.filter { it in itemById },
+        toolbarButtons.filter { resolveToolbarButtonItem(it, pluginButtons) != null },
+        menuButtons.filter { resolveToolbarButtonItem(it, pluginButtons) != null },
+        bottomButtons.filter { resolveToolbarButtonItem(it, pluginButtons) != null },
     )
     val hidden = allButtons.map { it.id }.filterNot { it in QuickActionLayout.PINNED_IDS || isShown(it) }.toSet()
     val layout = QuickActionLayout(saved.toolbar - hidden, saved.menu - hidden, saved.bottom - hidden)
@@ -125,9 +126,8 @@ fun ToolbarCustomizeView(
                         SectionHeader("#隐藏", "“设置”必须保留在工具栏或菜单中", keyTextColor)
                     }
                     else -> {
-                        val item = itemById[id] ?: return@items
-                        val itemLabel = if ((item as? ToolbarButtonItem.Builtin)?.button == ToolbarButton.FULL_SHAPE && languageCode.isNotBlank())
-                            "$languageCode 全角" else item.label
+                        val item = itemById[id] ?: resolveToolbarButtonItem(id, pluginButtons) ?: return@items
+                        val itemLabel = item.label
                         val dragging = dragOrder.dragging == id
                         Row(Modifier.fillMaxWidth().then(dragOrderItem(dragOrder, id))
                             .clip(RoundedCornerShape(12.dp))

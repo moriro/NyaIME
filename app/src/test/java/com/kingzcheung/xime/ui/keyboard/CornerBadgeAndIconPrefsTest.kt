@@ -4,11 +4,17 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.kingzcheung.xime.keyboard.CandidateBarIconPreset
 import com.kingzcheung.xime.keyboard.EmojiSymbolClassicIcon
 import com.kingzcheung.xime.keyboard.EmojiSymbolDiagonalIcon
 import com.kingzcheung.xime.keyboard.EmojiSymbolEnlargedIcon
 import com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset
+import com.kingzcheung.xime.keyboard.HideKeyboardIconPreset
+import com.kingzcheung.xime.keyboard.candidateBackIconForPreset
+import com.kingzcheung.xime.keyboard.candidateCloseIconForPreset
+import com.kingzcheung.xime.keyboard.candidateExpandIconForPreset
 import com.kingzcheung.xime.keyboard.emojiSymbolIconForPreset
+import com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset
 import com.kingzcheung.xime.settings.SettingsPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -110,9 +116,55 @@ class CornerBadgeAndIconPrefsTest {
         assertEquals("你", formatCornerBadgeLabel("你a", limitWidth = true))
         assertEquals("1", formatCornerBadgeLabel("1", limitWidth = true))
 
+        assertTrue(isVerticalOnlyBadgePositions(setOf(SymbolBadgePosition.TOP_CENTER)))
+        assertTrue(isVerticalOnlyBadgePositions(setOf(SymbolBadgePosition.BOTTOM_CENTER)))
+        assertTrue(isVerticalOnlyBadgePositions(setOf(SymbolBadgePosition.TOP_CENTER, SymbolBadgePosition.BOTTOM_CENTER)))
+        assertFalse(isVerticalOnlyBadgePositions(setOf(SymbolBadgePosition.TOP_CENTER, SymbolBadgePosition.CENTER_LEFT)))
+        assertFalse(isVerticalOnlyBadgePositions(SymbolBadgePosition.DEFAULT_MAIN_SET))
+
+        assertEquals(6, cornerBadgeMaxHalfWidthUnits(setOf(SymbolBadgePosition.TOP_CENTER, SymbolBadgePosition.BOTTOM_CENTER)))
+        assertEquals(2, cornerBadgeMaxHalfWidthUnits(setOf(SymbolBadgePosition.TOP_CENTER, SymbolBadgePosition.TOP_RIGHT)))
+        assertEquals("你我他", formatCornerBadgeLabel("你我他她", limitWidth = true, maxHalfWidthUnits = 6))
+        assertEquals("abcdef", formatCornerBadgeLabel("abcdefgh", limitWidth = true, maxHalfWidthUnits = 6))
+        assertEquals("你", formatCornerBadgeLabel("你我他", limitWidth = true, maxHalfWidthUnits = 2))
+
         KeyboardInputPreferences(cornerBadgeLimitWidth = true).save(context)
         assertTrue(KeyboardInputPreferences.read(context).cornerBadgeLimitWidth)
         KeyboardInputPreferences(cornerBadgeLimitWidth = false).save(context)
         assertFalse(KeyboardInputPreferences.read(context).cornerBadgeLimitWidth)
+    }
+
+    @Test fun hideKeyboardAndCandidateBarIconPresetsPersistAndResolveDistinctVectors() {
+        HideKeyboardIconPreset.entries.forEach { preset ->
+            KeyboardInputPreferences(hideKeyboardIconPreset = preset.id).save(context)
+            assertEquals(preset.id, KeyboardInputPreferences.read(context).hideKeyboardIconPreset)
+            assertTrue(hideKeyboardIconForPreset(preset.id).defaultWidth.value > 0f)
+        }
+        assertEquals(HideKeyboardIconPreset.MINIMAL_KEYBOARD_DOWN, HideKeyboardIconPreset.fromId("unknown"))
+
+        CandidateBarIconPreset.entries.forEach { preset ->
+            KeyboardInputPreferences(candidateBarIconPreset = preset.id).save(context)
+            assertEquals(preset.id, KeyboardInputPreferences.read(context).candidateBarIconPreset)
+            assertTrue(candidateExpandIconForPreset(preset.id).defaultWidth.value > 0f)
+            assertTrue(candidateCloseIconForPreset(preset.id).defaultWidth.value > 0f)
+            assertTrue(candidateBackIconForPreset(preset.id).defaultWidth.value > 0f)
+        }
+        assertEquals(CandidateBarIconPreset.ROUNDED_LINE, CandidateBarIconPreset.fromId("unknown"))
+    }
+
+    @Test fun menuPanelGridSizingHeightStaysInvariantWhenExpanded() {
+        val collapsedMax = 216f
+        val extraExpanded = 132f
+        val collapsedSizeHeight = effectiveMenuGridSizingHeightDp(
+            maxHeightDp = collapsedMax,
+            expandedDeltaDp = 0f,
+            minimumRowHeightDp = 52f,
+        )
+        val expandedSizeHeight = effectiveMenuGridSizingHeightDp(
+            maxHeightDp = collapsedMax + extraExpanded,
+            expandedDeltaDp = extraExpanded,
+            minimumRowHeightDp = 52f,
+        )
+        assertEquals(collapsedSizeHeight, expandedSizeHeight, 0.01f)
     }
 }

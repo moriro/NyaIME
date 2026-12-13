@@ -19,7 +19,13 @@ class ClipboardPanelExpansionTest {
 
     @Test fun clipboardTabsSplitWordsAndArrangeAcceptExpansion() {
         val routes = (0..2).map { OverlayRoute.Clipboard(it) } +
-            listOf(OverlayRoute.SplitWords("文字"), OverlayRoute.ToolbarCustomize, OverlayRoute.Symbol, OverlayRoute.Emoji)
+            listOf(
+                OverlayRoute.SplitWords("文字"),
+                OverlayRoute.ToolbarCustomize,
+                OverlayRoute.Symbol,
+                OverlayRoute.Emoji,
+                OverlayRoute.Menu,
+            )
         for (route in routes) {
             val page = overlay(route)
             assertTrue(clipboardPanelCanExpand(page, false, false))
@@ -27,7 +33,7 @@ class ClipboardPanelExpansionTest {
             assertFalse(clipboardPanelCanExpand(page, false, true))
         }
         for (page in listOf(main, KeyboardPage.Main(MainType.HANDWRITING),
-            KeyboardPage.Panel(PanelType.NUMBER, MainType.FULL), overlay(OverlayRoute.Menu),
+            KeyboardPage.Panel(PanelType.NUMBER, MainType.FULL),
             overlay(OverlayRoute.Edit))) {
             assertFalse("$page", clipboardPanelCanExpand(page, false, false))
         }

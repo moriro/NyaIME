@@ -43,13 +43,21 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
 import com.kingzcheung.xime.keyboard.KeyboardInputPage
+import com.kingzcheung.xime.settings.CustomFunctionKey
+import com.kingzcheung.xime.settings.KeySymbolConfigCodec
+import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.NumberPanelKind
+import com.kingzcheung.xime.settings.NumberPanelLayout
+import com.kingzcheung.xime.settings.NumberPanelLayouts
 import com.kingzcheung.xime.util.SubcharHelper
 import com.kingzcheung.xime.settings.InputProfile
 import com.kingzcheung.xime.settings.LayoutKind
@@ -93,7 +101,13 @@ fun NumberKeyboardLayout(
     /** 回车键动作名（换行、发送、搜索等），与主键盘同一来源，决定回车键图标。 */
     enterKeyText: String = "确定",
 ) {
-    if (isJapaneseKana) {
+    val context = LocalContext.current
+    val inputPrefs = LocalKeyboardInputPreferences.current
+    KeysConfigHelper.configVersion.collectAsState().value
+    val activePanel = remember(inputPrefs.activeNumberPanelId, NumberPanelLayouts.revision) {
+        NumberPanelLayouts.resolveActive(context, inputPrefs.activeNumberPanelId)
+    }
+    if (isJapaneseKana && activePanel.kind != NumberPanelKind.GRID) {
         CompositionLocalProvider(LocalKeyboardPunctuation provides LocalKeyboardPunctuation.current?.copy(numberPanel = true)) {
             JapaneseKanaKeyboardLayout(
                 onKanaAction = { if (it is JapaneseKanaAction.Input) onKeyPress(it.romaji) },
@@ -118,7 +132,13 @@ fun NumberKeyboardLayout(
         }
         return
     }
-    KeyboardKeySpacingScope(modifier, columns = 5f * 3f / 3.4f,
+    val scopeColumns = if (activePanel.kind == NumberPanelKind.GRID) {
+        activePanel.rows.maxOfOrNull { row -> row.sumOf { activePanel.widthOf(it).toDouble() }.toFloat() }
+            ?.coerceAtLeast(3f) ?: 5f
+    } else {
+        5f * 3f / 3.4f
+    }
+    KeyboardKeySpacingScope(modifier, columns = scopeColumns,
         policy = KeyVisualPolicy.T9, allowShrink = isFloatingMode, applyGutter = true,
         growthSpacing = keySpacingX?.value to keySpacingY?.value) { bodyModifier ->
 
@@ -176,19 +196,37 @@ fun NumberKeyboardLayout(
                     .fillMaxHeight()
                     .padding(bottom = KeyboardGridBottomMargin),
             ) {
-                NumberRows(
-                    onKeyPress = onKeyPress,
-                    keyBackgroundColor = keyBackgroundColor,
-                    keyTextColor = keyTextColor,
-                    specialKeyBackgroundColor = specialKeyBackgroundColor,
-                    shadowEnabled = shadowEnabled,
-                    shadowElevation = shadowElevation,
-                    shadowShapeRadius = shadowShapeRadius,
-                    onKeyPressDown = onKeyPressDown,
-                    specialKeyTextColor = specialKeyTextColor,
-                    enterKeyText = enterKeyText,
-                    onSwipeStateChange = ::processSwipeState
-                )
+                if (activePanel.kind == NumberPanelKind.GRID) {
+                    CustomNumberGridRows(
+                        panel = activePanel,
+                        onKeyPress = onKeyPress,
+                        keyBackgroundColor = keyBackgroundColor,
+                        keyTextColor = keyTextColor,
+                        specialKeyBackgroundColor = specialKeyBackgroundColor,
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        onKeyPressDown = onKeyPressDown,
+                        specialKeyTextColor = specialKeyTextColor,
+                        enterKeyText = enterKeyText,
+                        onSwipeStateChange = ::processSwipeState,
+                    )
+                } else {
+                    NumberRows(
+                        top789 = activePanel.kind == NumberPanelKind.CLASSIC_789,
+                        onKeyPress = onKeyPress,
+                        keyBackgroundColor = keyBackgroundColor,
+                        keyTextColor = keyTextColor,
+                        specialKeyBackgroundColor = specialKeyBackgroundColor,
+                        shadowEnabled = shadowEnabled,
+                        shadowElevation = shadowElevation,
+                        shadowShapeRadius = shadowShapeRadius,
+                        onKeyPressDown = onKeyPressDown,
+                        specialKeyTextColor = specialKeyTextColor,
+                        enterKeyText = enterKeyText,
+                        onSwipeStateChange = ::processSwipeState,
+                    )
+                }
             }
             }
         }
@@ -198,8 +236,225 @@ fun NumberKeyboardLayout(
     }
 }
 
+internal fun dispatchNumberToken(token: String, onKeyPress: (String) -> Unit) {
+    if (token.isEmpty()) return
+    val actionId = KeySymbolConfigCodec.actionIdOf(token)
+        ?: CustomFunctionKey.fromToken(token)?.actionId
+        ?: token
+    onKeyPress(actionId)
+}
+
+@Composable
+private fun NumberExtensibleKeyButton(
+    keyText: String,
+    onKeyPress: (String) -> Unit,
+    backgroundColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier,
+    onPress: (() -> Unit)? = null,
+    defaultSwipeUp: String? = null,
+    defaultSwipeUpKeepOnLongPress: Boolean = false,
+    shadowEnabled: Boolean = true,
+    shadowElevation: Dp = 1.dp,
+    shadowShapeRadius: Dp = 8.dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified,
+    onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
+) {
+    val inputPrefs = LocalKeyboardInputPreferences.current
+    val fourWay = inputPrefs.mainTapGestureMode.let {
+        it == MainTapGestureMode.LEFT_RIGHT || it == MainTapGestureMode.CROSS || it == MainTapGestureMode.OCTA
+    }
+    val ext = KeysConfigHelper.resolveNumberPanelKeyExtension(keyText, fourWay)
+    val effectiveUp = ext.up ?: defaultSwipeUp
+    val effectiveDown = ext.down
+    val effectiveLeft = ext.left
+    val effectiveRight = ext.right
+    val effectiveExtras = ext.extras
+    val followSwipeDir = if (ext.up == null && defaultSwipeUp != null) !defaultSwipeUpKeepOnLongPress else true
+    val keepOnLong = if (ext.up == null && defaultSwipeUp != null) defaultSwipeUpKeepOnLongPress else false
+    SwipeableKeyButton(
+        text = keyText,
+        onClick = { onKeyPress(keyText) },
+        backgroundColor = backgroundColor,
+        textColor = textColor,
+        modifier = modifier,
+        onPress = onPress,
+        swipeText = effectiveUp,
+        symbolInputText = effectiveUp,
+        swipeDownText = effectiveDown,
+        swipeDownKeyLabel = effectiveDown,
+        symbolInputDownText = effectiveDown,
+        swipeLeftText = effectiveLeft,
+        swipeRightText = effectiveRight,
+        customLongPressSymbols = effectiveExtras,
+        onSwipe = effectiveUp?.let { tok -> { emitted -> dispatchNumberToken(emitted.ifEmpty { tok }, onKeyPress) } },
+        onSwipeDown = effectiveDown?.let { tok -> { emitted -> dispatchNumberToken(emitted.ifEmpty { tok }, onKeyPress) } },
+        onSwipeLeft = effectiveLeft?.let { tok -> { dispatchNumberToken(tok, onKeyPress) } },
+        onSwipeRight = effectiveRight?.let { tok -> { dispatchNumberToken(tok, onKeyPress) } },
+        onLongPressSelect = { chosen -> dispatchNumberToken(chosen, onKeyPress) },
+        onSwipeStateChange = onSwipeStateChange,
+        followSymbolSwipeDirection = followSwipeDir,
+        keepSymbolSwipeOnLongPress = keepOnLong,
+        shadowEnabled = shadowEnabled,
+        shadowElevation = shadowElevation,
+        shadowShapeRadius = shadowShapeRadius,
+        fontSize = fontSize,
+    )
+}
+
+@Composable
+private fun CustomNumberGridRows(
+    panel: NumberPanelLayout,
+    onKeyPress: (String) -> Unit,
+    keyBackgroundColor: Color,
+    keyTextColor: Color,
+    specialKeyBackgroundColor: Color,
+    shadowEnabled: Boolean = true,
+    shadowElevation: Dp = 1.dp,
+    shadowShapeRadius: Dp = 8.dp,
+    onKeyPressDown: ((String) -> Unit)? = null,
+    onSwipeStateChange: ((SwipeState, Rect) -> Unit)? = null,
+    specialKeyTextColor: Color = Color.White,
+    enterKeyText: String = "确定",
+) {
+    val keyFontSize = androidx.compose.ui.unit.TextUnit.Unspecified
+    val ctrlFontSize = androidx.compose.ui.unit.TextUnit.Unspecified
+    Column(Modifier.fillMaxSize().testTag("custom-number-panel:${panel.id}")) {
+        panel.rows.forEachIndexed { rowIdx, row ->
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                row.forEachIndexed { colIdx, token ->
+                    val weight = panel.widthOf(token)
+                    when (token) {
+                        CustomFunctionKey.DELETE.token -> SwipeableIconKeyButton(
+                            icon = rememberVectorPainter(Icons.AutoMirrored.Filled.Backspace),
+                            onClick = { onKeyPress("delete") },
+                            backgroundColor = specialKeyBackgroundColor,
+                            iconColor = specialKeyTextColor,
+                            modifier = Modifier.weight(weight).fillMaxHeight().testTag("number-delete-key"),
+                            swipeText = "清空",
+                            onSwipe = { onKeyPress("clear_composition") },
+                            onLongClick = { onKeyPress("delete") },
+                            onPress = { onKeyPressDown?.invoke("delete") },
+                            followSymbolSwipeDirection = true,
+                            upFeedback = KeyFlickFeedback.DELETE,
+                            swipeUpLabel = "上滑清空",
+                            downFeedback = KeyFlickFeedback.UNDO,
+                            swipeDownLabel = "下滑撤回",
+                            onSwipeUp = { onKeyPress("clear_all") },
+                            onSwipeDown = { onKeyPress("undo_clear") },
+                            distanceDelete = true,
+                            onSwipeStateChange = onSwipeStateChange,
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                        )
+                        CustomFunctionKey.SPACE.token -> SpaceKeyButton(
+                            schemaName = "空格",
+                            onClick = { onKeyPress("space") },
+                            backgroundColor = keyBackgroundColor,
+                            textColor = keyTextColor,
+                            modifier = Modifier.weight(weight).fillMaxHeight(),
+                            onPress = { onKeyPressDown?.invoke("space") },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = ctrlFontSize,
+                        )
+                        CustomFunctionKey.ENTER.token -> ActionKeyButton(
+                            text = enterKeyText,
+                            onClick = { onKeyPress("enter") },
+                            backgroundColor = specialKeyBackgroundColor,
+                            textColor = specialKeyTextColor,
+                            modifier = Modifier.weight(weight).fillMaxHeight(),
+                            onPress = { onKeyPressDown?.invoke("enter") },
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                            fontSize = ctrlFontSize,
+                        )
+                        CustomFunctionKey.SYMBOL.token -> {
+                            val emojiIconPreset = LocalKeyboardInputPreferences.current.emojiSymbolIconPreset
+                            val symbolIcon = rememberVectorPainter(
+                                com.kingzcheung.xime.keyboard.emojiSymbolIconForPreset(emojiIconPreset),
+                            )
+                            KeyButton(
+                                text = "!@#",
+                                icon = symbolIcon,
+                                iconSizeDp = 22f,
+                                fontSize = 16.sp,
+                                onClick = { onKeyPress("symbol") },
+                                onPress = { onKeyPressDown?.invoke("mode_change") },
+                                backgroundColor = specialKeyBackgroundColor,
+                                textColor = specialKeyTextColor,
+                                modifier = Modifier.weight(weight).fillMaxHeight().testTag("number-symbol-key"),
+                                shadowEnabled = shadowEnabled,
+                                shadowElevation = shadowElevation,
+                                shadowShapeRadius = shadowShapeRadius,
+                            )
+                        }
+                        CustomFunctionKey.BACK.token -> KeyButton(
+                            text = "返回",
+                            fontSize = 16.sp,
+                            onClick = { onKeyPress("abc") },
+                            onPress = { onKeyPressDown?.invoke("mode_change") },
+                            backgroundColor = specialKeyBackgroundColor,
+                            textColor = specialKeyTextColor,
+                            modifier = Modifier.weight(weight).fillMaxHeight().testTag("number-back-key"),
+                            shadowEnabled = shadowEnabled,
+                            shadowElevation = shadowElevation,
+                            shadowShapeRadius = shadowShapeRadius,
+                        )
+                        else -> {
+                            val fn = CustomFunctionKey.fromToken(token)
+                            if (fn != null) {
+                                KeyButton(
+                                    text = fn.label,
+                                    onClick = { onKeyPress(fn.actionId) },
+                                    backgroundColor = specialKeyBackgroundColor,
+                                    textColor = specialKeyTextColor,
+                                    modifier = Modifier.weight(weight).fillMaxHeight().testTag("number-fn:${fn.actionId}:$rowIdx:$colIdx"),
+                                    onPress = { onKeyPressDown?.invoke(fn.actionId) },
+                                    shadowEnabled = shadowEnabled,
+                                    shadowElevation = shadowElevation,
+                                    shadowShapeRadius = shadowShapeRadius,
+                                    fontSize = ctrlFontSize,
+                                )
+                            } else {
+                                NumberExtensibleKeyButton(
+                                    keyText = token,
+                                    onKeyPress = onKeyPress,
+                                    backgroundColor = keyBackgroundColor,
+                                    textColor = keyTextColor,
+                                    modifier = Modifier.weight(weight).fillMaxHeight().testTag(
+                                        when (token) {
+                                            "0" -> "number-zero"
+                                            "." -> "number-dot-key"
+                                            "@" -> "number-at-key"
+                                            else -> if (token.length == 1 && token[0] in '1'..'9') "number-digit:$token"
+                                            else "number-key:$token"
+                                        },
+                                    ),
+                                    onPress = { onKeyPressDown?.invoke(token) },
+                                    defaultSwipeUp = if (token == ".") NUMBER_DOT_ALTERNATE else null,
+                                    defaultSwipeUpKeepOnLongPress = token == "." && LocalKeyboardInputPreferences.current.bottomPunctuationSwipeUp,
+                                    shadowEnabled = shadowEnabled,
+                                    shadowElevation = shadowElevation,
+                                    shadowShapeRadius = shadowShapeRadius,
+                                    fontSize = keyFontSize,
+                                    onSwipeStateChange = onSwipeStateChange,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun NumberRows(
+    top789: Boolean,
     onKeyPress: (String) -> Unit,
     keyBackgroundColor: Color,
     keyTextColor: Color,
@@ -220,7 +475,7 @@ private fun NumberRows(
     val ctrlFontSize = if (compactMode) 12.sp else androidx.compose.ui.unit.TextUnit.Unspecified
     // 左栏符号可在「按键符号 → 数字侧栏」改（用户 11-09）；没改过仍是 + - * /。四格一屏，多出的上下滑，末尾一格「编辑」。
     val symbols = SideSymbolTarget.NUMBER.resolve(LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.NUMBER))
-    val digitRows = numberPadRows(LocalKeyboardInputPreferences.current.numberPadTop789)
+    val digitRows = numberPadRows(top789)
     Column(Modifier.fillMaxSize()) {
         // Numeric navigation uses the operator-column width, independent of the text row.
         Row(Modifier.fillMaxWidth().weight(3f)) {
@@ -235,11 +490,19 @@ private fun NumberRows(
                 digitRows.forEach { row ->
                     Row(Modifier.fillMaxWidth().weight(1f)) {
                         row.forEach { key ->
-                            KeyButton(text = key, onClick = { onKeyPress(key) },
-                                backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                                onPress = { onKeyPressDown?.invoke(key) }, modifier = Modifier.weight(1f).testTag("number-digit:$key"),
-                                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                                shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+                            NumberExtensibleKeyButton(
+                                keyText = key,
+                                onKeyPress = onKeyPress,
+                                backgroundColor = keyBackgroundColor,
+                                textColor = keyTextColor,
+                                onPress = { onKeyPressDown?.invoke(key) },
+                                modifier = Modifier.weight(1f).testTag("number-digit:$key"),
+                                shadowEnabled = shadowEnabled,
+                                shadowElevation = shadowElevation,
+                                shadowShapeRadius = shadowShapeRadius,
+                                fontSize = keyFontSize,
+                                onSwipeStateChange = onSwipeStateChange,
+                            )
                         }
                     }
                 }
@@ -265,11 +528,19 @@ private fun NumberRows(
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
                     shadowShapeRadius = shadowShapeRadius, fontSize = ctrlFontSize)
                 // 表情在工具栏里已有入口；这里放邮箱、@人常用的 @，和小数点一样是直接上屏的字符键。
-                KeyButton(text = "@", onClick = { onKeyPress("@") },
-                    backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                    modifier = Modifier.weight(1f).testTag("number-at-key"), onPress = { onKeyPressDown?.invoke("@") },
-                    shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                    shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+                NumberExtensibleKeyButton(
+                    keyText = "@",
+                    onKeyPress = onKeyPress,
+                    backgroundColor = keyBackgroundColor,
+                    textColor = keyTextColor,
+                    modifier = Modifier.weight(1f).testTag("number-at-key"),
+                    onPress = { onKeyPressDown?.invoke("@") },
+                    shadowEnabled = shadowEnabled,
+                    shadowElevation = shadowElevation,
+                    shadowShapeRadius = shadowShapeRadius,
+                    fontSize = keyFontSize,
+                    onSwipeStateChange = onSwipeStateChange,
+                )
             }
         }
         Row(Modifier.fillMaxWidth().weight(1f)) {
@@ -279,22 +550,37 @@ private fun NumberRows(
                 textColor = specialKeyTextColor, modifier = Modifier.weight(modeWeight),
                 onKeyPressDown = onKeyPressDown, shadowEnabled = shadowEnabled,
                 shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-            KeyButton(text = "0", onClick = { onKeyPress("0") },
-                backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.MAIN - 2 * modeWeight).testTag("number-zero"), onPress = { onKeyPressDown?.invoke("0") },
-                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+            NumberExtensibleKeyButton(
+                keyText = "0",
+                onKeyPress = onKeyPress,
+                backgroundColor = keyBackgroundColor,
+                textColor = keyTextColor,
+                modifier = Modifier.weight(NineGridFrame.MAIN - 2 * modeWeight).testTag("number-zero"),
+                onPress = { onKeyPressDown?.invoke("0") },
+                shadowEnabled = shadowEnabled,
+                shadowElevation = shadowElevation,
+                shadowShapeRadius = shadowShapeRadius,
+                fontSize = keyFontSize,
+                onSwipeStateChange = onSwipeStateChange,
+            )
             // 点键上角标「:」（用户 11-09：IP 后面接端口 192.168.1.1:8080）。和空格两侧标点键同一个「底排标点固定上滑」：
             // 开着时上滑或长按输入，不随「反转上下滑方向」变成下滑（键在屏幕底边，往下滑不出去）。
             val bottomSwipeUp = LocalKeyboardInputPreferences.current.bottomPunctuationSwipeUp
-            SwipeableKeyButton(text = ".", onClick = { onKeyPress(".") },
-                backgroundColor = keyBackgroundColor, textColor = keyTextColor,
-                modifier = Modifier.weight(NineGridFrame.ACTION).testTag("number-dot-key"), onPress = { onKeyPressDown?.invoke(".") },
-                swipeText = NUMBER_DOT_ALTERNATE, symbolInputText = NUMBER_DOT_ALTERNATE,
-                onSwipe = { onKeyPress(NUMBER_DOT_ALTERNATE) }, onSwipeStateChange = onSwipeStateChange,
-                followSymbolSwipeDirection = !bottomSwipeUp, keepSymbolSwipeOnLongPress = bottomSwipeUp,
-                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation,
-                shadowShapeRadius = shadowShapeRadius, fontSize = keyFontSize)
+            NumberExtensibleKeyButton(
+                keyText = ".",
+                onKeyPress = onKeyPress,
+                backgroundColor = keyBackgroundColor,
+                textColor = keyTextColor,
+                modifier = Modifier.weight(NineGridFrame.ACTION).testTag("number-dot-key"),
+                onPress = { onKeyPressDown?.invoke(".") },
+                defaultSwipeUp = NUMBER_DOT_ALTERNATE,
+                defaultSwipeUpKeepOnLongPress = bottomSwipeUp,
+                shadowEnabled = shadowEnabled,
+                shadowElevation = shadowElevation,
+                shadowShapeRadius = shadowShapeRadius,
+                fontSize = keyFontSize,
+                onSwipeStateChange = onSwipeStateChange,
+            )
             ActionKeyButton(text = enterKeyText, onClick = { onKeyPress("enter") },
                 backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
                 modifier = Modifier.weight(NineGridFrame.ACTION), onPress = { onKeyPressDown?.invoke("enter") },

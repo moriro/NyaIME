@@ -580,6 +580,13 @@ internal fun ClipboardBoardView(
         }
 
         Column(Modifier.fillMaxSize()) {
+            if (showControls && LocalClipboardPanelExpansion.current?.canExpand == true) {
+                PanelDragHandlePill(
+                    tint = colors.onSurface,
+                    touchHeight = 12.dp,
+                    modifier = Modifier.testTag("clipboard-drag-handle"),
+                )
+            }
             if (showControls) Row(Modifier.fillMaxWidth().clipboardPanelExpandGesture()
                 .testTag("clipboard-controls").padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically) {

@@ -671,6 +671,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     internalEditorLines())
             }
             "tab" -> editCursor { it.commitText("\t", 1) }
+            "forward_delete" -> editCursor {
+                it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_FORWARD_DEL))
+                it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_FORWARD_DEL))
+            }
             "esc", "escape" -> editCursor {
                 it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
                 it.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))

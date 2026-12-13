@@ -1081,6 +1081,8 @@ private fun ThemeSettingsPage(
             item(key = "style-other") {
                 var appIconExpanded by remember { mutableStateOf(true) }
                 var emojiIconExpanded by remember { mutableStateOf(true) }
+                var hideKbIconExpanded by remember { mutableStateOf(true) }
+                var candBarIconExpanded by remember { mutableStateOf(true) }
                 SettingsSection(
                     title = "其它",
                     searchKey = "应用图标",
@@ -1091,7 +1093,11 @@ private fun ThemeSettingsPage(
                                 com.kingzcheung.xime.ui.theme.NyaIconPreset.NYA_BOARD_1,
                             )
                             com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
-                                .copy(emojiSymbolIconPreset = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.DIAGONAL_SLANT.id)
+                                .copy(
+                                    emojiSymbolIconPreset = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.DIAGONAL_SLANT.id,
+                                    hideKeyboardIconPreset = com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.MINIMAL_KEYBOARD_DOWN.id,
+                                    candidateBarIconPreset = com.kingzcheung.xime.keyboard.CandidateBarIconPreset.ROUNDED_LINE.id,
+                                )
                                 .save(context)
                         }
                     },
@@ -1179,6 +1185,172 @@ private fun ThemeSettingsPage(
                                                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier.size(28.dp),
                                             )
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = preset.tagCode,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .settingsSearchAnchor("收起键盘图标")
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { hideKbIconExpanded = !hideKbIconExpanded }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("收起键盘图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Icon(
+                                imageVector = if (hideKbIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (hideKbIconExpanded) {
+                            val activeHidePreset = com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.fromId(keyPrefs.hideKeyboardIconPreset)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.entries.forEach { preset ->
+                                    val selected = preset == activeHidePreset
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                changeAppearance(context, onThemeChanged) {
+                                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                                        .copy(hideKeyboardIconPreset = preset.id).save(context)
+                                                }
+                                            }
+                                            .testTag("hide-keyboard-icon:${preset.id}"),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = com.kingzcheung.xime.keyboard.hideKeyboardIconForPreset(preset.id),
+                                                contentDescription = preset.label,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.size(26.dp),
+                                            )
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = preset.tagCode,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .settingsSearchAnchor("候选栏辅助图标")
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { candBarIconExpanded = !candBarIconExpanded }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("候选栏辅助图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Icon(
+                                imageVector = if (candBarIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (candBarIconExpanded) {
+                            val activeCandPreset = com.kingzcheung.xime.keyboard.CandidateBarIconPreset.fromId(keyPrefs.candidateBarIconPreset)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                com.kingzcheung.xime.keyboard.CandidateBarIconPreset.entries.forEach { preset ->
+                                    val selected = preset == activeCandPreset
+                                    val iconTint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                changeAppearance(context, onThemeChanged) {
+                                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                                        .copy(candidateBarIconPreset = preset.id).save(context)
+                                                }
+                                            }
+                                            .testTag("candidate-bar-icon:${preset.id}"),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    imageVector = com.kingzcheung.xime.keyboard.candidateBackIconForPreset(preset.id),
+                                                    contentDescription = null,
+                                                    tint = iconTint,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                Icon(
+                                                    imageVector = com.kingzcheung.xime.keyboard.candidateExpandIconForPreset(preset.id),
+                                                    contentDescription = null,
+                                                    tint = iconTint,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                                Icon(
+                                                    imageVector = com.kingzcheung.xime.keyboard.candidateCloseIconForPreset(preset.id),
+                                                    contentDescription = null,
+                                                    tint = iconTint,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                             Text(
                                                 text = preset.label,
                                                 style = MaterialTheme.typography.labelMedium,
@@ -1506,6 +1678,11 @@ internal fun CornersWheelsAndBubblesSection() {
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("角标显示至多1个全角/2个半角字符", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                    Text(
+                        "仅上下显示时可显示3个全角字符",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Switch(checked = keyPrefs.cornerBadgeLimitWidth, onCheckedChange = null)
             }

@@ -56,9 +56,6 @@ enum class ToolbarButton(
     FLOATING("floating", "悬浮", Icons.TwoTone.PictureInPictureAlt),
     GLASS("glass", "玻璃", Icons.TwoTone.BlurOn),
     INCOGNITO("incognito", "无痕", Icons.TwoTone.VisibilityOff),
-    // 图标随状态切换（半角月牙 / 全角满圆），见 WidthShapeIcons.kt。
-    // 名称用于自定义列表；键盘上按当前状态显示“全角”或“半角”（见 [stateLabel]）。
-    FULL_SHAPE("full_shape", "全角/半角", HalfWidthIcon),
     // 切换当前方案的输出字形；注音使用独立的简体设置。
     // 键盘上按当前状态显示“繁体”或“简体”（见 [stateLabel]）；图标随状态换「简」或「繁」（TraditionalGlyphIcons.kt、ToolbarButtonIcon）。
     TRADITIONAL("traditional", "简繁", SimplifiedGlyphIcon),
@@ -67,19 +64,46 @@ enum class ToolbarButton(
     T9_FLICK("t9_flick", "九键拂动", Icons.TwoTone.SwipeRight),
     FOURTEEN_SWIPE("fourteen_swipe", "14键滑选", Icons.TwoTone.SwipeRight),
     KANA_HINTS("kana_hints", "假名提示", Icons.TwoTone.Translate),
-    FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore);
+    FLICK_DISC("flick_disc", "拂动圆盘", Icons.TwoTone.Explore),
+    SPACER("spacer", "空白", SpacerBlankIcon),
+    SPACER_FLEX("spacer_flex", "自适应空白", SpacerFlexIcon),
+    SPACER_PANEL("spacer_panel", "面板宽度空间", SpacerPanelWidthIcon);
 
     companion object {
+        val SPACERS = setOf(SPACER, SPACER_FLEX, SPACER_PANEL)
+
+        fun spacerKindOf(id: String): ToolbarButton? {
+            for (kind in SPACERS) {
+                if (id == kind.id) return kind
+                val prefix = "${kind.id}:"
+                if (id.startsWith(prefix)) {
+                    val suffix = id.removePrefix(prefix).toIntOrNull()
+                    if (suffix != null && suffix > 0) return kind
+                }
+            }
+            return null
+        }
+
+        fun isSpacerId(id: String): Boolean = spacerKindOf(id) != null
+
+        fun isSpacerBaseId(id: String): Boolean = SPACERS.any { it.id == id }
+
+        fun nextSpacerInstanceId(kind: ToolbarButton, existingIds: Collection<String>): String {
+            val used = existingIds.toSet()
+            var index = 1
+            while ("${kind.id}:$index" in used) index++
+            return "${kind.id}:$index"
+        }
         // 仅在用户还没有保存工具栏偏好时使用，保留已有选择及顺序。
         val DEFAULT_VISIBLE = linkedSetOf(SCHEMA, EMOJI, EDIT, UNDO, REDO, IME_PICKER, CLIPBOARD, HANDWRITING_LOOKUP, VOICE)
 
         /** 菜单默认一页 8 项：只放打字时会临时调整的入口，其余可在编辑排列中加入。 */
         // 字幕不在这份清单里：它是「字幕」插件的按钮，插件装上并启用时才放进菜单（CaptionPlugin）。
-        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, OCR, SOUND, GLASS, INCOGNITO, FULL_SHAPE)
+        val DEFAULT_MENU = listOf(SETTINGS, FLOAT, OCR, SOUND, GLASS, INCOGNITO)
         /** 布局手势开关：每个布局只显示适用的一两个。 */
         val LAYOUT_GESTURES = listOf(GLIDE, T9_FLICK, FOURTEEN_SWIPE, KANA_HINTS, FLICK_DISC)
         /** 开关类入口：菜单中显示开/关状态，工具栏中开启时高亮。 */
-        val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, FULL_SHAPE, TRADITIONAL) + LAYOUT_GESTURES
+        val TOGGLES = setOf(SOUND, FLOATING, GLASS, INCOGNITO, TRADITIONAL) + LAYOUT_GESTURES
 
         val CUSTOMIZABLE = entries.filterNot { it == SYMBOL }
 
@@ -101,7 +125,7 @@ enum class ToolbarButton(
                     LEGACY_QUICK_PHRASE -> CLIPBOARD.id
                     in LEGACY_EDITING -> EDIT.id
                     SYMBOL.id -> EMOJI.id
-                    "auto_full_width" -> FULL_SHAPE.id
+                    "full_shape", "auto_full_width" -> null
                     else -> it
                 }
             }.distinct()

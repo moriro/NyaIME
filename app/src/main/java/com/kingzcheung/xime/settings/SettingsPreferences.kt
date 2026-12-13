@@ -72,10 +72,9 @@ object SettingsPreferences {
 
     /** 数字后输入「。」「，」「、」先上半角 . ,，后续非数字再改回全角；默认开，关掉时原样上屏且按一次退格仍可转半角。 */
     const val KEY_DIGIT_SMART_PUNCTUATION = "digit_smart_punctuation"
-    fun isDigitSmartPunctuationEnabled(context: Context): Boolean =
-        getPrefs(context).getBoolean(KEY_DIGIT_SMART_PUNCTUATION, true)
+    fun isDigitSmartPunctuationEnabled(context: Context): Boolean = false
     fun setDigitSmartPunctuationEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_DIGIT_SMART_PUNCTUATION, enabled).apply()
+        getPrefs(context).edit().putBoolean(KEY_DIGIT_SMART_PUNCTUATION, false).apply()
     }
 
     /**
@@ -324,13 +323,14 @@ object SettingsPreferences {
 
     const val KEY_AUTO_FULL_WIDTH = "auto_full_width"
 
-    fun isAutoFullWidthEnabled(context: Context): Boolean = getPrefs(context).getBoolean(KEY_AUTO_FULL_WIDTH, false)
+    fun isAutoFullWidthEnabled(context: Context): Boolean = false
 
     fun setAutoFullWidthEnabled(context: Context, enabled: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_AUTO_FULL_WIDTH, enabled).apply()
+        getPrefs(context).edit().putBoolean(KEY_AUTO_FULL_WIDTH, false).apply()
     }
 
     const val KEY_NUMBER_PAD_TOP_789 = "number_pad_top_789"
+    const val KEY_ACTIVE_NUMBER_PANEL_ID = "active_number_panel_id"
 
     /**
      * 「数字位置」：数字键盘最上面一排是 1 2 3（默认，和以前一样）还是 7 8 9（同电脑键盘右边的小键盘）。
@@ -339,7 +339,32 @@ object SettingsPreferences {
     fun isNumberPadTop789(context: Context): Boolean = getPrefs(context).getBoolean(KEY_NUMBER_PAD_TOP_789, false)
 
     fun setNumberPadTop789(context: Context, top789: Boolean) {
-        getPrefs(context).edit().putBoolean(KEY_NUMBER_PAD_TOP_789, top789).apply()
+        val prefs = getPrefs(context)
+        val edit = prefs.edit().putBoolean(KEY_NUMBER_PAD_TOP_789, top789)
+        val current = prefs.getString(KEY_ACTIVE_NUMBER_PANEL_ID, null)
+        if (current.isNullOrBlank() || current == NumberPanelLayouts.ID_CLASSIC_123 || current == NumberPanelLayouts.ID_CLASSIC_789) {
+            edit.putString(
+                KEY_ACTIVE_NUMBER_PANEL_ID,
+                if (top789) NumberPanelLayouts.ID_CLASSIC_789 else NumberPanelLayouts.ID_CLASSIC_123,
+            )
+        }
+        edit.apply()
+    }
+
+    /** 当前选用的数字面板 ID（内置预设或自定义面板）；未设置时按 [isNumberPadTop789] 回退。 */
+    fun getActiveNumberPanelId(context: Context): String {
+        val saved = getPrefs(context).getString(KEY_ACTIVE_NUMBER_PANEL_ID, null)
+        if (!saved.isNullOrBlank()) return saved
+        return if (isNumberPadTop789(context)) NumberPanelLayouts.ID_CLASSIC_789 else NumberPanelLayouts.ID_CLASSIC_123
+    }
+
+    fun setActiveNumberPanelId(context: Context, id: String) {
+        val edit = getPrefs(context).edit().putString(KEY_ACTIVE_NUMBER_PANEL_ID, id)
+        when (id) {
+            NumberPanelLayouts.ID_CLASSIC_123 -> edit.putBoolean(KEY_NUMBER_PAD_TOP_789, false)
+            NumberPanelLayouts.ID_CLASSIC_789 -> edit.putBoolean(KEY_NUMBER_PAD_TOP_789, true)
+        }
+        edit.apply()
     }
 
     const val KEY_SPLIT_GAP_PORTRAIT = "split_gap_fraction_portrait"
@@ -435,9 +460,7 @@ object SettingsPreferences {
     fun getMenuButtons(context: Context): List<String> {
         val toolbar = getToolbarButtons(context)
         val bottomRaw = getPrefs(context).getString(KEY_BOTTOM_BUTTONS, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
-        restoreFullShapeMenuItemOnce(context, toolbar)
-        // 悬浮、简繁：放在全角/半角后面（不在菜单里就放在“排列”前），与新装默认菜单同一位置。
-        var after = com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE.id
+        var after = com.kingzcheung.xime.keyboard.ToolbarButton.INCOGNITO.id
         com.kingzcheung.xime.keyboard.QuickActionLayout.MENU_TOGGLES_1031.forEach {
             insertMenuItemOnce(context, toolbar + bottomRaw, it.id, "quick_actions_${it.id}_inserted", after)
             after = it.id
@@ -451,24 +474,6 @@ object SettingsPreferences {
         return com.kingzcheung.xime.keyboard.QuickActionLayout.normalize(toolbar, menu, bottomRaw).menu
     }
 
-    /**
-     * The menu/toolbar merge left 全角／半角 out of the default menu, so saved layouts from that
-     * time hide it. Put it back once, before 排列; a later choice to remove it is kept.
-     */
-    private fun restoreFullShapeMenuItemOnce(context: Context, toolbar: List<String>) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean(KEY_FULL_SHAPE_MENU_RESTORED, false)) return
-        val id = com.kingzcheung.xime.keyboard.ToolbarButton.FULL_SHAPE.id
-        val raw = prefs.getString(KEY_MENU_BUTTONS, null)
-        val editor = prefs.edit().putBoolean(KEY_FULL_SHAPE_MENU_RESTORED, true)
-        if (raw != null && id !in toolbar) {
-            val menu = raw.split(",").filter { it.isNotEmpty() }
-            if (id !in menu) {
-                editor.putString(KEY_MENU_BUTTONS, (menu + id).joinToString(","))
-            }
-        }
-        editor.apply()
-    }
     private const val KEY_FULL_SHAPE_MENU_RESTORED = "quick_actions_full_shape_restored"
 
     /**

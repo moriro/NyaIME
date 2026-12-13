@@ -23,6 +23,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.EmojiEmotions
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.twotone.Abc
 import androidx.compose.material.icons.twotone.AspectRatio
 import androidx.compose.material.icons.twotone.DashboardCustomize
@@ -100,6 +103,10 @@ fun LanguageSettingsContent(
     val profilesModel: com.kingzcheung.xime.viewmodel.SchemaSettingsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val profilesState by profilesModel.uiState.collectAsState()
     var remembered by remember { mutableStateOf(InputModes.rememberedModes(context)) }
+    var numberPanelEditor by remember { mutableStateOf<Pair<NumberPanelLayout, Boolean>?>(null) }
+    NumberPanelLayouts.revision
+    val customNumberPanels = remember(NumberPanelLayouts.revision) { NumberPanelLayouts.loadCustom(context) }
+
     val availableProfiles = InputModes.ordered(
         context,
         profilesState.allSchemas
@@ -471,6 +478,9 @@ fun LanguageSettingsContent(
                     // 3. 数字面板
                     item(key = "number-panel-section") {
                         var autoNumber by remember { mutableStateOf(SettingsPreferences.isAutoNumberKeyboardEnabled(context)) }
+                        val activeNumberPanel = remember(inputPrefs.activeNumberPanelId, customNumberPanels) {
+                            NumberPanelLayouts.resolveActive(context, inputPrefs.activeNumberPanelId)
+                        }
                         SettingsSection(
                             title = "数字面板",
                             searchKey = "数字面板",
@@ -478,6 +488,7 @@ fun LanguageSettingsContent(
                                 autoNumber = true
                                 SettingsPreferences.setAutoNumberKeyboardEnabled(context, true)
                                 SettingsPreferences.setNumberPadTop789(context, false)
+                                SettingsPreferences.setActiveNumberPanelId(context, NumberPanelLayouts.ID_CLASSIC_123)
                                 SettingsPreferences.setNumberRowEnabled(context, false)
                                 SettingsPreferences.setNumberRowFullHeight(context, true)
                                 message = "已重置数字面板设置"
@@ -487,7 +498,81 @@ fun LanguageSettingsContent(
                                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                NumberPanelPreviewCard(top789 = inputPrefs.numberPadTop789)
+                                Text(
+                                    text = "选择数字面板预设或新建自定义数字面板（长按与滑动符号可在按键扩展中配置）。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .settingsSearchAnchor("数字位置")
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .testTag("number-pad-order"),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    NumberPanelLayouts.builtinPresets.forEach { preset ->
+                                        Box(Modifier.testTag("number-panel-card:${preset.id}")) {
+                                            LiveNumberPanelCard(
+                                                panel = preset,
+                                                subtitle = preset.subtitle,
+                                                isSelected = activeNumberPanel.id == preset.id,
+                                                onClick = {
+                                                    SettingsPreferences.setActiveNumberPanelId(context, preset.id)
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                                if (customNumberPanels.isNotEmpty()) {
+                                    HorizontalDivider()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        customNumberPanels.forEach { customPanel ->
+                                            Box(Modifier.testTag("number-panel-card:${customPanel.id}")) {
+                                                LiveNumberPanelCard(
+                                                    panel = customPanel,
+                                                    subtitle = "自定义 · 点按选用",
+                                                    isSelected = activeNumberPanel.id == customPanel.id,
+                                                    onClick = {
+                                                        SettingsPreferences.setActiveNumberPanelId(context, customPanel.id)
+                                                    },
+                                                )
+                                                IconButton(
+                                                    onClick = { numberPanelEditor = customPanel to false },
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(2.dp)
+                                                        .size(28.dp)
+                                                        .testTag("edit-number-panel:${customPanel.id}"),
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.Edit,
+                                                        contentDescription = "编辑${customPanel.name}",
+                                                        modifier = Modifier.size(16.dp),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        numberPanelEditor = NumberPanelLayouts.freshCustom() to true
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth().testTag("new-custom-number-panel"),
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("新建数字面板")
+                                }
+                                HorizontalDivider()
                                 SettingsToggleItem(
                                     icon = Icons.TwoTone.Dialpad,
                                     title = "数字框自动数字面板",
@@ -499,8 +584,6 @@ fun LanguageSettingsContent(
                                     },
                                     searchKey = "数字框自动数字键盘",
                                 )
-                                HorizontalDivider()
-                                NumberPadOrderChoice()
                                 HorizontalDivider()
                                 SettingsItem(
                                     Icons.TwoTone.EmojiSymbols,
@@ -514,6 +597,19 @@ fun LanguageSettingsContent(
                                     },
                                     showArrow = true,
                                     searchKey = "数字键盘左栏符号",
+                                )
+                                HorizontalDivider()
+                                SettingsItem(
+                                    Icons.TwoTone.DashboardCustomize,
+                                    "数字面板按键扩展",
+                                    "配置数字键与字符键的上下左右拂动及长按气泡符号",
+                                    onClick = {
+                                        com.kingzcheung.xime.ui.keyboard.openSideSymbolEditor(
+                                            context,
+                                            com.kingzcheung.xime.ui.keyboard.SideSymbolTarget.NUMBER,
+                                        )
+                                    },
+                                    showArrow = true,
                                 )
                                 HorizontalDivider()
                                 SettingsToggleItem(
@@ -1233,6 +1329,22 @@ fun LanguageSettingsContent(
             }
         }
     }
+
+    numberPanelEditor?.let { (panel, isNew) ->
+        NumberPanelEditorDialog(
+            initialPanel = panel,
+            isNew = isNew,
+            onSaved = { saved ->
+                numberPanelEditor = null
+                message = "已保存并启用「${saved.name}」"
+            },
+            onDeleted = {
+                numberPanelEditor = null
+                message = "已删除自定义数字面板"
+            },
+            onDismiss = { numberPanelEditor = null },
+        )
+    }
 }
 
 @Composable
@@ -1317,74 +1429,86 @@ internal fun languageRows(enabledOrder: List<String>, enabled: Set<InputLanguage
 }
 
 @Composable
-private fun NumberPanelPreviewCard(top789: Boolean) {
-    val p = rememberPreviewPalette()
-    val rows = if (top789) {
-        listOf(listOf("+", "7", "8", "9"), listOf("-", "4", "5", "6"), listOf("*", "1", "2", "3"))
-    } else {
-        listOf(listOf("+", "1", "2", "3"), listOf("-", "4", "5", "6"), listOf("*", "7", "8", "9"))
-    }
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = p.bg,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            rows.forEach { r ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    r.forEachIndexed { idx, label ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(24.dp)
-                                .clip(RoundedCornerShape((p.cornerDp * 0.7f).coerceAtLeast(3f).dp))
-                                .background(if (idx == 0) p.special else p.key),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.keyFontFamily,
-                                color = p.text,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun PreviewSymbolTabStrip(p: PreviewPalette) {
-    val tabs = listOf("常用", "中文", "英文", "数学")
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(26.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        tabs.forEachIndexed { idx, label ->
-            val selected = idx == 0
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(p.text.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Schedule,
+                contentDescription = null,
+                tint = p.text,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.EmojiEmotions,
+                contentDescription = null,
+                tint = p.text.copy(alpha = 0.65f),
+                modifier = Modifier.size(12.dp),
+            )
+        }
+        listOf("^_^", "En", "Σ", "中").forEach { label ->
             Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) p.accent.copy(alpha = 0.18f) else p.key.copy(alpha = 0.65f))
-                    .then(
-                        if (selected) Modifier.border(1.dp, p.accent.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                        else Modifier,
-                    ),
+                modifier = Modifier.padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    label,
+                    text = label,
                     fontSize = 10.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) p.accent else p.text.copy(alpha = 0.75f),
+                    color = p.text.copy(alpha = 0.65f),
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            modifier = Modifier
+                .height(20.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(p.text.copy(alpha = 0.09f))
+                .padding(horizontal = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = p.text.copy(alpha = 0.72f),
+                modifier = Modifier.size(10.dp),
+            )
+            Text(
+                text = "搜索",
+                fontSize = 9.sp,
+                color = p.text.copy(alpha = 0.65f),
+                maxLines = 1,
+            )
+        }
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Settings,
+                contentDescription = null,
+                tint = p.text.copy(alpha = 0.72f),
+                modifier = Modifier.size(12.dp),
+            )
         }
     }
 }
@@ -1394,15 +1518,21 @@ private fun SymbolPanelPreviewCard(
     tabAtBottom: Boolean = false,
 ) {
     val p = rememberPreviewPalette()
+    val keyShape = RoundedCornerShape((p.cornerDp * 0.55f).coerceAtLeast(3f).dp)
+    val accentFg = accentForegroundFor(p.accent)
     val samples = listOf(
         "。" to true,
         "，" to true,
         "！" to true,
         "？" to true,
-        "@" to false,
-        "—" to true,
-        "…" to false,
-        "¥" to true,
+        "、" to false,
+        "；" to false,
+        "：" to false,
+        "“”" to true,
+        "（）" to true,
+        "《》" to true,
+        "【】" to true,
+        "—" to false,
     )
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -1410,41 +1540,143 @@ private fun SymbolPanelPreviewCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            // 顶部拖动手柄指示条（同 UnifiedSymbolKeyboardLayout）
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .width(28.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(p.text.copy(alpha = 0.22f)),
+                )
+            }
+
             if (!tabAtBottom) PreviewSymbolTabStrip(p)
-            samples.chunked(4).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { (item, hasVariants) ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(30.dp)
-                                .clip(RoundedCornerShape((p.cornerDp * 0.7f).coerceAtLeast(3f).dp))
-                                .background(p.key),
-                            contentAlignment = Alignment.Center,
+
+            // 符号区（分节标题 + 6 列网格 + 右侧滚动条轨道）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = "符号",
+                        fontSize = 9.sp,
+                        color = p.text.copy(alpha = 0.52f),
+                        maxLines = 1,
+                    )
+                    samples.chunked(6).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            Text(
-                                item,
-                                fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
-                                fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.keyFontFamily,
-                                color = p.text,
-                            )
-                            if (hasVariants) {
+                            row.forEach { (item, hasVariants) ->
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(4.dp)
-                                        .size(3.dp)
-                                        .clip(CircleShape)
-                                        .background(p.text.copy(alpha = 0.3f)),
-                                )
+                                        .weight(1f)
+                                        .height(24.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = item,
+                                        fontSize = 11.sp,
+                                        textAlign = TextAlign.Center,
+                                        fontFamily = com.kingzcheung.xime.ui.keyboard.AppFonts.keyFontFamily,
+                                        color = p.text,
+                                        maxLines = 1,
+                                    )
+                                    if (hasVariants) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(2.dp)
+                                                .size(2.5.dp)
+                                                .clip(CircleShape)
+                                                .background(p.text.copy(alpha = 0.35f)),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                // 右侧滚动条提示
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .padding(vertical = 4.dp)
+                        .clip(CircleShape)
+                        .background(p.text.copy(alpha = 0.10f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(20.dp)
+                            .clip(CircleShape)
+                            .background(p.text.copy(alpha = 0.35f)),
+                    )
+                }
             }
+
             if (tabAtBottom) PreviewSymbolTabStrip(p)
+
+            // 底部功能栏：返回 / 123 / , / 空格 / . / ⌫ / ↵
+            val bottomKeys = listOf(
+                Triple("返回", 1.25f, true),
+                Triple("123", 1.1f, true),
+                Triple(",", 0.85f, false),
+                Triple("␣", 2.7f, false),
+                Triple(".", 0.85f, false),
+                Triple("⌫", 1.15f, true),
+                Triple("↵", 1.35f, true),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                bottomKeys.forEach { (label, weightVal, isFn) ->
+                    val isEnter = label == "↵"
+                    Box(
+                        modifier = Modifier
+                            .weight(weightVal)
+                            .height(22.dp)
+                            .clip(keyShape)
+                            .background(
+                                when {
+                                    isEnter -> p.accent
+                                    isFn -> p.special
+                                    else -> p.key
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PreviewKeyCapContent(
+                            label = label,
+                            fg = when {
+                                isEnter -> accentFg
+                                label == "␣" -> p.text.copy(alpha = 0.78f)
+                                else -> p.text
+                            },
+                            iconSize = 11.dp,
+                            fontSizeSp = 8.5f,
+                            useSpaceIcon = true,
+                        )
+                    }
+                }
+            }
         }
     }
 }

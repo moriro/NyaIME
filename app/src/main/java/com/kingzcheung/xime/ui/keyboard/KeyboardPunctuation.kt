@@ -46,8 +46,21 @@ internal fun isFullWidthCodePoint(cp: Int): Boolean =
         cp == '…'.code ||
         cp == '·'.code
 
-/** 当开启长度限制时，将角标文本截断为至多 1 个全角字符或 2 个半角字符（按 2 半角宽度上限）。 */
-internal fun formatCornerBadgeLabel(text: String, limitWidth: Boolean): String {
+/** 当角标仅选中正上/正下（上下显示）时，允许显示至多 3 个全角字符（6 半角单位）；其余情况至多 1 个全角 / 2 个半角字符。 */
+internal fun isVerticalOnlyBadgePositions(positions: Set<SymbolBadgePosition>): Boolean =
+    positions.isNotEmpty() && positions.all {
+        it == SymbolBadgePosition.TOP_CENTER || it == SymbolBadgePosition.BOTTOM_CENTER
+    }
+
+internal fun cornerBadgeMaxHalfWidthUnits(positions: Set<SymbolBadgePosition>): Int =
+    if (isVerticalOnlyBadgePositions(positions)) 6 else 2
+
+/** 当开启长度限制时，将角标文本截断为不超过 [maxHalfWidthUnits] 个半角宽度的字符。 */
+internal fun formatCornerBadgeLabel(
+    text: String,
+    limitWidth: Boolean,
+    maxHalfWidthUnits: Int = 2,
+): String {
     if (!limitWidth || text.isEmpty()) return text
     val out = StringBuilder(text.length)
     var width = 0
@@ -56,7 +69,7 @@ internal fun formatCornerBadgeLabel(text: String, limitWidth: Boolean): String {
         val cp = text.codePointAt(i)
         val charCount = Character.charCount(cp)
         val cpWidth = if (isFullWidthCodePoint(cp)) 2 else 1
-        if (width + cpWidth > 2) break
+        if (width + cpWidth > maxHalfWidthUnits) break
         out.appendCodePoint(cp)
         width += cpWidth
         i += charCount

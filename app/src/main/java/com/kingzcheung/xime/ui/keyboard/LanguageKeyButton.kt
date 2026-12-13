@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionOnScreen
@@ -101,14 +102,18 @@ internal fun languageMenuSelection(
     scrollOffset: Int,
     rowHeight: Float,
     previousSelection: String? = null,
+    horizontalSlopPx: Float = 0f,
 ): String? {
     if (schemas.isEmpty() || rowHeight <= 0f || !rowHeight.isFinite() ||
         viewport.width <= 0f || viewport.height <= 0f ||
         !pointer.x.isFinite() || !pointer.y.isFinite()) return null
     val previous = previousSelection?.takeIf { id -> schemas.any { it.schemaId == id } }
-    // 尚未进入菜单时，原地松手仍只是关闭菜单。选中过后越界不能退回当前语言。
-    if (!viewport.contains(pointer) && previous == null) return null
-    if (pointer.x < viewport.left || pointer.x >= viewport.right) return previous
+    val slop = horizontalSlopPx.coerceAtLeast(0f)
+    val inHorizontalRange = pointer.x >= viewport.left - slop && pointer.x < viewport.right + slop
+    val inVerticalRange = pointer.y >= viewport.top && pointer.y < viewport.bottom
+    // 尚未进入菜单时，原地松手仍只是关闭菜单（保留水平容差，斜向滑入气泡也能稳定选中）；选中过后越界不退回。
+    if ((!inHorizontalRange || !inVerticalRange) && previous == null) return null
+    if (!inHorizontalRange) return previous
     val y = pointer.y.coerceIn(viewport.top, Math.nextDown(viewport.bottom))
     val index = ((y - viewport.top + scrollOffset.coerceAtLeast(0)) / rowHeight).toInt()
         .coerceIn(0, schemas.lastIndex)
@@ -157,6 +162,7 @@ fun LanguageKeyButton(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val suppressCursorMove = LocalSuppressCursorMove.current
+    var keyCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var keyWindowBounds by remember { mutableStateOf(Rect.Zero) }
     var keyScreenPosition by remember { mutableStateOf(Offset.Zero) }
     var menuSchemas by remember { mutableStateOf<List<SchemaInfo>>(emptyList()) }
@@ -171,6 +177,7 @@ fun LanguageKeyButton(
     var edgeScrollArmed by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     val density = LocalDensity.current
+    val horizontalSlopPx = with(density) { 28.dp.toPx() }
     val panelBounds = LocalLanguageMenuPanel.current
     val fallbackBounds = Rect(0f, 0f, view.width.toFloat(), view.height.toFloat())
     // 语言多时菜单往上长出键盘，最高到状态栏下沿（键盘窗口比键盘高，上面是透明的）。
@@ -182,6 +189,8 @@ fun LanguageKeyButton(
     // 下面的按键手势只在 hasMenu 变化时重建：直接用 rowHeight 会停在菜单还没打开时（0 种语言）算的行高。
     // 语言多、键上方放不下时菜单把行高压低，手指越往下滑，命中的行就差得越多（GitHub #40：差半行）。
     val currentRowHeight by rememberUpdatedState(rowHeight)
+    val currentViewport by rememberUpdatedState(viewport)
+    val currentMenuSchemas by rememberUpdatedState(menuSchemas)
     val edgeSize = with(density) { 20.dp.toPx() }
     val scrollStep = with(density) { 8.dp.toPx() }
 
@@ -189,10 +198,19 @@ fun LanguageKeyButton(
         if (menuOpen) scroll.scrollTo(languageMenuInitialScroll(menuGeometry,
             menuSchemas.indexOfFirst { it.schemaId == actions.currentInputModeId }, density.density))
     }
+    LaunchedEffect(menuOpen, viewport) {
+        if (menuOpen && viewport.width > 0f && viewport.height > 0f &&
+            pointer.x.isFinite() && pointer.y.isFinite()
+        ) {
+            selectedId = languageMenuSelection(
+                menuSchemas, pointer, viewport, scroll.value, currentRowHeight, selectedId, horizontalSlopPx,
+            )
+        }
+    }
     // 仅在手指进入边缘时滚动；新菜单不继承上次手势的位置。
     LaunchedEffect(menuOpen, pointer, viewport) {
         if (!menuOpen || selectedId == null || !pointer.x.isFinite() || !pointer.y.isFinite() ||
-            pointer.x < viewport.left || pointer.x >= viewport.right) return@LaunchedEffect
+            pointer.x < viewport.left - horizontalSlopPx || pointer.x >= viewport.right + horizontalSlopPx) return@LaunchedEffect
         if (!edgeScrollArmed) {
             if (pointer.y >= viewport.top + edgeSize && pointer.y <= viewport.bottom - edgeSize) edgeScrollArmed = true
             return@LaunchedEffect
@@ -204,7 +222,7 @@ fun LanguageKeyButton(
         }
         while (menuOpen) {
             if (scroll.scrollBy(delta) == 0f) break
-            selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, rowHeight, selectedId)
+            selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, rowHeight, selectedId, horizontalSlopPx)
             delay(30L)
         }
     }
@@ -262,6 +280,7 @@ fun LanguageKeyButton(
     Box(
         modifier.fillMaxWidth().fillMaxHeight()
             .onGloballyPositioned {
+                keyCoords = it
                 keyWindowBounds = it.boundsInWindow()
                 keyScreenPosition = it.positionOnScreen()
             }
@@ -306,10 +325,21 @@ fun LanguageKeyButton(
                                 if (!change.pressed) break
                             } else if (menuOpen) {
                                 change.consume()
-                                pointer = keyScreenPosition + change.position
-                                selectedId = languageMenuSelection(menuSchemas, pointer, viewport, scroll.value, currentRowHeight, selectedId)
+                                val livePointer = keyCoords?.takeIf { it.isAttached }?.localToScreen(change.position)
+                                    ?: (keyScreenPosition + change.position)
+                                pointer = livePointer
+                                val resolved = languageMenuSelection(
+                                    currentMenuSchemas,
+                                    livePointer,
+                                    currentViewport,
+                                    scroll.value,
+                                    currentRowHeight,
+                                    selectedId,
+                                    horizontalSlopPx,
+                                )
+                                selectedId = resolved
                                 if (!change.pressed) {
-                                    chosenId = selectedId
+                                    chosenId = resolved
                                     // 菜单弹出后还没滑进列表就松手：菜单留着，再点一项选择（用户 10-24 定）。
                                     keepOpen = chosenId == null
                                     break
