@@ -1254,7 +1254,7 @@ private fun UnifiedSymbolBottomBar(
             }
         }
 
-        val longPressMs = prefs.symbolPanelLongPressMs.toLong()
+        val longPressMs = prefs.symbolLongPressMs
         val longPressHandler = LocalSymbolLongPressHandler.current
 
         if (showComma) {
@@ -2156,7 +2156,7 @@ private fun BorderlessSymbolCell(
 ) {
     val hasVariants = variants.size > 1
     val adjustedFontSize = if (label.length >= 3) 13.sp else fontSize
-    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     val handler = LocalSymbolLongPressHandler.current
     val cellMod = if (hasVariants && handler != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -2204,7 +2204,7 @@ private fun BorderlessEmojiCell(
     val variants = remember(emoji, hasVariants) {
         if (hasVariants) UnifiedSymbolCatalog.variantsFor(emoji) else emptyList()
     }
-    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     val handler = LocalSymbolLongPressHandler.current
     val cellMod = if (variants.size > 1 && handler != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -2253,7 +2253,7 @@ private fun WideSymbolChip(
         text.length <= 12 -> 10.sp
         else -> 9.sp
     }
-    val longPressMs = LocalKeyboardInputPreferences.current.symbolPanelLongPressMs.toLong()
+    val longPressMs = LocalKeyboardInputPreferences.current.symbolLongPressMs
     val handler = LocalSymbolLongPressHandler.current
     val cellMod = if (hasVariants && handler != null) {
         val cellCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -2430,57 +2430,6 @@ private fun SymbolPanelSettingsOverlay(
                     onClick = onToggleRememberExpandedHeight,
                     modifier = Modifier.weight(1f),
                 )
-            }
-
-            // 独立调节符号面板长按气泡时长（避免与左右滑切换标签冲突）
-            run {
-                val ctx = LocalContext.current
-                val prefs = LocalKeyboardInputPreferences.current
-                val currentMs = prefs.symbolPanelLongPressMs
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.text.copy(alpha = 0.06f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = "长按气泡时长：${currentMs}ms",
-                        color = colors.text,
-                        fontSize = 12.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "－",
-                        color = if (currentMs > 200) accentColor else colors.text.copy(alpha = 0.3f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = currentMs > 200) {
-                                KeyboardInputPreferences.read(ctx)
-                                    .copy(symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(currentMs - 50))
-                                    .save(ctx)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                    Text(
-                        text = "＋",
-                        color = if (currentMs < 1000) accentColor else colors.text.copy(alpha = 0.3f),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = currentMs < 1000) {
-                                KeyboardInputPreferences.read(ctx)
-                                    .copy(symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(currentMs + 50))
-                                    .save(ctx)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
             }
         }
     }

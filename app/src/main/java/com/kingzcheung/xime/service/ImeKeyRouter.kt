@@ -2078,8 +2078,10 @@ internal class ImeKeyRouter(private val service: XimeInputMethodService) {
                 "mode_change" -> {
                 }
                 "ime_switch" -> {
-                    // 语言键点按直接切换至上一使用语言；仅显式指定 CURRENT_ENGLISH 时做乐观 ASCII 预览。
-                    if (languageSwitchMode == com.kingzcheung.xime.settings.LanguageSwitchMode.CURRENT_ENGLISH) {
+                    // 语言键点按直接切换至上一使用语言；仅显式指定 CURRENT_ENGLISH（且未启用多策略）时做乐观 ASCII 预览。
+                    if (languageSwitchMode == com.kingzcheung.xime.settings.LanguageSwitchMode.CURRENT_ENGLISH &&
+                        !com.kingzcheung.xime.settings.InputStrategyStore.hasExplicitStrategies(service)
+                    ) {
                         val state = service.uiState.value
                         val schemaId = service.rimeEngine.getCurrentSchema()
                         val nativeLanguageEnabled = com.kingzcheung.xime.settings.InputModes.languageOf(

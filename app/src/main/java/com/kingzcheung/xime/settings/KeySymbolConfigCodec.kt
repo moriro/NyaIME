@@ -97,7 +97,14 @@ internal object KeySymbolConfigCodec {
         return actionByLowerToken[token.lowercase(Locale.ROOT)]?.actionId
     }
 
+    private val actionDisplayLabels: Set<String> by lazy {
+        actionEscapes.map { it.label }.toSet()
+    }
+
     fun isActionToken(token: String?): Boolean = actionIdOf(token) != null
+
+    fun isActionDisplayLabel(label: String?): Boolean =
+        !label.isNullOrEmpty() && label in actionDisplayLabels
 
     /** 解析单个按键的配置值，强制按未转义的 `;` 分隔（允许空串占位，表示该方向不设符号）。 */
     fun parseValue(raw: String): List<String> {

@@ -1,0 +1,13 @@
+@name="Stroke"
+@version="1.0.261213"
+@name_lang_en="Stroke"
+@name_lang_zh="笔画面板"
+@name_lang_zh_tw="筆畫面板"
+
+id: stroke
+kind: STROKE_KEYPAD
+semicolon: false
+keycap_style: stroke
+rows:
+  - [一, 丨, 丿]
+  - [丶, 乛, ＊]

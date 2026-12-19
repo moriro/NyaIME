@@ -109,7 +109,7 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                     val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawLabel)
                     val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
                     val shownLabel = punctuationKeyLabel(label)
-                    val showBox = boxFullWidth && item != KanaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
+                    val showBox = boxFullWidth && !isAction && item != KanaFlickDirection.TAP && shouldWrapFullWidthBox(rawLabel, shownLabel)
                     val fadeLong = !isAction && item != KanaFlickDirection.TAP && shownLabel.length > 3
                     val useCircleSlot = item == KanaFlickDirection.TAP || shownLabel.codePointCount(0, shownLabel.length) <= 1
                     val slotWidthDp = if (useCircleSlot) 32f * scale else 44f * scale
@@ -124,7 +124,7 @@ internal fun DirectionDiscPreview(labels: Map<KanaFlickDirection, String>, direc
                         (slotWidthDp - 4f).coerceAtLeast(18f), (slotHeightDp - 4f).coerceAtLeast(16f),
                         density.fontScale, scaleOverride = 1f)
                     val slotShape = if (useCircleSlot) CircleShape else RoundedCornerShape((slotHeightDp / 2f).dp)
-                    val boxSideDp = (minOf(slotWidthDp, slotHeightDp) - 6f).coerceAtLeast(14f).dp
+                    val boxSideDp = ((minOf(slotWidthDp, slotHeightDp) - 6f).takeIf { it.isFinite() } ?: 18f).coerceAtLeast(14f).dp
                     Box(Modifier.align(kanaDirectionAlignment(item)).size(width = slotWidthDp.dp, height = slotHeightDp.dp)
                         .testTag("$tagPrefix-preview-choice:${item.name}").semantics { this.selected = selected }
                         .background(foreground.copy(alpha = .2f * emphasis), slotShape),
@@ -212,7 +212,7 @@ internal fun DirectionDiscPreview8(
                     val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawLabel)
                     val label = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawLabel)
                     val shownLabel = punctuationKeyLabel(label)
-                    val showBox = boxFullWidth && item != OctaFlickDirection.TAP && isFullWidthDisplayChar(shownLabel)
+                    val showBox = boxFullWidth && !isAction && item != OctaFlickDirection.TAP && shouldWrapFullWidthBox(rawLabel, shownLabel)
                     val fadeLong = !isAction && item != OctaFlickDirection.TAP && shownLabel.length > 3
                     val angleDeg = when (item) {
                         OctaFlickDirection.TAP -> null
@@ -239,7 +239,7 @@ internal fun DirectionDiscPreview8(
                     val sizeSp = KeyboardKeyMetrics.labelSizeSp(measureText, requestedSp,
                         (slotW - 4f).coerceAtLeast(16f), (slotH - 2f).coerceAtLeast(14f), density.fontScale, scaleOverride = 1f)
                     val slotShape = if (useCircleSlot) CircleShape else RoundedCornerShape((slotH / 2f).dp)
-                    val boxSideDp = (minOf(slotW, slotH) - 6f).coerceAtLeast(14f).dp
+                    val boxSideDp = ((minOf(slotW, slotH) - 6f).takeIf { it.isFinite() } ?: 18f).coerceAtLeast(14f).dp
                     Box(
                         Modifier
                             .offset(x = offsetX, y = offsetY)

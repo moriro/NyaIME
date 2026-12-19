@@ -478,11 +478,22 @@ internal class ImeSessionController(private val service: XimeInputMethodService)
             val name = SchemaManager.getSchemaDisplayName(context, currentSchemaId)
 
             val schemas = SchemaManager.keyboardMenuSchemas(context)
+            val activeStrategy = if (com.kingzcheung.xime.settings.InputStrategyStore.hasExplicitStrategies(context)) {
+                val id = service.uiState.value.activeStrategyId
+                    ?: com.kingzcheung.xime.settings.InputStrategyStore.getActiveStrategyId(context)
+                if (id != null) {
+                    com.kingzcheung.xime.settings.InputStrategyStore.loadAll(context, schemas)
+                        .firstOrNull { it.id == id }
+                } else null
+            } else null
 
             withContext(Dispatchers.Main) {
                 if (revision != schemaRefreshRevision.get()) return@withContext
+                val displayName = activeStrategy?.displayLabel(context, availableSchemas = schemas)
+                    ?: name
+                    ?: currentSchemaId
                 service.uiState.value = service.uiState.value.copy(
-                    schemaName = name ?: currentSchemaId,
+                    schemaName = displayName,
                     currentSchemaId = currentSchemaId,
                     schemas = schemas
                 )

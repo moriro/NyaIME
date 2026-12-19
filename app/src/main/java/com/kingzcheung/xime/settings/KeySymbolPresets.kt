@@ -514,4 +514,30 @@ m = ?
     )
 
     fun byId(id: String): Preset? = all.firstOrNull { it.id == id }
+
+    fun allWithUserPresets(context: android.content.Context, rootDir: java.io.File = context.filesDir): List<Preset> {
+        val byId = LinkedHashMap<String, Preset>()
+        all.forEach { byId[it.id] = it }
+        val entries = NyaimeConfigDirs.listMergedEntries(
+            context = context,
+            rootDir = rootDir,
+            category = ConfigCategory.KEY_EXTS,
+            extensions = setOf(".txt", ".yaml", ".yml"),
+        )
+        for (entry in entries) {
+            if (!entry.isUserOverride) continue
+            val doc = AnnotatedYamlHeader.parse(entry.content)
+            val baseName = entry.fileName.substringBeforeLast('.')
+            val id = "user_${baseName.lowercase().replace(Regex("[^a-z0-9_]+"), "_")}"
+            val displayName = doc.metadata.resolveDisplayName(fallback = baseName)
+            byId[id] = Preset(
+                id = id,
+                name = displayName,
+                description = doc.metadata.extra["description"] ?: "用户按键扩展 (${entry.fileName})",
+                code = doc.body.ifBlank { entry.content },
+                fourWay = doc.metadata.extra["four_way"]?.equals("false", ignoreCase = true) != true,
+            )
+        }
+        return byId.values.toList()
+    }
 }

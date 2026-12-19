@@ -1,0 +1,14 @@
+@name="26Key"
+@version="1.0.261213"
+@name_lang_en="26 Key"
+@name_lang_zh="26键"
+@name_lang_zh_tw="26鍵"
+
+id: 26key
+kind: ALPHABETIC
+semicolon: false
+keycap_style: default
+rows:
+  - [q, w, e, r, t, y, u, i, o, p]
+  - [a, s, d, f, g, h, j, k, l]
+  - [z, x, c, v, b, n, m]

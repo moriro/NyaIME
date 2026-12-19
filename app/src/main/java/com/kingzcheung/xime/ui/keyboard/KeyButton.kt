@@ -310,9 +310,14 @@ fun KeyButton(
                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
                         fontFamily = keyLabelFontFamily
                     )
-                    SymbolBadgeStyle.CONTENT -> {
+                    SymbolBadgeStyle.CONTENT, SymbolBadgeStyle.CUSTOM -> {
                         val badgeMaxUnits = cornerBadgeMaxHalfWidthUnits(keyInputPrefs.symbolBadgePositions)
-                        val shown = formatCornerBadgeLabel(punctuationKeyLabel(displayText), keyInputPrefs.cornerBadgeLimitWidth, badgeMaxUnits)
+                        val rawSource = if (keyInputPrefs.symbolBadgeStyle == SymbolBadgeStyle.CUSTOM && keyInputPrefs.customCornerBadgeText.isNotEmpty()) {
+                            keyInputPrefs.customCornerBadgeText
+                        } else {
+                            punctuationKeyLabel(displayText)
+                        }
+                        val shown = formatCornerBadgeLabel(rawSource, keyInputPrefs.cornerBadgeLimitWidth, badgeMaxUnits)
                         if (shown.isNotEmpty()) Text(
                             text = shown,
                             color = cornerColor.copy(alpha = cornerColor.alpha * cornerStyleSpec.alpha),
@@ -503,7 +508,7 @@ fun SwipeableKeyButton(
     val tapOrCtrl: () -> Unit = {
         val letters = letterGroup ?: text
         val pick = ctrlShortcutLetter?.toString()
-            ?: if (pairedLetterKeys && letters.length == 2 && ctrlTargets?.ctrl == true)
+            ?: if (pairedLetterKeys && letters.length == 2 && (ctrlTargets?.ctrl == true || ctrlTargets?.alt == true))
             letters[if (ctrlTapFraction[0] < 0.5f) 0 else 1].toString() else letters
         if (ctrlTargets?.ctrlTap(pick) != true) onClick()
     }
@@ -751,7 +756,7 @@ fun SwipeableKeyButton(
             leftSymbol = swipeLeftText?.takeIf { it.isNotEmpty() },
             rightSymbol = swipeRightText?.takeIf { it.isNotEmpty() })
     }.let {
-        if (followSymbolSwipeDirection && !anyWheelActive) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
+        if (followSymbolSwipeDirection) it.withSymbolSwipeDirection(inputPreferences.effectiveSymbolSwipeReversed) else it
     }
     val bindings = if (inputActions.englishLetters) inputPreferences.englishLetterSwipes else inputPreferences.chineseLetterSwipes
     val effectiveActions = if (bindings.isEmpty() || letterSwipeLayout ||
@@ -806,10 +811,10 @@ fun SwipeableKeyButton(
             if (!longPressShown) onSwipeStateChange?.invoke(SwipeState(), liveBounds.current(buttonBounds, "key $text"))
         }
     }
-    val octaLabels: Map<OctaFlickDirection, String>? = if (!octaFlickActive || octaChoicesMap.isEmpty()) null else remember(text, octaChoicesMap) {
+    val octaLabels: Map<OctaFlickDirection, String>? = if (!octaFlickActive || gestureActions.octaChoices.isEmpty()) null else remember(text, gestureActions.octaChoices) {
         buildMap<OctaFlickDirection, String> {
             put(OctaFlickDirection.TAP, text)
-            for ((dir, pair) in octaChoicesMap) {
+            for ((dir, pair) in gestureActions.octaChoices) {
                 if (pair.first.isNotEmpty()) put(dir, pair.first)
             }
         }
@@ -1166,14 +1171,15 @@ fun SwipeableKeyButton(
                             modifier = Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 5.dp),
                             fontFamily = keyLabelFontFamily
                         )
-                        SymbolBadgeStyle.CONTENT -> {
+                        SymbolBadgeStyle.CONTENT, SymbolBadgeStyle.CUSTOM -> {
                             val rawUp = (swipeUpKeyLabel ?: swipeText).orEmpty()
                             val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawUp)
-                            val shown = formatCornerBadgeLabel(punctuationKeyLabel(upCornerLabel), limitBadgeWidth, badgeMaxUnits)
+                            val customText = if (badgeStyle == SymbolBadgeStyle.CUSTOM && inputPreferences.customCornerBadgeText.isNotEmpty()) inputPreferences.customCornerBadgeText else null
+                            val shown = formatCornerBadgeLabel(customText ?: punctuationKeyLabel(upCornerLabel), limitBadgeWidth, badgeMaxUnits)
                             if (shown.isNotEmpty()) {
                                 val fadeLong = !isAction && shown.length > 3
-                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                                val boxSideDp = (scaledSwipeFontSize.value * 1.32f).coerceIn(10f, 16f).dp
+                                val wrapBox = boxFullWidth && shouldWrapFullWidthBox(rawUp, shown)
+                                val boxSideDp = ((scaledSwipeFontSize.value * 1.32f).takeIf { it.isFinite() } ?: 12f).coerceIn(10f, 16f).dp
                                 val outerAlignMod = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(top = 2.dp, end = 5.dp)
@@ -1243,14 +1249,15 @@ fun SwipeableKeyButton(
                             modifier = Modifier.align(Alignment.BottomStart).padding(start = 5.dp, bottom = 2.dp),
                             fontFamily = keyLabelFontFamily
                         )
-                        SymbolBadgeStyle.CONTENT -> {
+                        SymbolBadgeStyle.CONTENT, SymbolBadgeStyle.CUSTOM -> {
                             val rawDown = swipeDownKeyLabel.orEmpty()
                             val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawDown)
-                            val shown = formatCornerBadgeLabel(punctuationKeyLabel(downCornerLabel), limitBadgeWidth, badgeMaxUnits)
+                            val customText = if (badgeStyle == SymbolBadgeStyle.CUSTOM && inputPreferences.customCornerBadgeText.isNotEmpty()) inputPreferences.customCornerBadgeText else null
+                            val shown = formatCornerBadgeLabel(customText ?: punctuationKeyLabel(downCornerLabel), limitBadgeWidth, badgeMaxUnits)
                             if (shown.isNotEmpty()) {
                                 val fadeLong = !isAction && shown.length > 3
-                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                                val boxSideDp = (scaledSwipeFontSize.value * 1.32f).coerceIn(10f, 16f).dp
+                                val wrapBox = boxFullWidth && shouldWrapFullWidthBox(rawDown, shown)
+                                val boxSideDp = ((scaledSwipeFontSize.value * 1.32f).takeIf { it.isFinite() } ?: 12f).coerceIn(10f, 16f).dp
                                 val outerAlignMod = Modifier
                                     .align(Alignment.BottomStart)
                                     .padding(start = 5.dp, bottom = 2.dp)
@@ -1377,10 +1384,11 @@ fun SwipeableKeyButton(
                                 modifier = Modifier.align(align).padding(horizontal = 2.dp, vertical = 1.dp),
                                 fontFamily = keyLabelFontFamily
                             )
-                            SymbolBadgeStyle.CONTENT -> {
+                            SymbolBadgeStyle.CONTENT, SymbolBadgeStyle.CUSTOM -> {
                                 val isAction = com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawToken)
-                                val rawDisplay = com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawToken)
-                                val shown = formatCornerBadgeLabel(punctuationKeyLabel(rawDisplay), limitBadgeWidth, badgeMaxUnits)
+                                val customText = if (badgeStyle == SymbolBadgeStyle.CUSTOM && inputPreferences.customCornerBadgeText.isNotEmpty()) inputPreferences.customCornerBadgeText else null
+                                val rawDisplay = customText ?: com.kingzcheung.xime.settings.KeySymbolConfigCodec.displayLabel(rawToken)
+                                val shown = formatCornerBadgeLabel(if (customText != null) rawDisplay else punctuationKeyLabel(rawDisplay), limitBadgeWidth, badgeMaxUnits)
                                 if (shown.isEmpty()) return@forEach
                                 val verticalOnly = isVerticalOnlyBadgePositions(selectedPositions)
                                 val isVerticalCenter = align == Alignment.TopCenter || align == Alignment.BottomCenter
@@ -1400,8 +1408,8 @@ fun SwipeableKeyButton(
                                     density.fontScale,
                                     scaleOverride = 1f,
                                 ).coerceAtLeast(5.2f).sp
-                                val wrapBox = boxFullWidth && isFullWidthDisplayChar(shown)
-                                val boxSideDp = (fittedSp.value * 1.32f).coerceIn(9f, 15f).dp
+                                val wrapBox = boxFullWidth && !isAction && shouldWrapFullWidthBox(rawToken, shown)
+                                val boxSideDp = ((fittedSp.value * 1.32f).takeIf { it.isFinite() } ?: 11f).coerceIn(9f, 15f).dp
                                 val outerMod = Modifier
                                     .align(align)
                                     .padding(horizontal = 2.dp, vertical = 1.dp)

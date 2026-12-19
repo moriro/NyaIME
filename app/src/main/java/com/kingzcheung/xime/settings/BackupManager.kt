@@ -11,6 +11,21 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+enum class BackupCategory(val id: String, val label: String) {
+    SETTINGS("settings", "设置配置"),
+    PANELS_SCHEMES("panels_schemes", "面板/方案"),
+    KEY_EXTENSIONS("key_extensions", "扩展字符"),
+    DICTIONARIES("dictionaries", "词库"),
+    LEARNING_DATA("learning_data", "学习词库"),
+    CLIPBOARD("clipboard", "剪贴板"),
+    ;
+
+    companion object {
+        val DEFAULT_EXPORT: Set<BackupCategory> = setOf(SETTINGS)
+        val FULL_LEGACY: Set<BackupCategory> = setOf(SETTINGS, PANELS_SCHEMES, KEY_EXTENSIONS, DICTIONARIES, CLIPBOARD)
+    }
+}
+
 /**
  * 本地备份与恢复：备份包只写到用户用系统文件选择器选定的位置，不经过插件或服务器。
  *
@@ -68,7 +83,7 @@ object BackupManager {
 
     private const val MAX_ARCHIVE_BYTES = 256L * 1024 * 1024
 
-    private val BACKUP_SUBDIRS = setOf("learning-profiles", "handwriting_templates", "handwriting_training")
+    private val BACKUP_SUBDIRS = setOf("learning-profiles", "handwriting_templates", "handwriting_training", "user_config", "user_dic")
 
     private val HANDWRITING_FILES = setOf(
         "handwriting_templates/latin.json", "handwriting_templates/kana_och.json", "handwriting_training/samples.jsonl")
@@ -77,6 +92,8 @@ object BackupManager {
     internal fun isFilesEntry(relative: String, personal: Boolean): Boolean = when {
         relative == "custom-keyboard-layouts.json" -> true
         relative == DoublePinyinSchemes.FILE -> true
+        relative.startsWith("user_config/") -> true
+        relative.startsWith("user_dic/") -> true
         relative == "user_ngram_cache.json" -> personal
         relative.startsWith("learning-profiles/") && relative.endsWith(".json") &&
             relative.count { it == '/' } == 1 -> personal
@@ -162,27 +179,86 @@ object BackupManager {
             (relative.startsWith("user_") && !relative.startsWith("user_cyime_cells_") && relative.endsWith(".dict.yaml"))
     }
 
-    /** 列出本地备份要写入的文件：条目名 → 源文件（纯 JVM，便于单测）。 */
-    internal fun localBackupFiles(filesDir: File, includePersonal: Boolean): List<Pair<String, File>> {
+    /** 按类别列出备份要写入的文件：条目名 → 源文件（纯 JVM，便于单测）。 */
+    internal fun localBackupFiles(filesDir: File, categories: Set<BackupCategory>): List<Pair<String, File>> {
         val result = mutableListOf<Pair<String, File>>()
         val rimeDir = File(filesDir, "rime")
         rimeDir.walkTopDown().filter { it.isFile }.forEach { file ->
             val relative = file.relativeTo(rimeDir).path.replace('\\', '/')
-            if (isRimeSettingsFile(relative) || (includePersonal && isRimePersonalFile(relative))) {
-                result += relative to file
+            val match = when {
+                relative.startsWith("themes/") -> BackupCategory.SETTINGS in categories
+                isRimeSettingsFile(relative) -> BackupCategory.PANELS_SCHEMES in categories
+                isRimePersonalFile(relative) -> BackupCategory.LEARNING_DATA in categories
+                else -> false
             }
+            if (match) result += relative to file
         }
         filesDir.walkTopDown()
-            .onEnter { it == filesDir || (it.parentFile == filesDir && it.name in BACKUP_SUBDIRS) }
+            .onEnter { dir ->
+                val rel = if (dir == filesDir) "" else dir.relativeTo(filesDir).path.replace('\\', '/')
+                dir == filesDir ||
+                    (dir.parentFile == filesDir && dir.name in BACKUP_SUBDIRS) ||
+                    rel.startsWith("user_config/") ||
+                    rel.startsWith("user_dic/")
+            }
             .filter { it.isFile }
             .forEach { file ->
                 val relative = file.relativeTo(filesDir).path.replace('\\', '/')
-                if (isFilesEntry(relative, includePersonal)) result += (META_PREFIX + "files/" + relative) to file
+                val include = when {
+                    relative == "custom-keyboard-layouts.json" || relative == DoublePinyinSchemes.FILE ->
+                        BackupCategory.PANELS_SCHEMES in categories
+                    relative.startsWith("user_config/key_exts/") ->
+                        BackupCategory.KEY_EXTENSIONS in categories
+                    relative == "user_config/nyaime_config/settings.yaml" ->
+                        BackupCategory.SETTINGS in categories
+                    relative.startsWith("user_config/") ->
+                        BackupCategory.PANELS_SCHEMES in categories
+                    relative.startsWith("user_dic/") ->
+                        BackupCategory.DICTIONARIES in categories
+                    relative == "user_ngram_cache.json" ||
+                        (relative.startsWith("learning-profiles/") && relative.endsWith(".json")) ||
+                        relative in HANDWRITING_FILES ->
+                        BackupCategory.LEARNING_DATA in categories
+                    else -> false
+                }
+                if (include) result += (META_PREFIX + "files/" + relative) to file
             }
-        File(filesDir, CELLS_DIR).listFiles().orEmpty()
-            .filter { it.isFile && isCellEntry(it.name) }
-            .forEach { result += (META_PREFIX + "cells/" + it.name) to it }
+        if (BackupCategory.DICTIONARIES in categories) {
+            File(filesDir, CELLS_DIR).listFiles().orEmpty()
+                .filter { it.isFile && isCellEntry(it.name) }
+                .forEach { result += (META_PREFIX + "cells/" + it.name) to it }
+        }
         return result.sortedBy { it.first }
+    }
+
+    /** 列出本地备份要写入的文件：条目名 → 源文件（兼容旧调用）。 */
+    internal fun localBackupFiles(filesDir: File, includePersonal: Boolean): List<Pair<String, File>> {
+        val cats = linkedSetOf(
+            BackupCategory.SETTINGS,
+            BackupCategory.PANELS_SCHEMES,
+            BackupCategory.KEY_EXTENSIONS,
+            BackupCategory.DICTIONARIES,
+        )
+        if (includePersonal) cats += BackupCategory.LEARNING_DATA
+        return localBackupFiles(filesDir, cats)
+    }
+
+    internal fun filterSettingsJson(json: String, categories: Set<BackupCategory>): String {
+        val root = org.json.JSONObject(json)
+        root.keys().asSequence().toList().forEach { key ->
+            if (key in DEVICE_STATE_KEYS || key.startsWith("device_")) {
+                root.remove(key)
+                return@forEach
+            }
+            val keep = when {
+                SettingsYamlConfig.isPanelSchemeKey(key) -> BackupCategory.PANELS_SCHEMES in categories
+                SettingsYamlConfig.isKeyExtensionKey(key) -> BackupCategory.KEY_EXTENSIONS in categories
+                SettingsYamlConfig.isPureSettingKey(key) -> BackupCategory.SETTINGS in categories
+                else -> BackupCategory.SETTINGS in categories
+            }
+            if (!keep) root.remove(key)
+        }
+        return root.toString()
     }
 
     internal fun stripDeviceState(json: String): String {
@@ -193,49 +269,215 @@ object BackupManager {
         return root.toString()
     }
 
-    /** 写本地备份包到 [output]，返回写入的文件数（不含设置 JSON）。[clipboard]：剪贴板记录 JSON，null 不写。 */
-    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null): Int {
-        val files = localBackupFiles(context.filesDir, includePersonal)
+    /** 按所选分类写本地备份包到 [output]，返回写入的文件数。 */
+    fun writeSelectiveBackup(
+        context: Context,
+        output: OutputStream,
+        categories: Set<BackupCategory>,
+        clipboard: String? = null,
+    ): Int {
+        val files = localBackupFiles(context.filesDir, categories)
         ZipOutputStream(output).use { zos ->
             fun put(name: String, bytes: ByteArray) {
                 zos.putNextEntry(ZipEntry(name)); zos.write(bytes); zos.closeEntry()
             }
             put(META_PREFIX + "manifest.json", org.json.JSONObject()
-                .put("app", "CyIME")
+                .put("app", "NyaIME")
                 .put("format", FORMAT_VERSION)
                 .put("versionName", BuildConfig.VERSION_NAME)
                 .put("versionCode", BuildConfig.VERSION_CODE)
                 .put("createdAt", System.currentTimeMillis())
-                .put("personalData", includePersonal)
+                .put("personalData", BackupCategory.LEARNING_DATA in categories)
+                .put("categories", org.json.JSONArray(categories.map { it.id }))
                 .toString(2).toByteArray(Charsets.UTF_8))
             val settings = prefsToJson(context.getSharedPreferences(PREFS_NAME_SETTINGS, Context.MODE_PRIVATE))
-            put(META_PREFIX + "settings.json", stripDeviceState(settings).toByteArray(Charsets.UTF_8))
-            SETTINGS_PREFS.forEach { name ->
-                val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-                if (prefs.all.isNotEmpty()) put(META_PREFIX + "prefs/$name.json", prefsToJson(prefs).toByteArray(Charsets.UTF_8))
+            put(META_PREFIX + "settings.json", filterSettingsJson(settings, categories).toByteArray(Charsets.UTF_8))
+            if (BackupCategory.SETTINGS in categories) {
+                SETTINGS_PREFS.forEach { name ->
+                    val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+                    if (prefs.all.isNotEmpty()) put(META_PREFIX + "prefs/$name.json", prefsToJson(prefs).toByteArray(Charsets.UTF_8))
+                }
+                PARTIAL_PREFS.forEach { (name, keys) ->
+                    val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+                    if (prefs.all.keys.any { it in keys })
+                        put(META_PREFIX + "prefs/$name.json", keepKeys(prefsToJson(prefs), keys).toByteArray(Charsets.UTF_8))
+                }
             }
-            PARTIAL_PREFS.forEach { (name, keys) ->
-                val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-                if (prefs.all.keys.any { it in keys })
-                    put(META_PREFIX + "prefs/$name.json", keepKeys(prefsToJson(prefs), keys).toByteArray(Charsets.UTF_8))
+            if (BackupCategory.CLIPBOARD in categories) {
+                clipboard?.let { put(CLIPBOARD_ENTRY, it.toByteArray(Charsets.UTF_8)) }
             }
-            clipboard?.let { put(CLIPBOARD_ENTRY, it.toByteArray(Charsets.UTF_8)) }
             files.forEach { (name, file) ->
                 zos.putNextEntry(ZipEntry(name))
                 file.inputStream().use { it.copyTo(zos) }
                 zos.closeEntry()
             }
         }
-        Log.i(TAG, "Local backup written: files=${files.size} personal=$includePersonal")
+        Log.i(TAG, "Selective backup written: files=${files.size} categories=${categories.map { it.id }}")
         return files.size
     }
 
-    /** 导出到用户选择的文档 Uri。 */
-    fun exportTo(context: Context, uri: Uri, includePersonal: Boolean, includeClipboardHistory: Boolean = false): Result<Int> = runCatching {
-        val clipboard = clipboardBackupJson(context, includeClipboardHistory)
+    /** 写本地备份包到 [output]，返回写入的文件数（不含设置 JSON）。[clipboard]：剪贴板记录 JSON，null 不写。 */
+    fun writeLocalBackup(context: Context, output: OutputStream, includePersonal: Boolean, clipboard: String? = null): Int {
+        val cats = linkedSetOf(
+            BackupCategory.SETTINGS,
+            BackupCategory.PANELS_SCHEMES,
+            BackupCategory.KEY_EXTENSIONS,
+            BackupCategory.DICTIONARIES,
+            BackupCategory.CLIPBOARD,
+        )
+        if (includePersonal) cats += BackupCategory.LEARNING_DATA
+        return writeSelectiveBackup(context, output, cats, clipboard)
+    }
+
+    /** 按所选分类导出到用户选择的文档 Uri。 */
+    fun exportSelectiveTo(
+        context: Context,
+        uri: Uri,
+        categories: Set<BackupCategory>,
+        includeClipboardHistory: Boolean = false,
+    ): Result<Int> = runCatching {
+        val clipboard = if (BackupCategory.CLIPBOARD in categories) clipboardBackupJson(context, includeClipboardHistory) else null
         val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入所选位置")
-        output.use { writeLocalBackup(context, it, includePersonal, clipboard) }
-    }.onFailure { Log.e(TAG, "exportTo failed", it) }
+        output.use { writeSelectiveBackup(context, it, categories, clipboard) }
+    }.onFailure { Log.e(TAG, "exportSelectiveTo failed", it) }
+
+    /** 导出到用户选择的文档 Uri。 */
+    fun exportTo(context: Context, uri: Uri, includePersonal: Boolean, includeClipboardHistory: Boolean = false): Result<Int> {
+        val cats = linkedSetOf(
+            BackupCategory.SETTINGS,
+            BackupCategory.PANELS_SCHEMES,
+            BackupCategory.KEY_EXTENSIONS,
+            BackupCategory.DICTIONARIES,
+            BackupCategory.CLIPBOARD,
+        )
+        if (includePersonal) cats += BackupCategory.LEARNING_DATA
+        return exportSelectiveTo(context, uri, cats, includeClipboardHistory)
+    }
+
+    /** 将备份包过滤为仅包含指定分类的条目，便于选择性恢复（不覆盖未选分类的数据）。 */
+    internal fun filterArchiveBytes(bytes: ByteArray, categories: Set<BackupCategory>): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        ZipOutputStream(out).use { zos ->
+            ZipInputStream(bytes.inputStream()).use { zis ->
+                while (true) {
+                    val entry = zis.nextEntry ?: break
+                    if (entry.isDirectory) { zis.closeEntry(); continue }
+                    val name = incomingEntry(entry.name)
+                    val rel = name.removePrefix(META_PREFIX)
+                    val metadata = name.startsWith(META_PREFIX)
+                    when {
+                        metadata && rel == "manifest.json" -> {
+                            zos.putNextEntry(ZipEntry(entry.name))
+                            zis.copyTo(zos)
+                            zos.closeEntry()
+                        }
+                        metadata && rel == "settings.json" -> {
+                            val filtered = filterSettingsJson(zis.readBytes().toString(Charsets.UTF_8), categories)
+                            zos.putNextEntry(ZipEntry(entry.name))
+                            zos.write(filtered.toByteArray(Charsets.UTF_8))
+                            zos.closeEntry()
+                        }
+                        metadata && rel.startsWith("prefs/") && rel.endsWith(".json") -> {
+                            if (BackupCategory.SETTINGS in categories) {
+                                zos.putNextEntry(ZipEntry(entry.name))
+                                zis.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        }
+                        metadata && rel == "clipboard.json" -> {
+                            if (BackupCategory.CLIPBOARD in categories) {
+                                zos.putNextEntry(ZipEntry(entry.name))
+                                zis.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        }
+                        metadata && rel.startsWith("cells/") -> {
+                            if (BackupCategory.DICTIONARIES in categories) {
+                                zos.putNextEntry(ZipEntry(entry.name))
+                                zis.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        }
+                        metadata && rel.startsWith("files/") -> {
+                            val fileRel = rel.removePrefix("files/")
+                            val keep = when {
+                                fileRel == "custom-keyboard-layouts.json" || fileRel == DoublePinyinSchemes.FILE ->
+                                    BackupCategory.PANELS_SCHEMES in categories
+                                fileRel.startsWith("user_config/key_exts/") ->
+                                    BackupCategory.KEY_EXTENSIONS in categories
+                                fileRel == "user_config/nyaime_config/settings.yaml" ->
+                                    BackupCategory.SETTINGS in categories
+                                fileRel.startsWith("user_config/") ->
+                                    BackupCategory.PANELS_SCHEMES in categories
+                                fileRel.startsWith("user_dic/") ->
+                                    BackupCategory.DICTIONARIES in categories
+                                else -> BackupCategory.LEARNING_DATA in categories
+                            }
+                            if (keep) {
+                                zos.putNextEntry(ZipEntry(entry.name))
+                                zis.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        }
+                        !metadata -> {
+                            val keep = when {
+                                name.startsWith("themes/") -> BackupCategory.SETTINGS in categories
+                                isRimeSettingsFile(name) -> BackupCategory.PANELS_SCHEMES in categories
+                                isRimePersonalFile(name) -> BackupCategory.LEARNING_DATA in categories
+                                else -> false
+                            }
+                            if (keep) {
+                                zos.putNextEntry(ZipEntry(entry.name))
+                                zis.copyTo(zos)
+                                zos.closeEntry()
+                            }
+                        }
+                    }
+                    zis.closeEntry()
+                }
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** 按勾选分类从备份恢复，仅应用选定分类。 */
+    suspend fun importSelectiveBackup(
+        context: Context,
+        bytes: ByteArray,
+        categories: Set<BackupCategory>,
+    ): Result<Unit> {
+        val filteredBytes = filterArchiveBytes(bytes, categories)
+        restoreArchive(context, filteredBytes).onFailure { return Result.failure(it) }
+        if (BackupCategory.CLIPBOARD in categories) {
+            runCatching {
+                clipboardEntry(filteredBytes)?.let { json ->
+                    com.kingzcheung.xime.clipboard.ClipboardManager.getInstance(context)
+                        .importItems(com.kingzcheung.xime.clipboard.ClipboardImport.parse(json))
+                }
+            }.onFailure { Log.w(TAG, "restore clipboard failed", it) }
+        }
+        if (BackupCategory.PANELS_SCHEMES in categories) {
+            runCatching { CustomKeyboardLayouts.load(context) }
+                .onFailure { Log.w(TAG, "reload custom layouts failed", it) }
+            runCatching { DoublePinyinSchemes.install(context, SchemaManager.getRimeDir(context)) }
+                .onFailure { Log.w(TAG, "regenerate double pinyin schemes failed", it) }
+        }
+        if (categories.any {
+                it in setOf(
+                    BackupCategory.PANELS_SCHEMES,
+                    BackupCategory.KEY_EXTENSIONS,
+                    BackupCategory.DICTIONARIES,
+                    BackupCategory.LEARNING_DATA,
+                )
+            }
+        ) {
+            val deployed = runCatching { com.kingzcheung.xime.rime.RimeConfigHelper.redeploy(context) }.getOrDefault(false)
+            if (!deployed) {
+                return Result.failure(Exception("已导入所选内容，但输入方案重新部署失败，请在方案设置中重新部署"))
+            }
+        }
+        return Result.success(Unit)
+    }
 
     /** 读取用户选择的备份包；不是 CyIME 备份时拒绝，避免把任意 zip 解进 rime 目录。 */
     fun readBackup(context: Context, uri: Uri): Result<ByteArray> = runCatching {

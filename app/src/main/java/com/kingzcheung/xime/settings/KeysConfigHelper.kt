@@ -877,10 +877,21 @@ object KeysConfigHelper {
         _keyGestureConfigEn.value = english?.gestures(_keyGestureConfigEnBase) ?: _keyGestureConfigEnBase
     }
 
+    @Volatile private var _activePanelOverride: PanelDefinition? = null
+
+    fun activePanelOverride(): PanelDefinition? = _activePanelOverride
+
+    fun setActivePanelOverride(panel: PanelDefinition?) {
+        if (_activePanelOverride == panel) return
+        _activePanelOverride = panel
+        _configVersion.value++
+    }
+
     /** 获取键盘行布局，每个子 List 为一行的按键 ID 列表，索引 0=第一行。
      *  合并键布局中合并键的 ID 为组内字母拼接（如 "qw"），渲染层按 ID 长度分配键宽。 */
     fun getKeyRows(isAsciiMode: Boolean): List<List<String>> =
-        if (isAsciiMode) _enRows else _zhRows
+        _activePanelOverride?.rows?.takeIf { it.isNotEmpty() }
+            ?: if (isAsciiMode) _enRows else _zhRows
 
     /**
      * 当前方案对应 YAML section 的对齐参数，没写 geometry 时为 null。
@@ -892,6 +903,7 @@ object KeysConfigHelper {
 
     /** A rendered frame can arrive before the active gesture cache has switched schemes. */
     fun getKeyRows(schemaId: String, isAsciiMode: Boolean): List<List<String>> {
+        _activePanelOverride?.rows?.takeIf { it.isNotEmpty() }?.let { return it }
         if (isAsciiMode) return _enRows
         CustomKeyboardLayouts.forSchema(schemaId)?.let { return it.typingRows() }
         val arranged = letterLayout(schemaId, false)?.typingRows()
@@ -2214,10 +2226,23 @@ object KeysConfigHelper {
         )
     }
 
+    /** 若当前选用了带有专属键帽文字的面板（如 26键仓颉、大千注音），优先取其对应的节段手势定义。 */
+    private fun panelSectionGestureOverride(normalized: String, isAsciiMode: Boolean): KeyGestureConfig? {
+        if (isAsciiMode) return null
+        val panel = _activePanelOverride ?: return null
+        val section = when {
+            panel.keycapStyle == "cangjie" || panel.id == PanelLibrary.ID_26KEY_CANGJIE -> "qwerty_cangjie"
+            panel.id == PanelLibrary.ID_ZHUYIN -> "zhuyin"
+            else -> null
+        } ?: return null
+        return _mergedGestureConfigs[section]?.get(normalized)
+    }
+
     /** 根据输入模式获取某个按键的手势配置。 */
     fun getKeyGesture(key: String, isAsciiMode: Boolean): KeyGestureConfig? {
         val normalized = key.lowercase()
         val profile = InputProfiles.current(_activeSchemaId, isAsciiMode)
+        val panelBase = panelSectionGestureOverride(normalized, isAsciiMode)
         // 英文单词方案（cyime_english）不开 ascii 也是英文键盘：用英文的按键和角标，不套中文符号（11-12 反馈）。
         val englishKeyboard = isAsciiMode || profile.language == InputLanguage.ENGLISH
         val config = if (englishKeyboard) _keyGestureConfigEn.value else _keyGestureConfig.value
@@ -2258,7 +2283,7 @@ object KeysConfigHelper {
                 val owner = if (hasDirectMainOverride) normalized
                 else custom?.positionLetter(normalized) ?: cornerCellOwner(normalized, letters, isAsciiMode) ?: normalized
                 val baseGesture = QwertySwipeSymbols.apply(
-                    owner, config[normalized],
+                    owner, panelBase ?: config[normalized],
                     globalOv,
                     globalCustom[owner], english, variant = variant,
                     follows = emptySet(), fullWidth = cornerFullWidth,

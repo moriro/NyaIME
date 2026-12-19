@@ -146,6 +146,7 @@ fun SettingsScreen(
             GeneralSettingsContent(
                 onBack = { navController.popBackStack() },
                 onOpenResize = { navController.navigate(SettingsRoutes.KeyboardResize) },
+                onOpenToolbarArrange = { navController.navigate(SettingsRoutes.ToolbarArrange) },
                 onOpenHardwareKeyboard = { navController.navigate(SettingsRoutes.HardwareKeyboard) },
                 onOpenPluginsTools = { navController.navigate(SettingsRoutes.MarketTools) },
                 onNavigateToRoute = { navController.navigate(it) },

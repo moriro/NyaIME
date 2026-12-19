@@ -333,24 +333,6 @@ private fun KeySensitivityAndTimingSection() {
             )
             HorizontalDivider()
             NumericSliderRow(
-                title = "符号面板长按气泡时长",
-                subtitle = "独立于主键盘长按时间，适当调长可避免与左右滑动切换标签冲突（200~1000ms，间隔 50ms）",
-                value = settings.symbolPanelLongPressMs.toFloat(),
-                valueRange = 200f..1000f,
-                step = 50f,
-                unit = "ms",
-                defaultValue = defaults.symbolPanelLongPressMs.toFloat(),
-                sliderTag = "symbol-panel-long-press-slider",
-                onValueChange = {
-                    settings = settings.copy(
-                        symbolPanelLongPressMs = com.kingzcheung.xime.ui.keyboard.normalizeSymbolPanelLongPressMs(kotlin.math.round(it).toInt()),
-                    )
-                },
-                onValueChangeFinished = { settings.save(context) },
-                modifier = Modifier.settingsSearchAnchor("符号面板长按气泡时长", bleed = 16.dp, bleedVertical = 6.dp),
-            )
-            HorizontalDivider()
-            NumericSliderRow(
                 title = "拂动输入符号的距离",
                 subtitle = "越大越不容易误触",
                 value = settings.symbolSwipeDp,

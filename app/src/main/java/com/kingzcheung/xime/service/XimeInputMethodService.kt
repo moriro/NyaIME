@@ -1337,7 +1337,8 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                 kotlinx.coroutines.withTimeoutOrNull(60_000L) {
                     while (inputReadiness.ticket() == null) kotlinx.coroutines.delay(200L)
                 } ?: return@collectLatest
-                if (isInputViewShown && com.kingzcheung.xime.settings.ImeSchemaRequests.needsSwitch(id, uiState.value.currentSchemaId, uiState.value.isAsciiMode))
+                if (isInputViewShown && com.kingzcheung.xime.settings.ImeSchemaRequests.needsSwitch(
+                        id, uiState.value.currentSchemaId, uiState.value.isAsciiMode, uiState.value.activeStrategyId))
                     schemaController.switchSchema(id, stayInHandwriting = false, quiet = true)
             }
         }
@@ -1502,6 +1503,48 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                         }
                     }
                     
+                    if (com.kingzcheung.xime.settings.InputStrategyStore.hasExplicitStrategies(this@XimeInputMethodService)) {
+                        val activeStrategy = com.kingzcheung.xime.settings.InputStrategyStore.activeStrategy(
+                            this@XimeInputMethodService,
+                            rimeEngine.getCurrentSchema(),
+                            rimeEngine.isAsciiMode(),
+                        )
+                        if (activeStrategy != null) {
+                            com.kingzcheung.xime.settings.InputStrategyStore.setActiveStrategyId(
+                                this@XimeInputMethodService,
+                                activeStrategy.id,
+                            )
+                            val panel = com.kingzcheung.xime.settings.PanelLibrary.find(
+                                activeStrategy.panelId,
+                                this@XimeInputMethodService,
+                            )
+                            com.kingzcheung.xime.settings.KeysConfigHelper.setActivePanelOverride(panel)
+                            val isDirectEnglish = activeStrategy.languageId == com.kingzcheung.xime.settings.InputLanguage.ENGLISH.id &&
+                                (activeStrategy.schemeId.isBlank() || activeStrategy.schemeId == com.kingzcheung.xime.settings.InputModes.ENGLISH)
+                            if (isDirectEnglish || activeStrategy.schemeId.isBlank()) {
+                                if (activeStrategy.panelId != com.kingzcheung.xime.settings.PanelLibrary.ID_12KEY_KANA) {
+                                    withContext(Dispatchers.IO) {
+                                        if (!rimeEngine.isAsciiMode()) rimeEngine.toggleAsciiMode()
+                                    }
+                                }
+                            } else if (activeStrategy.schemeId in availableSchemas) {
+                                withContext(Dispatchers.IO) {
+                                    if (rimeEngine.getCurrentSchema() != activeStrategy.schemeId) {
+                                        schemaController.applyPageSizeSetting(activeStrategy.schemeId)
+                                        rimeEngine.switchSchema(activeStrategy.schemeId)
+                                    }
+                                    rimeEngine.setOption("ascii_mode", false)
+                                }
+                            }
+                            uiState.value = uiState.value.copy(
+                                activeStrategyId = activeStrategy.id,
+                                activePanelId = activeStrategy.panelId,
+                                activeStrategyVariant = activeStrategy.variant,
+                                schemaName = activeStrategy.displayLabel(this@XimeInputMethodService),
+                            )
+                        }
+                    }
+
                     sessionController.updateSchemaName()
                     // onStartInput 在部署进行中会跳过 schema 切换与选项恢复，
                     // 部署完成后这里补齐 UI 状态，保证键盘可用
@@ -2792,6 +2835,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     currentInputModeId = com.kingzcheung.xime.settings.InputModes.selectedId(state.currentSchemaId, state.isAsciiMode),
                                     fieldNativeModeId = state.currentSchemaId.takeIf { state.isAddressField },
                                     onSwitchSchema = { id -> if (inputReadiness.ticket() != null) schemaController.switchSchema(id) },
+                                    activeStrategyId = state.activeStrategyId,
+                                    onSwitchStrategy = { id ->
+                                        if (inputReadiness.ticket() != null) {
+                                            schemaController.switchSchema("${com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX}$id")
+                                        }
+                                    },
                                 ),
                                 cursorAnchor = state.cursorAnchor,
                                 editorBounds = state.editorBounds,
@@ -2870,6 +2919,12 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     currentInputModeId = com.kingzcheung.xime.settings.InputModes.selectedId(state.currentSchemaId, state.isAsciiMode),
                                     fieldNativeModeId = state.currentSchemaId.takeIf { state.isAddressField },
                                     onSwitchSchema = { id -> if (inputReadiness.ticket() != null) schemaController.switchSchema(id) },
+                                    activeStrategyId = state.activeStrategyId,
+                                    onSwitchStrategy = { id ->
+                                        if (inputReadiness.ticket() != null) {
+                                            schemaController.switchSchema("${com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX}$id")
+                                        }
+                                    },
                                 ),
                                 onSwitchLanguage = { switchHardwareLanguage() },
                                 onShowKeyboard = { expandFromVoicePill() },
@@ -2994,7 +3049,7 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     clipboardImagesExpanded = imagePanelExpanded,
                                     rejectedCommitText = state.rejectedCommitText,
                                     isAsciiMode = state.isAsciiMode,
-                                    schemaName = if (state.isAsciiMode) "英文" else state.schemaName,
+                                    schemaName = if (state.activeStrategyId != null && state.schemaName.isNotBlank()) state.schemaName else if (state.isAsciiMode) "英文" else state.schemaName,
                                     currentSchemaId = state.currentSchemaId,
                                     schemas = state.schemas,
                                     schemaSwitches = state.schemaSwitches,
@@ -3077,6 +3132,9 @@ class XimeInputMethodService : InputMethodService(), LifecycleOwner, SavedStateR
                                     toolPanelUiNodes = state.toolPanelUiNodes,
                                     toolPanelDownloadProgress = state.toolPanelDownloadProgress,
                                     clipboardSyncEnabled = state.clipboardSyncEnabled,
+                                    activeStrategyId = state.activeStrategyId,
+                                    activePanelId = state.activePanelId,
+                                    activeStrategyVariant = state.activeStrategyVariant,
                                 )
                             }
                             val hapticView = LocalView.current

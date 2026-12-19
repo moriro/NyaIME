@@ -557,7 +557,7 @@ private fun drawFittedBubbleLabel(
             paint.textSize = (singleSize * (safeMaxW / singleWidth)).coerceAtLeast(singleSize * 0.45f)
         }
         val fm = paint.fontMetrics
-        if (boxFullWidth && isFullWidthDisplayChar(text)) {
+        if (boxFullWidth && !isAction && shouldWrapFullWidthBox(null, text)) {
             val side = minOf(safeMaxW * 0.88f, safeMaxH * 0.78f, maxOf(paint.textSize * 1.15f, singleWidth * 1.1f))
             val half = side / 2f
             val effectiveAlpha = (((paint.color ushr 24) * boxOpacity.coerceIn(0f, 1f)).toInt()).coerceIn(0, 255)

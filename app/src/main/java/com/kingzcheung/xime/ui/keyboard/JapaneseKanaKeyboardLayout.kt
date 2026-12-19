@@ -65,7 +65,21 @@ fun JapaneseKanaKeyboardLayout(
     /** 有它时 !@# 按住当 Ctrl：另一根手指点回车、或从 !@# 拖到回车上松手是 Ctrl+回车（发送），同 26 键和九键。 */
     onGestureAction: ((GestureAction, String) -> Unit)? = null,
     accentColor: Color = Color.Unspecified,
+    katakanaMode: Boolean = false,
+    spaceLabel: String = "日本語",
 ) {
+    val displayKanaKeys = remember(katakanaMode) {
+        if (!katakanaMode) japaneseKanaKeys
+        else japaneseKanaKeys.map { key ->
+            KanaFlickKey(
+                key.choices.map { choice ->
+                    choice?.copy(
+                        label = com.kingzcheung.xime.settings.JapaneseKatakanaConverter.hiraganaToKatakana(choice.label)
+                    )
+                }
+            )
+        }
+    }
     // 用户 11-09：日语十二键的回车和别的键盘不一样，什么手势都没有。照九键接上同一套 Ctrl 目标。
     val ctrlTargets = remember { ShiftSlideTargets() }
     val onCtrlShortcut: ((Char) -> Unit)? = onGestureAction?.let { action ->
@@ -132,7 +146,7 @@ fun JapaneseKanaKeyboardLayout(
                                 Modifier.weight(1f).testTag("kana-digit:$digit"), onPress = { onKeyPressDown?.invoke(digit) },
                                 shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                         } else {
-                            val key = japaneseKanaKeys[row * 3 + column]
+                            val key = displayKanaKeys[row * 3 + column]
                             // 按住 !@# 当 Ctrl：あ…ら 九个键和九键数字键同一张表（あ 是 1，ら 是 9），用户 11-17。
                             KanaFlickButton(key, onKanaAction, keyBackgroundColor, keyTextColor,
                                 Modifier.weight(1f).testTag("kana-key:${key.center.romaji}"),
@@ -154,7 +168,7 @@ fun JapaneseKanaKeyboardLayout(
                         else if (hasKanaInput) KeyButton("小゛゜", { onKanaAction(JapaneseKanaAction.Modify) }, specialKeyBackgroundColor, specialKeyTextColor,
                             Modifier.weight(1f).testTag("kana-modifier"), onPress = { onKeyPressDown?.invoke("japanese_modify") }, fontSize = KeyboardKeyMetrics.LabelSize,
                             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                        else KanaFlickButton(japaneseKanaKeys.last(), onKanaAction, keyBackgroundColor, keyTextColor,
+                        else KanaFlickButton(displayKanaKeys.last(), onKanaAction, keyBackgroundColor, keyTextColor,
                             Modifier.weight(1f).testTag("kana-punctuation"), onPress = { onKeyPressDown?.invoke("symbol") },
                             shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                     }
@@ -171,7 +185,7 @@ fun JapaneseKanaKeyboardLayout(
                     if (numberMode) KeyButton("0", { onKeyPress("0") }, keyBackgroundColor, keyTextColor,
                         Modifier.weight(1f).testTag("kana-digit:0"), onPress = { onKeyPressDown?.invoke("0") },
                         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
-                    else KanaFlickButton(japaneseKanaKeys[9], onKanaAction, keyBackgroundColor, keyTextColor,
+                    else KanaFlickButton(displayKanaKeys[9], onKanaAction, keyBackgroundColor, keyTextColor,
                         Modifier.weight(1f).testTag("kana-key:wa"), onPress = { onKeyPressDown?.invoke("wa") },
                         shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                     if (swapStarHash && !numberMode) leftBottomKey() else rightBottomKey()
@@ -194,7 +208,7 @@ fun JapaneseKanaKeyboardLayout(
                     backgroundColor = specialKeyBackgroundColor, iconColor = specialKeyTextColor, modifier = Modifier.weight(1f).testTag("kana-right"),
                     onPress = { onKeyPressDown?.invoke("japanese_right") }, shadowEnabled = shadowEnabled)
                 SpaceKeyButton(onClick = { onKeyPress("space") }, backgroundColor = keyBackgroundColor,
-                    textColor = keyTextColor, schemaName = "日本語", modifier = Modifier.weight(1f).testTag("kana-space"), onPress = { onKeyPressDown?.invoke("space") },
+                    textColor = keyTextColor, schemaName = spaceLabel, modifier = Modifier.weight(1f).testTag("kana-space"), onPress = { onKeyPressDown?.invoke("space") },
                     shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius)
                 // 回车登记成 Ctrl 目标（同九键）：位置一定下来就登记，目标换了一份时重组再登记一次。
                 val enterTargetId = remember { Any() }

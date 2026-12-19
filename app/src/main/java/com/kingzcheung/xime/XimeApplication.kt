@@ -90,6 +90,13 @@ class XimeApplication : Application(), ImageLoaderFactory {
         // 网上模型目录存在本机的那份（没联网读过时没有，不花时间）：先于词库准备、自动更新认出已换上的新版模型。
         runCatching { com.kingzcheung.xime.model.ModelManager.loadCachedRemote(this) }
         com.kingzcheung.xime.settings.LanguagePreferences.initialize(this)
+        com.kingzcheung.xime.settings.NyaimeConfigDirs.ensureStructure(this.filesDir)
+        applicationScope.launch {
+            runCatching {
+                com.kingzcheung.xime.settings.NyaimeConfigDirs.syncBundledDefaults(this@XimeApplication)
+                com.kingzcheung.xime.settings.NyaimeWorkspaceOrganizer.syncWorkspace(this@XimeApplication)
+            }
+        }
         com.kingzcheung.xime.update.AppUpdater.init(this)
         com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(this)
         com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(this)

@@ -115,9 +115,18 @@ data class InputUIState(
     /** 翻译栏开着时离线翻译模型的下载进度 0~1（栏里输入框底下画一条进度线）；没在下载是 null。 */
     val toolPanelDownloadProgress: Float? = null,
     val clipboardSyncEnabled: Boolean = false,
+    val activeStrategyId: String? = null,
+    val activePanelId: String? = null,
+    val activeStrategyVariant: com.kingzcheung.xime.settings.InputStrategyVariant =
+        com.kingzcheung.xime.settings.InputStrategyVariant.DEFAULT,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
-        return com.kingzcheung.xime.settings.InputProfiles.current(currentSchemaId, isAsciiMode, entry?.language, entry?.scheme)
+        val base = com.kingzcheung.xime.settings.InputProfiles.current(
+            currentSchemaId, isAsciiMode, entry?.language, entry?.scheme
+        )
+        val panel = activePanelId?.let { com.kingzcheung.xime.settings.PanelLibrary.find(it) }
+            ?: com.kingzcheung.xime.settings.KeysConfigHelper.activePanelOverride()
+        return if (panel != null) base.copy(layout = panel.toInputLayout()) else base
     }
 }

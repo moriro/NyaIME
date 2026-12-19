@@ -21,31 +21,46 @@ class SymbolInputModeTest {
             assertEquals(!reverse, actions.swappedVertical)
         }
     }
-    @Test fun `default pulls top on down and bottom on up without changing custom payloads`() {
+    @Test fun `default keeps visual direction and reverse flips up down left right and octa 180 degrees`() {
         val events = mutableListOf<String>()
-        val original = actions(events).copy(upText = "①", downText = "！？",
-            upPreviewText = "一", downPreviewText = "问号", onRight = { events += "right" })
-        val mapped = original.withSymbolSwipeDirection(reverse = false)
+        val original = actions(events).copy(
+            upText = "①", downText = "！？",
+            leftText = "←", rightText = "→",
+            upPreviewText = "一", downPreviewText = "问号",
+            onRight = { events += "right" },
+            octaChoices = mapOf(
+                OctaFlickDirection.UP_LEFT to ("↖" to { events += "octa:ul" }),
+                OctaFlickDirection.DOWN_RIGHT to ("↘" to { events += "octa:dr" }),
+                OctaFlickDirection.LEFT to ("←" to { events += "octa:l" }),
+                OctaFlickDirection.RIGHT to ("→" to { events += "octa:r" }),
+            ),
+        )
+        assertSame(original, original.withSymbolSwipeDirection(reverse = false))
+        val mapped = original.withSymbolSwipeDirection(reverse = true)
         assertTrue(events.isEmpty())
-        assertEquals("一", mapped.downPreviewText)
-        assertTrue(mapped.downPreviewFromTop)
         assertEquals("问号", mapped.upPreviewText)
         assertFalse(mapped.upPreviewFromTop)
+        assertEquals("一", mapped.downPreviewText)
+        assertTrue(mapped.downPreviewFromTop)
+        assertEquals("→", mapped.leftText)
+        assertEquals("←", mapped.rightText)
         mapped.onDown?.invoke(mapped.downText.orEmpty())
         mapped.onUp?.invoke(mapped.upText.orEmpty())
         mapped.onLeft?.invoke()
         mapped.onRight?.invoke()
+        mapped.octaChoices[OctaFlickDirection.DOWN_RIGHT]?.second?.invoke()
+        mapped.octaChoices[OctaFlickDirection.UP_LEFT]?.second?.invoke()
         mapped.onTap()
-        assertEquals(listOf("symbol:①", "down:！？", "previous", "right", "tap"), events)
+        assertEquals(listOf("symbol:①", "down:！？", "right", "previous", "octa:ul", "octa:dr", "tap"), events)
         assertEquals(original.longPressItems, mapped.longPressItems)
     }
 
-    @Test fun `reverse keeps old direction and key only preview does not change committed payload`() {
+    @Test fun `reverse swaps direction and keeps only-preview null payload semantics`() {
         val events = mutableListOf<String>()
         val original = actions(events).copy(upText = "1", downText = null,
             upPreviewText = "1", downPreviewText = "!")
-        assertSame(original, original.withSymbolSwipeDirection(reverse = true))
-        val mapped = original.withSymbolSwipeDirection(reverse = false)
+        assertSame(original, original.withSymbolSwipeDirection(reverse = false))
+        val mapped = original.withSymbolSwipeDirection(reverse = true)
         assertEquals("!", mapped.upPreviewText)
         assertNull(mapped.upText)
         mapped.onUp?.invoke(mapped.upText.orEmpty())
@@ -55,9 +70,10 @@ class SymbolInputModeTest {
     @Test fun `long press blocks the physical direction of the top slot in either habit`() {
         for (reverse in listOf(false, true)) {
             val events = mutableListOf<String>()
-            val mapped = actions(events).withSymbolInput(SymbolInputMode.LONG_PRESS, "2")
+            val mapped = actions(events).copy(longPressItems = emptyList(), onLongPressSelect = null)
+                .withSymbolInput(SymbolInputMode.LONG_PRESS, "2")
                 .withSymbolSwipeDirection(reverse)
-            if (reverse) { assertNull(mapped.onUp); assertTrue(mapped.blockUpSwipe); assertNotNull(mapped.onDown) }
+            if (!reverse) { assertNull(mapped.onUp); assertTrue(mapped.blockUpSwipe); assertNotNull(mapped.onDown) }
             else { assertNull(mapped.onDown); assertTrue(mapped.blockDownSwipe); assertNotNull(mapped.onUp) }
             mapped.onLongPress?.invoke()
             mapped.onRelease()
@@ -94,9 +110,11 @@ class SymbolInputModeTest {
         // 上下一样只出一个。
         val same = actions(mutableListOf()).copy(longPressItems = emptyList()).withGlideCornerMenu("?", "?")
         assertEquals("?", same.longPressBubbleText)
-        // 西班牙语元音：没有上角标可长按、本来长按出 á，不动。
-        val accent = actions(mutableListOf())
-        assertSame(accent, accent.withGlideCornerMenu(null, "~"))
+        // 存在下角标与长按字母时，合并入长按菜单避免丢失。
+        val merged = actions(mutableListOf()).withGlideCornerMenu(null, "~")
+        assertEquals(listOf("~", "A", "B", "C"), merged.longPressItems)
+        assertNull(merged.onLongPress)
+        assertNotNull(merged.onLongPressSelect)
         // 两个都没有也不动。
         val none = actions(mutableListOf()).copy(longPressItems = emptyList())
         assertSame(none, none.withGlideCornerMenu(null, null))
@@ -104,7 +122,7 @@ class SymbolInputModeTest {
 
     @Test fun `disabled symbol stays disabled after direction flip`() {
         val original = actions(mutableListOf()).copy(onDown = null, downText = null, downPreviewText = null)
-        val mapped = original.withSymbolSwipeDirection(reverse = false)
+        val mapped = original.withSymbolSwipeDirection(reverse = true)
         assertNull(mapped.onUp)
         assertNull(mapped.upPreviewText)
         assertNotNull(mapped.onDown)
@@ -119,7 +137,7 @@ class SymbolInputModeTest {
 
     @Test fun `hold commits through timeout action without a release menu and keeps unrelated gestures`() {
         val events = mutableListOf<String>()
-        val original = actions(events)
+        val original = actions(events).copy(longPressItems = emptyList(), onLongPressSelect = null)
         val held = original.withSymbolInput(SymbolInputMode.LONG_PRESS, "2")
         assertEquals(500L, held.longPressTimeoutMillis)
         assertNull(held.onUp)
@@ -141,12 +159,13 @@ class SymbolInputModeTest {
     @Test fun `hold uses the configured delay and shows the entered symbol until release`() {
         // 用户 11-08：长按时长可调；到点立刻输入，气泡显示输入的角标。
         val events = mutableListOf<String>()
-        val held = actions(events).withSymbolInput(SymbolInputMode.LONG_PRESS, "2", timeoutMillis = 550L)
+        val singleOnly = actions(events).copy(longPressItems = emptyList(), onLongPressSelect = null)
+        val held = singleOnly.withSymbolInput(SymbolInputMode.LONG_PRESS, "2", timeoutMillis = 550L)
         assertEquals(550L, held.longPressTimeoutMillis)
         assertEquals("2", held.longPressBubbleText)
         held.onLongPress?.invoke()
         assertEquals(listOf("symbol:2"), events)
-        assertEquals("默认时长是 0.5 秒（用户 11-15）", 500L, actions(events).withSymbolInput(SymbolInputMode.LONG_PRESS, "2").longPressTimeoutMillis)
+        assertEquals("默认时长是 0.5 秒（用户 11-15）", 500L, singleOnly.withSymbolInput(SymbolInputMode.LONG_PRESS, "2").longPressTimeoutMillis)
         val swipe = actions(events)
         assertSame(swipe, swipe.withSymbolInput(SymbolInputMode.SWIPE_UP, "2", timeoutMillis = 550L))
         assertNull(swipe.longPressBubbleText)
@@ -163,12 +182,16 @@ class SymbolInputModeTest {
 
     @Test fun `function keys and dedicated menus do not opt in by their labels`() {
         val original = actions(mutableListOf())
-        for (key in listOf(original.copy(onUp = null), original.copy(onLongPress = {}),
-            original.copy(longPressDrawableIds = listOf(1, 2)))) {
+        val noMenu = original.copy(longPressItems = emptyList(), onLongPressSelect = null)
+        for (key in listOf(
+            noMenu.copy(onUp = null),
+            original.copy(onLongPress = {}),
+            original.copy(longPressDrawableIds = listOf(1, 2)),
+        )) {
             assertSame(key, key.withSymbolInput(SymbolInputMode.LONG_PRESS, "2"))
         }
         for (label in listOf(null, "", " ")) {
-            assertSame(original, original.withSymbolInput(SymbolInputMode.LONG_PRESS, label))
+            assertSame(noMenu, noMenu.withSymbolInput(SymbolInputMode.LONG_PRESS, label))
         }
     }
 

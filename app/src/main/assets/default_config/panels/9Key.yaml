@@ -1,0 +1,14 @@
+@name="9Key"
+@version="1.0.261213"
+@name_lang_en="9 Key"
+@name_lang_zh="9键"
+@name_lang_zh_tw="9鍵"
+
+id: 9key
+kind: T9
+semicolon: false
+keycap_style: default
+rows:
+  - ["1", "2", "3"]
+  - ["4", "5", "6"]
+  - ["7", "8", "9"]

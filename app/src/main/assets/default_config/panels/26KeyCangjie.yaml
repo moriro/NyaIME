@@ -1,0 +1,14 @@
+@name="26KeyCangjie"
+@version="1.0.261213"
+@name_lang_en="26 Key Cangjie"
+@name_lang_zh="26键仓颉"
+@name_lang_zh_tw="26鍵倉頡"
+
+id: 26key_cangjie
+kind: ALPHABETIC
+semicolon: false
+keycap_style: cangjie
+rows:
+  - [q, w, e, r, t, y, u, i, o, p]
+  - [a, s, d, f, g, h, j, k, l]
+  - [z, x, c, v, b, n, m]

@@ -1,0 +1,9 @@
+@name="Classic123"
+@version="1.0.261213"
+@name_lang_en="Classic 123"
+@name_lang_zh="标准 123"
+@name_lang_zh_tw="標準 123"
+
+id: classic_123
+subtitle: "1 2 3 在上 · 经典九宫格"
+kind: CLASSIC_123

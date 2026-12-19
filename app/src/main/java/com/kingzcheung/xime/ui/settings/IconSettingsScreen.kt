@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.theme.IconAppearance
@@ -116,16 +117,12 @@ internal fun NyaIconPresetGrid(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        LauncherIconPreview(preset, Modifier.size(64.dp))
+                        LauncherIconPreview(preset, Modifier.size(56.dp))
                         Text(
                             preset.title,
                             style = MaterialTheme.typography.labelLarge,
-                            color = palette.onSurface,
-                        )
-                        Text(
-                            if (isSelected) "${preset.subtitle} · 已选" else preset.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (isSelected) palette.primary else palette.onSurfaceVariant,
+                            color = if (isSelected) palette.primary else palette.onSurface,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                         )
                     }
                 }

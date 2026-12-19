@@ -519,108 +519,27 @@ private fun T9KeyboardContent(
         horizontalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         // ── 第1列：左侧候选区（拼音候选项） ──
-        Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .weight(NineGridFrame.SIDE).testTag("t9-left-rail"),
-            verticalArrangement = Arrangement.spacedBy(0.dp)
-        ) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(NineGridFrame.SIDE_PANEL_ROWS)
-                    .padding(scaledKeyVisualPadding())
-                    // 键缝动效：左边这块面板不是键，按它不画；登记位置是为了线能绕着它走、半透明时光不从它底下透出来。
-                    .then(keyGapLightSource(GapLightKind.NONE))
-                    .then(candidateShadowModifier)
-                    .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
-                    .background(frostedKeyColor(keyBackgroundColor, keyTextColor, frostedGlass))
-            ) {
-                val showCandidates = controller.leftPanelState != T9InputController.LeftPanelState.IDLE
-                // 左栏只关心高亮候选的第一个音节：只读这一项，候选换了但音节没变（多数按键）时左栏不跟着重组。
-                val highlightedSyllable by remember(candidateState, uiState.inputProfile) {
-                    androidx.compose.runtime.derivedStateOf { candidateState.value.highlightedT9Syllable(uiState.inputProfile) }
-                }
-                val currentFirstOptions = controller.firstOptions
-                // 空闲态符号列表来自 xime.yaml keyboard.t9.side_symbols（可自定义，>4 滚动）
-                val configVersion by KeysConfigHelper.configVersion.collectAsState()
-                val customSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.T9)
-                val t9SideSymbols = customSymbols
-                    ?: remember(configVersion) { KeysConfigHelper.getT9SideSymbols() }
-                val displayItems: List<String> = if (showCandidates) {
-                    // 相近读音不再加 ≈，改下划线和浅色（T9CandidateItem.approximate，用户 11-13）。
-                    currentFirstOptions.map { it.label }
-                } else {
-                    t9SideSymbols
-                }
-                // One four-slot scale for letters and syllables, independent of option count.
-                val metrics = t9CandidateMetrics(maxWidth.value, maxHeight.value,
-                    LocalDensity.current.fontScale, rememberCandidateTextSize().toFloat(),
-                    keyContentScale(maxWidth.value, maxHeight.value / 4f))
-                val sample = rememberTextMeasurer().measure("shuang",
-                    TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
-                    maxLines = 1, softWrap = false)
-                val availableTextWidth = with(LocalDensity.current) { (maxWidth - 8.dp).toPx() }.coerceAtLeast(1f)
-                val candidateFontSize = metrics.fontSizeSp * minOf(1f, availableTextWidth / sample.size.width.coerceAtLeast(1))
-                // 超出四格时右缘显示滚动条；空闲的符号列末尾放「编辑」，点开这一栏的符号设置。
-                val railState = androidx.compose.foundation.lazy.rememberLazyListState()
-                // 符号列滑下去后开始打字，拼音列要从第一个起；读音换了（选完一段到下一段、又按了键）也回到第一个
-                // （用户 11-19：拉到底选了第一段，第二段的拼音还停在下面）。只换候选、读音没变时不动。
-                androidx.compose.runtime.LaunchedEffect(showCandidates, displayItems) { railState.scrollToItem(0) }
-                LazyColumn(
-                    state = railState,
-                    modifier = Modifier.fillMaxSize().testTag("t9-pinyin-options")
-                        .railScrollIndicator(railState, keyTextColor.copy(alpha = 0.35f)),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    itemsIndexed(displayItems) { index, item ->
-                        val option = currentFirstOptions.getOrNull(index).takeIf { showCandidates }
-                        // 「下一项」换了高亮时，左栏标出高亮候选的第一个音节（用户 10-27：和候选栏、编码一致）。
-                        val explicitSelection = controller.leftPanelState == T9InputController.LeftPanelState.SELECTION &&
-                            controller.isSelectedOptionInCurrentCandidates()
-                        val isSelected = option != null && if (explicitSelection) controller.selectedOption == option
-                            else highlightedSyllable?.let { option.matches(it) } == true
-                        T9CandidateItem(
-                            text = item,
-                            preserveWidth = !showCandidates && customSymbols != null,
-                            onClick = {
-                                if (option != null) {
-                                    callbacks.onDismissPreeditEditor?.invoke()
-                                    controller.onChoiceSelected(option)
-                                } else if (customSymbols != null) {
-                                    (callbacks.onCommitExactText ?: callbacks.onCommitText ?: onKeyPress)(item)
-                                } else commitDirect(item)
-                            },
-                            onPress = { onKeyPressDown?.invoke(item) },
-                            textColor = keyTextColor,
-                            backgroundColor = keyBackgroundColor,
-                            accentColor = accentColor,
-                            // 读音和候选字一样大，每个各自缩到放得下；符号列表小一号。
-                            fontSize = (if (option != null) metrics.pinyinFontSizeSp else candidateFontSize).sp,
-                            isSelected = isSelected,
-                            approximate = option?.near == true,
-                            fitWidth = option != null,
-                            fitTo = if (showCandidates) displayItems else emptyList(),
-                            modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
-                                .testTag("t9-pinyin-option:$index")
-                        )
-                    }
-                    if (!showCandidates) item(key = "edit") {
-                        SideRailEditItem(SideSymbolTarget.T9, keyTextColor, keyBackgroundColor,
-                            iconSize = (candidateFontSize * 1.1f).dp, onPress = { onKeyPressDown?.invoke("edit") },
-                            modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp).testTag("t9-side-symbols-edit"))
-                    }
-                }
-            }
-
-            KeyboardModeKey(
-                slot = 1, onKeyPress = onKeyPress,
-                backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
-                modifier = Modifier.fillMaxWidth().weight(1f), onKeyPressDown = onKeyPressDown,
-                shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
-                ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut,
-            )
-        }
+        T9LeftRailColumn(
+            controller = controller,
+            candidateState = candidateState,
+            uiState = uiState,
+            callbacks = callbacks,
+            onKeyPress = onKeyPress,
+            onKeyPressDown = onKeyPressDown,
+            commitDirect = commitDirect,
+            keyBackgroundColor = keyBackgroundColor,
+            keyTextColor = keyTextColor,
+            specialKeyBackgroundColor = specialKeyBackgroundColor,
+            specialKeyTextColor = specialKeyTextColor,
+            accentColor = accentColor,
+            frostedGlass = frostedGlass,
+            candidateShadowModifier = candidateShadowModifier,
+            shadowEnabled = shadowEnabled,
+            shadowElevation = shadowElevation,
+            shadowShapeRadius = shadowShapeRadius,
+            ctrlTargets = ctrlTargets,
+            onCtrlShortcut = onCtrlShortcut,
+        )
 
         // ── 第2列：数字键区 ──
         Column(
@@ -938,6 +857,128 @@ private fun T9KeyboardContent(
                 }),
             )
         }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.T9LeftRailColumn(
+    controller: T9InputController,
+    candidateState: State<CandidateState>,
+    uiState: KeyboardUiState,
+    callbacks: KeyboardCallbacks,
+    onKeyPress: (String) -> Unit,
+    onKeyPressDown: ((String) -> Unit)?,
+    commitDirect: (String) -> Unit,
+    keyBackgroundColor: Color,
+    keyTextColor: Color,
+    specialKeyBackgroundColor: Color,
+    specialKeyTextColor: Color,
+    accentColor: Color,
+    frostedGlass: com.kingzcheung.xime.settings.FrostedGlassConfig,
+    candidateShadowModifier: Modifier,
+    shadowEnabled: Boolean,
+    shadowElevation: Dp,
+    shadowShapeRadius: Dp,
+    ctrlTargets: ShiftSlideTargets,
+    onCtrlShortcut: ((Char) -> Unit)?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxHeight()
+            .weight(NineGridFrame.SIDE).testTag("t9-left-rail"),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxHeight()
+                .weight(NineGridFrame.SIDE_PANEL_ROWS)
+                .padding(scaledKeyVisualPadding())
+                .then(keyGapLightSource(GapLightKind.NONE))
+                .then(candidateShadowModifier)
+                .clip(RoundedCornerShape(LocalKeyCornerRadius.current))
+                .background(frostedKeyColor(keyBackgroundColor, keyTextColor, frostedGlass))
+        ) {
+            val showCandidates = controller.leftPanelState != T9InputController.LeftPanelState.IDLE
+            val highlightedSyllable by remember(candidateState, uiState.inputProfile) {
+                androidx.compose.runtime.derivedStateOf { candidateState.value.highlightedT9Syllable(uiState.inputProfile) }
+            }
+            val currentFirstOptions = controller.firstOptions
+            val configVersion by KeysConfigHelper.configVersion.collectAsState()
+            val customSymbols = LocalKeyboardInputPreferences.current.symbolsFor(SideSymbolTarget.T9)
+            val t9SideSymbols = customSymbols
+                ?: remember(configVersion) { KeysConfigHelper.getT9SideSymbols() }
+            val displayItems: List<String> = if (showCandidates) {
+                currentFirstOptions.map { it.label }
+            } else {
+                t9SideSymbols
+            }
+            val metrics = t9CandidateMetrics(
+                maxWidth.value, maxHeight.value,
+                LocalDensity.current.fontScale, rememberCandidateTextSize().toFloat(),
+                keyContentScale(maxWidth.value, maxHeight.value / 4f),
+            )
+            val sample = rememberTextMeasurer().measure(
+                "shuang",
+                TextStyle(fontSize = metrics.fontSizeSp.sp, fontFamily = AppFonts.candidateFontFamily),
+                maxLines = 1, softWrap = false,
+            )
+            val availableTextWidth = with(LocalDensity.current) { (maxWidth - 8.dp).toPx() }.coerceAtLeast(1f)
+            val candidateFontSize = metrics.fontSizeSp * minOf(1f, availableTextWidth / sample.size.width.coerceAtLeast(1))
+            val railState = androidx.compose.foundation.lazy.rememberLazyListState()
+            androidx.compose.runtime.LaunchedEffect(showCandidates, displayItems) { railState.scrollToItem(0) }
+            LazyColumn(
+                state = railState,
+                modifier = Modifier.fillMaxSize().testTag("t9-pinyin-options")
+                    .railScrollIndicator(railState, keyTextColor.copy(alpha = 0.35f)),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                itemsIndexed(displayItems) { index, item ->
+                    val option = currentFirstOptions.getOrNull(index).takeIf { showCandidates }
+                    val explicitSelection = controller.leftPanelState == T9InputController.LeftPanelState.SELECTION &&
+                        controller.isSelectedOptionInCurrentCandidates()
+                    val isSelected = option != null && if (explicitSelection) controller.selectedOption == option
+                    else highlightedSyllable?.let { option.matches(it) } == true
+                    T9CandidateItem(
+                        text = item,
+                        preserveWidth = !showCandidates && customSymbols != null,
+                        onClick = {
+                            if (option != null) {
+                                callbacks.onDismissPreeditEditor?.invoke()
+                                controller.onChoiceSelected(option)
+                            } else if (customSymbols != null) {
+                                (callbacks.onCommitExactText ?: callbacks.onCommitText ?: onKeyPress)(item)
+                            } else commitDirect(item)
+                        },
+                        onPress = { onKeyPressDown?.invoke(item) },
+                        textColor = keyTextColor,
+                        backgroundColor = keyBackgroundColor,
+                        accentColor = accentColor,
+                        fontSize = (if (option != null) metrics.pinyinFontSizeSp else candidateFontSize).sp,
+                        isSelected = isSelected,
+                        approximate = option?.near == true,
+                        fitWidth = option != null,
+                        fitTo = if (showCandidates) displayItems else emptyList(),
+                        modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp)
+                            .testTag("t9-pinyin-option:$index")
+                    )
+                }
+                if (!showCandidates) item(key = "edit") {
+                    SideRailEditItem(
+                        SideSymbolTarget.T9, keyTextColor, keyBackgroundColor,
+                        iconSize = (candidateFontSize * 1.1f).dp, onPress = { onKeyPressDown?.invoke("edit") },
+                        modifier = Modifier.fillMaxWidth().height(metrics.rowHeightDp.dp).testTag("t9-side-symbols-edit"),
+                    )
+                }
+            }
+        }
+
+        KeyboardModeKey(
+            slot = 1, onKeyPress = onKeyPress,
+            backgroundColor = specialKeyBackgroundColor, textColor = specialKeyTextColor,
+            modifier = Modifier.fillMaxWidth().weight(1f), onKeyPressDown = onKeyPressDown,
+            shadowEnabled = shadowEnabled, shadowElevation = shadowElevation, shadowShapeRadius = shadowShapeRadius,
+            ctrlTargets = ctrlTargets, onCtrlShortcut = onCtrlShortcut,
+        )
     }
 }
 

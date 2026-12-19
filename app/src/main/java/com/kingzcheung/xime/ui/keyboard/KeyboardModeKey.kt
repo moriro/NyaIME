@@ -50,7 +50,7 @@ internal fun KeyboardModeKey(
         shadowEnabled = shadowEnabled,
         shadowElevation = shadowElevation,
         shadowShapeRadius = shadowShapeRadius,
-    ) else if (ctrlTargets != null && onAltShortcut != null && target.action == "num") AltNumberKeyButton(
+    ) else if (ctrlTargets != null && onAltShortcut != null && target.action == "number") AltNumberKeyButton(
         text = target.label,
         targets = ctrlTargets,
         holdMillis = LocalKeyboardInputPreferences.current.symbolKeyHoldMs,

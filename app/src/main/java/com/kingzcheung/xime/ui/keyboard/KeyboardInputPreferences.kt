@@ -81,10 +81,11 @@ enum class FlickVisualEffect(val label: String) {
     }
 }
 
-/** 符号面板与键帽扩展角标样式：无 / 内容 / 圆点 / 省略号。 */
+/** 符号面板与键帽扩展角标样式：无 / 内容 / 自定义 / 圆点 / 省略号。 */
 enum class SymbolBadgeStyle(val label: String) {
     NONE("无"),
     CONTENT("内容"),
+    CUSTOM("自定义"),
     DOT("圆点"),
     ELLIPSIS("省略号"),
     ;
@@ -477,6 +478,8 @@ data class KeyboardInputPreferences(
     val leftRightFlickInput: Boolean = false,
     /** 键帽扩展角标样式（默认字符内容）。 */
     val symbolBadgeStyle: SymbolBadgeStyle = SymbolBadgeStyle.CONTENT,
+    /** 自定义角标字符（当样式选「自定义」时使用，留空则显示原扩展字符）。 */
+    val customCornerBadgeText: String = "",
     /** 键帽角标位置集合（多选，默认右上/左下/右下）。 */
     val symbolBadgePositions: Set<SymbolBadgePosition> = SymbolBadgePosition.DEFAULT_MAIN_SET,
     /** 按键圆角大小（0~20dp，默认 8dp）。 */
@@ -541,6 +544,23 @@ data class KeyboardInputPreferences(
         )
         return copy(
             glideGestureMode = mode,
+            symbolInputMode = flags.symbolInputMode,
+            crossFlickInput = flags.crossFlickInput,
+            octaFlickInput = flags.octaFlickInput,
+            leftRightFlickInput = flags.leftRightFlickInput,
+        )
+    }
+
+    /** 切换主面板滑行输入开关，保持点击输入与滑行手势预设配置同步。 */
+    fun withGlideEnabled(enabled: Boolean): KeyboardInputPreferences {
+        val flags = resolvedMainGestureFlags(
+            glideActive = enabled,
+            mainTapMode = mainTapGestureMode,
+            glideMode = glideGestureMode,
+        )
+        return copy(
+            glideTyping = enabled,
+            chineseGlideTyping = enabled,
             symbolInputMode = flags.symbolInputMode,
             crossFlickInput = flags.crossFlickInput,
             octaFlickInput = flags.octaFlickInput,
@@ -672,7 +692,7 @@ data class KeyboardInputPreferences(
                 BOTTOM_LIFT_CURSOR_KEY, VOICE_SWIPE_CANCEL_KEY, EDGE_GESTURE_EXCLUSION_KEY, HANDWRITING_RECOGNIZE_EARLY_KEY,
                 "full_width_char_box", "full_width_char_box_opacity", "wheel_bubble_opacity", "wheel_opacity", "bubble_opacity", "corner_badge_enabled", "corner_badge_limit_width", "main_tap_gesture_mode", "glide_gesture_mode", "cross_corner_hints", "octa_corner_hints", "show_long_press_dot",
                 "key_border_opacity", "key_border_color_mode", "flick_visual_effect", "flick_wheel_scale", "symbol_panel_long_press_ms",
-                "left_right_flick_input", "symbol_badge_style", "symbol_badge_position", "symbol_badge_positions",
+                "left_right_flick_input", "symbol_badge_style", "custom_corner_badge_text", "symbol_badge_position", "symbol_badge_positions",
                 "long_press_modifier_latch", "emoji_symbol_icon_preset",
                 "hide_keyboard_icon_preset", "candidate_bar_icon_preset",
                 "key_corner_radius_dp", "press_bubble_corner_radius_dp", "keyboard_material_mode",
@@ -838,6 +858,7 @@ data class KeyboardInputPreferences(
                 symbolPanelLongPressMs = normalizeSymbolPanelLongPressMs(prefs.getInt("symbol_panel_long_press_ms", 450)),
                 leftRightFlickInput = resolvedGestureFlags.leftRightFlickInput,
                 symbolBadgeStyle = SymbolBadgeStyle.fromName(prefs.getString("symbol_badge_style", null)),
+                customCornerBadgeText = prefs.getString("custom_corner_badge_text", "").orEmpty(),
                 symbolBadgePositions = SymbolBadgePosition.parseSet(
                     prefs.getString("symbol_badge_positions", null),
                     prefs.getString("symbol_badge_position", null),
@@ -1058,6 +1079,7 @@ data class KeyboardInputPreferences(
             .putInt("symbol_panel_long_press_ms", normalizeSymbolPanelLongPressMs(symbolPanelLongPressMs))
             .putBoolean("left_right_flick_input", leftRightFlickInput)
             .putString("symbol_badge_style", symbolBadgeStyle.name)
+            .putString("custom_corner_badge_text", customCornerBadgeText)
             .putString("symbol_badge_position", symbolBadgePosition.name)
             .putString("symbol_badge_positions", SymbolBadgePosition.encodeSet(symbolBadgePositions))
             .putFloat("key_corner_radius_dp", normalizeKeyCornerRadiusDp(keyCornerRadiusDp))
@@ -1103,6 +1125,8 @@ data class KeyboardInputActions(
     val isVoiceMode: Boolean = false,
     val voiceSticky: Boolean = false,
     val onCommitExactText: ((String) -> Unit)? = null,
+    val activeStrategyId: String? = null,
+    val onSwitchStrategy: ((String) -> Unit)? = null,
 )
 
 val LocalKeyboardInputPreferences = staticCompositionLocalOf { KeyboardInputPreferences() }

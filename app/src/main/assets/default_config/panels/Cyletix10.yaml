@@ -1,0 +1,14 @@
+@name="Cyletix10"
+@version="1.0.261213"
+@name_lang_en="Cyletix10"
+@name_lang_zh="Cyletix10"
+@name_lang_zh_tw="Cyletix10"
+
+id: pinyin_cyletix10
+kind: ALPHABETIC
+semicolon: true
+keycap_style: default
+rows:
+  - [q, w, d, r, f, ;, j, k, y, p]
+  - [a, s, e, t, g, h, l, i, o, u]
+  - [z, x, c, v, b, n, m]

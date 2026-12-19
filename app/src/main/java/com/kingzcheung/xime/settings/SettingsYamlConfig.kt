@@ -11,12 +11,58 @@ object SettingsYamlConfig {
     private val EXTRA_PREFS = listOf("caption_mode", "handwriting", "model_download_source")
     private val PARTIAL_PREFS = BackupManager.PARTIAL_PREFS
 
-    private val EXCLUDED_EXACT = BackupManager.DEVICE_STATE_KEYS + setOf(
+    internal val PANEL_SCHEME_EXACT = setOf(
+        "current_schema",
+        "current_schema_dual",
+        "enabled_schemas",
+        "enabled_languages",
+        "active_input_strategy_id_v1",
+        "previous_input_strategy_id_v1",
+        "input_strategies_explicit_v1",
+        "input_strategies_yaml_v1",
+        "active_number_panel_id",
+        "custom_number_panels_v1",
+        "custom_keyboard_layouts",
+        "active_custom_layout_id",
+        "pinyin_schemes",
+    )
+
+    internal val PANEL_SCHEME_PREFIXES = listOf(
+        "input_strategies_",
+        "active_input_strategy",
+        "schema_",
+        "enabled_schema",
+        "double_pinyin_",
+        "number_panel_",
+        "custom_number_panel",
+        "panel_",
+        "strategy_",
+        "rime_schema_",
+    )
+
+    internal val KEY_EXTENSION_EXACT = setOf(
         "symbol_tab_order_v1",
         "symbol_hidden_tabs_v1",
         "custom_symbol_tabs_v1",
-        "custom_keyboard_layouts",
     )
+
+    internal val KEY_EXTENSION_PREFIXES = listOf(
+        "key_symbol",
+        "qwerty_symbol",
+        "char_key_symbols",
+        "side_symbol",
+        "t9_key_symbols",
+        "stroke_side_symbols",
+        "custom_symbol",
+        "symbol_tab_",
+        "symbol_hidden_",
+        "letter_swipe_",
+        "t9_swipe_",
+    )
+
+    private val EXCLUDED_EXACT = BackupManager.DEVICE_STATE_KEYS +
+        PANEL_SCHEME_EXACT +
+        KEY_EXTENSION_EXACT
 
     private val EXCLUDED_PREFIXES = listOf(
         "device_",
@@ -29,17 +75,14 @@ object SettingsYamlConfig {
         "learning_",
         "custom_phrase",
         "user_phrase",
-        "key_symbol",
-        "qwerty_symbol",
-        "char_key_symbols",
-        "side_symbol",
-        "t9_key_symbols",
-        "stroke_side_symbols",
-        "custom_symbol",
-        "symbol_tab_",
-        "symbol_hidden_",
         "backup_",
-    )
+    ) + PANEL_SCHEME_PREFIXES + KEY_EXTENSION_PREFIXES
+
+    internal fun isPanelSchemeKey(key: String): Boolean =
+        key in PANEL_SCHEME_EXACT || PANEL_SCHEME_PREFIXES.any { key.startsWith(it) }
+
+    internal fun isKeyExtensionKey(key: String): Boolean =
+        key in KEY_EXTENSION_EXACT || KEY_EXTENSION_PREFIXES.any { key.startsWith(it) }
 
     internal fun isPureSettingKey(key: String): Boolean {
         if (key in EXCLUDED_EXACT) return false
@@ -96,6 +139,33 @@ object SettingsYamlConfig {
         }
     }
 
+    fun exportYamlWithHeader(context: Context): String {
+        val body = exportYaml(context)
+        return AnnotatedYamlHeader.format(
+            ConfigMetadata(
+                name = "NyaimeSettings",
+                version = "1.0.261213",
+                localizedNames = mapOf(
+                    "en" to "NyaIME Settings",
+                    "zh" to "NyaIME 设置",
+                    "zh_tw" to "NyaIME 設定",
+                ),
+            ),
+            body,
+        )
+    }
+
+    fun syncUserSettingsSnapshot(context: Context, rootDir: java.io.File = context.filesDir) {
+        runCatching {
+            NyaimeConfigDirs.writeUserFile(
+                rootDir = rootDir,
+                category = ConfigCategory.NYAIME_CONFIG,
+                fileName = "settings.yaml",
+                content = exportYamlWithHeader(context),
+            )
+        }
+    }
+
     /** 将 YAML 应用到当前设置，保留不在纯设置范围内的本机状态/词库/按键扩展键不变。 */
     fun importYaml(context: Context, yamlText: String): Int {
         val parsed = decodeYaml(yamlText)
@@ -145,7 +215,7 @@ object SettingsYamlConfig {
         val lines = yamlText.lines()
         for ((idx, rawLine) in lines.withIndex()) {
             val trimmed = rawLine.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("//") || trimmed.startsWith("@") || trimmed == "---") continue
             val indent = rawLine.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) 0 else it }
             if (indent == 0) {
                 flushList()

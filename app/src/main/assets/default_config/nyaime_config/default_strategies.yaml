@@ -1,0 +1,35 @@
+@name="DefaultStrategies"
+@version="1.0.261213"
+@name_lang_en="Default Input Strategies"
+@name_lang_zh="默认输入策略"
+@name_lang_zh_tw="預設輸入策略"
+
+strategies:
+  - id: "zh_flypy_26"
+    name: ""
+    panel: "26key"
+    language: "zh"
+    scheme: "double_pinyin_flypy"
+    variant: ""
+    enabled: true
+  - id: "zh_mspy_26_semi"
+    name: ""
+    panel: "26key_semicolon"
+    language: "zh"
+    scheme: "double_pinyin_mspy"
+    variant: ""
+    enabled: true
+  - id: "ja_katakana_12"
+    name: ""
+    panel: "12key_kana"
+    language: "ja"
+    scheme: "japanese_kana"
+    variant: "katakana"
+    enabled: true
+  - id: "ja_hiragana_12"
+    name: ""
+    panel: "12key_kana"
+    language: "ja"
+    scheme: "japanese_kana"
+    variant: "hiragana"
+    enabled: true

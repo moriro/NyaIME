@@ -143,10 +143,19 @@ data class KeyboardUiState(
     /** 翻译栏里正在下载的离线模型进度（0..1），没有在下载时为 null。 */
     val toolPanelDownloadProgress: Float? = null,
     val clipboardSyncEnabled: Boolean = false,
+    val activeStrategyId: String? = null,
+    val activePanelId: String? = null,
+    val activeStrategyVariant: com.kingzcheung.xime.settings.InputStrategyVariant =
+        com.kingzcheung.xime.settings.InputStrategyVariant.DEFAULT,
 ) {
     val inputProfile: com.kingzcheung.xime.settings.InputProfile get() {
         val entry = schemas.firstOrNull { it.schemaId == currentSchemaId }
-        return com.kingzcheung.xime.settings.InputProfiles.current(currentSchemaId, isAsciiMode, entry?.language, entry?.scheme)
+        val base = com.kingzcheung.xime.settings.InputProfiles.current(
+            currentSchemaId, isAsciiMode, entry?.language, entry?.scheme
+        )
+        val panel = activePanelId?.let { com.kingzcheung.xime.settings.PanelLibrary.find(it) }
+            ?: com.kingzcheung.xime.settings.KeysConfigHelper.activePanelOverride()
+        return if (panel != null) base.copy(layout = panel.toInputLayout()) else base
     }
 }
 

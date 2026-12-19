@@ -47,6 +47,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -1102,23 +1103,13 @@ private fun ThemeSettingsPage(
                         }
                     },
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { appIconExpanded = !appIconExpanded }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                    Column(Modifier.fillMaxWidth()) {
+                        SettingsExpandableItem(
+                            title = "应用图标",
+                            expanded = appIconExpanded,
+                            onToggle = { appIconExpanded = !appIconExpanded },
+                            searchKey = "应用图标",
                         ) {
-                            Text("应用图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Icon(
-                                imageVector = if (appIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (appIconExpanded) {
                             NyaIconPresetGrid(
                                 selected = com.kingzcheung.xime.ui.theme.IconAppearance.selectedPreset,
                                 onSelect = { preset ->
@@ -1129,25 +1120,14 @@ private fun ThemeSettingsPage(
                             )
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .settingsSearchAnchor("表情符号键图标")
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { emojiIconExpanded = !emojiIconExpanded }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        SettingsExpandableItem(
+                            title = "表情符号键图标",
+                            expanded = emojiIconExpanded,
+                            onToggle = { emojiIconExpanded = !emojiIconExpanded },
+                            searchKey = "表情符号键图标",
                         ) {
-                            Text("表情符号键图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Icon(
-                                imageVector = if (emojiIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (emojiIconExpanded) {
                             val activeEmojiPreset = com.kingzcheung.xime.keyboard.EmojiSymbolIconPreset.fromId(keyPrefs.emojiSymbolIconPreset)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1183,18 +1163,12 @@ private fun ThemeSettingsPage(
                                                 imageVector = com.kingzcheung.xime.keyboard.emojiSymbolIconForPreset(preset.id),
                                                 contentDescription = preset.label,
                                                 tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                modifier = Modifier.size(28.dp),
+                                                modifier = Modifier.size(26.dp),
                                             )
                                             Text(
                                                 text = preset.label,
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                maxLines = 1,
-                                            )
-                                            Text(
-                                                text = preset.tagCode,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
                                             )
                                         }
@@ -1203,25 +1177,14 @@ private fun ThemeSettingsPage(
                             }
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .settingsSearchAnchor("收起键盘图标")
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { hideKbIconExpanded = !hideKbIconExpanded }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        SettingsExpandableItem(
+                            title = "收起键盘图标",
+                            expanded = hideKbIconExpanded,
+                            onToggle = { hideKbIconExpanded = !hideKbIconExpanded },
+                            searchKey = "收起键盘图标",
                         ) {
-                            Text("收起键盘图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Icon(
-                                imageVector = if (hideKbIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (hideKbIconExpanded) {
                             val activeHidePreset = com.kingzcheung.xime.keyboard.HideKeyboardIconPreset.fromId(keyPrefs.hideKeyboardIconPreset)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1265,37 +1228,20 @@ private fun ThemeSettingsPage(
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
                                             )
-                                            Text(
-                                                text = preset.tagCode,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
                                         }
                                     }
                                 }
                             }
                         }
 
-                        HorizontalDivider()
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .settingsSearchAnchor("候选栏辅助图标")
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { candBarIconExpanded = !candBarIconExpanded }
-                                .padding(vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        SettingsExpandableItem(
+                            title = "候选栏辅助图标",
+                            expanded = candBarIconExpanded,
+                            onToggle = { candBarIconExpanded = !candBarIconExpanded },
+                            searchKey = "候选栏辅助图标",
                         ) {
-                            Text("候选栏辅助图标", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            Icon(
-                                imageVector = if (candBarIconExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (candBarIconExpanded) {
                             val activeCandPreset = com.kingzcheung.xime.keyboard.CandidateBarIconPreset.fromId(keyPrefs.candidateBarIconPreset)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1357,12 +1303,6 @@ private fun ThemeSettingsPage(
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                 maxLines = 1,
                                             )
-                                            Text(
-                                                text = preset.tagCode,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                            )
                                         }
                                     }
                                 }
@@ -1410,10 +1350,9 @@ private fun CollapsibleCornerGroup(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (expanded) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     content = content,
                 )
@@ -1424,8 +1363,8 @@ private fun CollapsibleCornerGroup(
 
 private enum class CornerBadgeOption(val id: String, val label: String) {
     NONE("none", "无"),
-    DOUBLE_PINYIN("double_pinyin", "方案双拼角标"),
-    KANA("kana", "方案假名角标"),
+    SCHEME("scheme", "方案"),
+    CUSTOM("custom", "自定义"),
     CONTENT("content", "字符"),
     DOT("dot", "单点"),
     ELLIPSIS("ellipsis", "省略号"),
@@ -1488,9 +1427,9 @@ internal fun CornersWheelsAndBubblesSection() {
 
     val selectedCornerOption = when {
         !keyPrefs.cornerBadgeEnabled && !keyPrefs.doublePinyinKeyHints && !keyPrefs.kanaDirectionHints -> CornerBadgeOption.NONE
-        keyPrefs.doublePinyinKeyHints -> CornerBadgeOption.DOUBLE_PINYIN
-        keyPrefs.kanaDirectionHints -> CornerBadgeOption.KANA
+        keyPrefs.doublePinyinKeyHints || keyPrefs.kanaDirectionHints -> CornerBadgeOption.SCHEME
         else -> when (keyPrefs.symbolBadgeStyle) {
+            com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.CUSTOM -> CornerBadgeOption.CUSTOM
             com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.CONTENT -> CornerBadgeOption.CONTENT
             com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.DOT -> CornerBadgeOption.DOT
             com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.ELLIPSIS -> CornerBadgeOption.ELLIPSIS
@@ -1514,7 +1453,8 @@ internal fun CornersWheelsAndBubblesSection() {
                 .settingsSearchAnchor("显示米字轮盘角标", bleed = 16.dp, bleedVertical = 6.dp)
                 .settingsSearchAnchor("显示右下角圆点角标", bleed = 16.dp, bleedVertical = 6.dp),
         ) {
-            val showPositionGrid = selectedCornerOption == CornerBadgeOption.CONTENT ||
+            val showPositionGrid = selectedCornerOption == CornerBadgeOption.CUSTOM ||
+                selectedCornerOption == CornerBadgeOption.CONTENT ||
                 selectedCornerOption == CornerBadgeOption.DOT ||
                 selectedCornerOption == CornerBadgeOption.ELLIPSIS
             HorizontalRadioRow(
@@ -1538,22 +1478,23 @@ internal fun CornersWheelsAndBubblesSection() {
                                 showLongPressDot = false,
                             ).save(context)
                         }
-                        CornerBadgeOption.DOUBLE_PINYIN -> {
+                        CornerBadgeOption.SCHEME -> {
                             SettingsPreferences.setSwipeUpHintsEnabled(context, false)
                             SettingsPreferences.setSwipeDownHintsEnabled(context, false)
                             latest.copy(
                                 cornerBadgeEnabled = true,
                                 doublePinyinKeyHints = true,
                                 doublePinyinKeyHintsWithCorners = false,
-                                kanaDirectionHints = false,
+                                kanaDirectionHints = true,
                                 crossCornerHints = false,
                                 octaCornerHints = false,
                             ).save(context)
                         }
-                        CornerBadgeOption.KANA -> latest.copy(
-                            cornerBadgeEnabled = true,
-                            kanaDirectionHints = true,
-                            doublePinyinKeyHints = false,
+                        CornerBadgeOption.CUSTOM -> applyBadgePositionsToPrefs(
+                            context,
+                            latest,
+                            latest.symbolBadgePositions.ifEmpty { com.kingzcheung.xime.ui.keyboard.SymbolBadgePosition.DEFAULT_MAIN_SET },
+                            com.kingzcheung.xime.ui.keyboard.SymbolBadgeStyle.CUSTOM,
                         ).save(context)
                         CornerBadgeOption.CONTENT -> applyBadgePositionsToPrefs(
                             context,
@@ -1656,8 +1597,24 @@ internal fun CornersWheelsAndBubblesSection() {
                                 }
                             }
                         }
+                        if (selectedCornerOption == CornerBadgeOption.CUSTOM) {
+                            var customText by remember(keyPrefs.customCornerBadgeText) { mutableStateOf(keyPrefs.customCornerBadgeText) }
+                            OutlinedTextField(
+                                value = customText,
+                                onValueChange = { next ->
+                                    val clipped = next.take(6)
+                                    customText = clipped
+                                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                                        .copy(customCornerBadgeText = clipped).save(context)
+                                },
+                                label = { Text("自定义角标字符") },
+                                placeholder = { Text("留空显示原扩展字符") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                            )
+                        }
                     }
-                } else if (selectedCornerOption == CornerBadgeOption.DOUBLE_PINYIN) {
+                } else if (selectedCornerOption == CornerBadgeOption.SCHEME) {
                     {
                         PerformanceCostNote(com.kingzcheung.xime.settings.PerformanceCosts.Item.DOUBLE_PINYIN_KEY_HINTS)
                     }
@@ -1768,16 +1725,36 @@ internal fun CornersWheelsAndBubblesSection() {
             modifier = Modifier
                 .settingsSearchAnchor("气泡", bleed = 16.dp, bleedVertical = 6.dp)
                 .settingsSearchAnchor("点按气泡", bleed = 16.dp, bleedVertical = 6.dp)
+                .settingsSearchAnchor("长按气泡", bleed = 16.dp, bleedVertical = 6.dp)
                 .settingsSearchAnchor("点按弹出气泡", bleed = 16.dp, bleedVertical = 6.dp)
                 .settingsSearchAnchor("气泡不透明度", bleed = 16.dp, bleedVertical = 6.dp),
         ) {
-            HorizontalRadioRow(
-                options = listOf(
-                    HorizontalRadioOption(false, "无", testTag = "press-bubble:off"),
-                    HorizontalRadioOption(true, "点按气泡", testTag = "press-bubble:on"),
-                ),
-                selected = keyPrefs.showPressBubble,
-                onSelect = { on -> SettingsPreferences.setShowPressBubble(context, on) },
+            SettingsToggleItem(
+                title = "点按气泡",
+                subtitle = "",
+                checked = keyPrefs.showPressBubble,
+                onCheckedChange = { on -> SettingsPreferences.setShowPressBubble(context, on) },
+                searchKey = "点按气泡",
+            )
+            var unifiedHoldMs by remember(keyPrefs.symbolLongPressSeconds) {
+                mutableStateOf(keyPrefs.symbolLongPressSeconds * 1000f)
+            }
+            NumericSliderRow(
+                title = "长按气泡时长",
+                value = unifiedHoldMs,
+                valueRange = 50f..1000f,
+                step = 10f,
+                unit = "ms",
+                defaultValue = 500f,
+                sliderTag = "unified-long-press-bubble-slider",
+                onValueChange = {
+                    unifiedHoldMs = it
+                },
+                onValueChangeFinished = {
+                    val secs = com.kingzcheung.xime.ui.keyboard.normalizeSymbolLongPressSeconds(unifiedHoldMs / 1000f)
+                    com.kingzcheung.xime.ui.keyboard.KeyboardInputPreferences.read(context)
+                        .copy(symbolLongPressSeconds = secs).save(context)
+                },
             )
             var bubbleRadius by remember(keyPrefs.pressBubbleCornerRadiusDp) {
                 mutableStateOf(keyPrefs.pressBubbleCornerRadiusDp)

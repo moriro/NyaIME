@@ -17,12 +17,37 @@ internal fun punctuationKeyLabel(raw: String): String {
 
 /**
  * 判断字符是否为全角标点/全角符号（含全角空格 \u3000、全角 ASCII \uFF01..\uFF60、CJK 标点 \u3001..\u303F 等），
- * 用于「角标轮盘与气泡的全角字符显示包裹方块」开关开启时与半角符号作视觉区分。
+ * 用于「全角包裹方块」开关开启时与半角符号作视觉区分。
+ * 排除命令动作与普通汉字（如复制、粘贴、剪贴板等命令名称）。
  */
 internal fun isFullWidthDisplayChar(text: String): Boolean {
-    if (text.length != 1) return false
-    return isFullWidthCodePoint(text[0].code)
+    if (text.isEmpty() || text.codePointCount(0, text.length) != 1) return false
+    if (com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(text)) return false
+    val cp = text.codePointAt(0)
+    if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) return false
+    return isFullWidthPunctuationOrSymbol(cp)
 }
+
+internal fun shouldWrapFullWidthBox(rawToken: String?, shown: String): Boolean {
+    if (com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionToken(rawToken)) return false
+    if (com.kingzcheung.xime.settings.KeySymbolConfigCodec.isActionDisplayLabel(shown)) return false
+    return isFullWidthDisplayChar(shown)
+}
+
+private fun isFullWidthPunctuationOrSymbol(cp: Int): Boolean =
+    cp == 0x3000 ||
+        cp in 0x3001..0x303F ||
+        cp in 0xFE10..0xFE1F ||
+        cp in 0xFE30..0xFE6F ||
+        cp in 0xFF01..0xFF60 ||
+        cp in 0xFFE0..0xFFE6 ||
+        cp == '“'.code ||
+        cp == '”'.code ||
+        cp == '‘'.code ||
+        cp == '’'.code ||
+        cp == '—'.code ||
+        cp == '…'.code ||
+        cp == '·'.code
 
 /** 判断 Unicode 码点在键帽角标排版中是否按全角（2 倍半角宽度）计宽。 */
 internal fun isFullWidthCodePoint(cp: Int): Boolean =

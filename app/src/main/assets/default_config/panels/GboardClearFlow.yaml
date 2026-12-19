@@ -1,0 +1,14 @@
+@name="GboardClearFlow"
+@version="1.0.261213"
+@name_lang_en="Gboard ClearFlow"
+@name_lang_zh="Gboard ClearFlow"
+@name_lang_zh_tw="Gboard ClearFlow"
+
+id: gboard_clearflow
+kind: ALPHABETIC
+semicolon: false
+keycap_style: clearflow
+rows:
+  - [q, w, e, r, t, y, u, i, o, p]
+  - [a, s, d, f, g, h, j, k, l]
+  - [z, x, c, v, b, n, m]

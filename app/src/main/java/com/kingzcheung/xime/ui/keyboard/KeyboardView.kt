@@ -568,6 +568,12 @@ fun KeyboardView(
             onCommitExactText = callbacks.onCommitExactText,
             isVoiceMode = state.isVoiceMode,
             voiceSticky = state.voiceSticky,
+            activeStrategyId = state.activeStrategyId,
+            onSwitchStrategy = { strategyId ->
+                callbacks.onSwitchSchema?.invoke(
+                    "${com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX}$strategyId"
+                )
+            },
         ),
     ) {
     // 调节态的坐标宿主。Service 在“悬浮 + 调节”时把这一层扩成整个可用 IME 区域；

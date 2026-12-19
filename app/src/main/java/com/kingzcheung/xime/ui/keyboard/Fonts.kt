@@ -36,14 +36,26 @@ object AppFonts {
     private var loadedConfigHash: Int = 0
 
     /** ChaiPUA 字体，用于显示 CJK 扩展区字符（如五笔字根） */
-    val chaiPuaTypeface: Typeface by lazy {
-        Typeface.createFromAsset(assetManager, CHAI_PUA_FONT)
-    }
+    private var _chaiPuaTypeface: Typeface? = null
+    val chaiPuaTypeface: Typeface
+        get() {
+            _chaiPuaTypeface?.let { return it }
+            if (!initialized) return Typeface.DEFAULT
+            return runCatching {
+                Typeface.createFromAsset(assetManager, CHAI_PUA_FONT).also { _chaiPuaTypeface = it }
+            }.getOrElse { Typeface.DEFAULT }
+        }
 
     /** ChaiPUA FontFamily，用于 Compose Text */
-    val chaiPuaFontFamily: FontFamily by lazy {
-        FontFamily(Font(CHAI_PUA_FONT, assetManager))
-    }
+    private var _chaiPuaFontFamily: FontFamily? = null
+    val chaiPuaFontFamily: FontFamily
+        get() {
+            _chaiPuaFontFamily?.let { return it }
+            if (!initialized) return FontFamily.Default
+            return runCatching {
+                FontFamily(Font(CHAI_PUA_FONT, assetManager)).also { _chaiPuaFontFamily = it }
+            }.getOrElse { FontFamily.Default }
+        }
 
     /** 等宽代码字体（JetBrains Mono，清晰区分 O0 / 1Il，且方向箭头以文本字形绘制） */
     private var _codeFontFamily: FontFamily? = null

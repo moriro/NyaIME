@@ -23,6 +23,10 @@ import com.kingzcheung.xime.settings.InputModes
 import com.kingzcheung.xime.settings.InputProfileSelection
 import com.kingzcheung.xime.settings.LanguagePreferences
 import com.kingzcheung.xime.settings.LanguageSwitchPreferences
+import com.kingzcheung.xime.settings.InputStrategyStore
+import com.kingzcheung.xime.settings.InputStrategyVariant
+import com.kingzcheung.xime.settings.JapaneseKatakanaConverter
+import com.kingzcheung.xime.settings.PanelLibrary
 import com.kingzcheung.xime.ui.theme.KeyboardThemes
 import com.kingzcheung.xime.util.FileLogger
 import java.io.File
@@ -84,6 +88,19 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         languageSwitchMode: com.kingzcheung.xime.settings.LanguageSwitchMode? = null,
         englishProfile: String? = null): Boolean {
         if (service.editorInputPolicy.locksNativeInput) return false
+        if (targetLanguage == null && useLanguageKeyPreference && languageSwitchMode == null &&
+            InputStrategyStore.hasExplicitStrategies(service)
+        ) {
+            val enabledStrategies = InputStrategyStore.enabledStrategies(service, service.uiState.value.schemas)
+            if (enabledStrategies.size >= 2) {
+                val currentStrategyId = service.uiState.value.activeStrategyId
+                    ?: InputStrategyStore.getActiveStrategyId(service)
+                val next = InputStrategyStore.nextStrategy(enabledStrategies, currentStrategyId)
+                if (next != null) {
+                    return switchStrategy(next.id, stayInHandwriting = false)
+                }
+            }
+        }
         val fromLanguage = currentLanguage()
         val currentSchema = service.rimeEngine.getCurrentSchema()
         val schemaLanguage = InputModes.languageOf(currentSchema, service.uiState.value.schemas)
@@ -371,11 +388,38 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
         val inputSession = service.uiState.value.inputSessionId
         val profileId = service.uiState.value.currentSchemaId
         service.keyRouter.postRimeJob {
-            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession ||
-                service.rimeEngine.getCurrentSchema() != profileId || service.rimeEngine.isAsciiMode()) return@postRimeJob
-            val profile = com.kingzcheung.xime.settings.InputProfiles.current(profileId)
-            if (profile.scheme != com.kingzcheung.xime.settings.InputScheme.KANA ||
-                profile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) return@postRimeJob
+            if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession) {
+                return@postRimeJob
+            }
+            val profile = service.uiState.value.inputProfile
+            if (profile.layout.kind != com.kingzcheung.xime.settings.LayoutKind.KANA_KEYPAD) return@postRimeJob
+            val engineSchema = service.rimeEngine.getCurrentSchema()
+            val isKatakanaStrategy = service.uiState.value.activeStrategyVariant == InputStrategyVariant.KATAKANA
+            if (engineSchema != "japanese_kana" || service.rimeEngine.isAsciiMode()) {
+                val inputAction = action as? JapaneseKanaAction.Input ?: return@postRimeJob
+                val rawLabel = com.kingzcheung.xime.ui.keyboard.japaneseKanaKeys
+                    .asSequence()
+                    .flatMap { it.choices.asSequence() }
+                    .filterNotNull()
+                    .firstOrNull { it.romaji == inputAction.romaji }
+                    ?.label
+                    ?.takeIf { it.isNotBlank() && it != "　" }
+                    ?: return@postRimeJob
+                val outText = if (isKatakanaStrategy) {
+                    JapaneseKatakanaConverter.hiraganaToKatakana(rawLabel)
+                } else {
+                    rawLabel
+                }
+                withContext(Dispatchers.Main) {
+                    if (service.currentInputConnection === original &&
+                        service.uiState.value.inputSessionId == inputSession
+                    ) {
+                        service.commitText(outText)
+                    }
+                }
+                return@postRimeJob
+            }
+            if (engineSchema != profileId) return@postRimeJob
             if (japaneseKanaSession != inputSession) {
                 japaneseKanaComposer.reset()
                 japaneseKanaSession = inputSession
@@ -412,12 +456,22 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                 }
             }
             val finalResult = result ?: return@postRimeJob
-            val transformed = service.candidateTransform.transformFor(finalResult)
+            val effectiveResult = if (isKatakanaStrategy) {
+                finalResult.copy(
+                    preeditText = JapaneseKatakanaConverter.hiraganaToKatakana(finalResult.preeditText),
+                    candidates = finalResult.candidates.map { cand ->
+                        val isPureKana = cand.text.all { ch -> ch in '\u3040'..'\u309F' || ch == 'ー' }
+                        if (isPureKana) cand.copy(text = JapaneseKatakanaConverter.hiraganaToKatakana(cand.text)) else cand
+                    }.toTypedArray(),
+                )
+            } else finalResult
+            val transformed = service.candidateTransform.transformFor(effectiveResult)
             withContext(Dispatchers.Main) {
                 if (service.currentInputConnection !== original || service.uiState.value.inputSessionId != inputSession ||
                     service.uiState.value.currentSchemaId != profileId) return@withContext
                 if (committed.isNotEmpty()) {
-                    val text = committed.toString()
+                    val rawText = committed.toString()
+                    val text = if (isKatakanaStrategy) JapaneseKatakanaConverter.hiraganaToKatakana(rawText) else rawText
                     val digitSpec = if (before.isEmpty() && service.textCommit.digitSeparatorContextAllowed())
                         DigitSeparatorGuess.specFor(text, japanese = true)?.takeIf {
                             DigitSeparatorGuess.digitBefore(runCatching { original.getTextBeforeCursor(1, 0) }.getOrNull())
@@ -434,7 +488,7 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
                     }
                 }
                 service.sessionController.updateUIWithResult(
-                    transformed?.let { finalResult.copy(candidates = it.candidates.toTypedArray()) } ?: finalResult,
+                    transformed?.let { effectiveResult.copy(candidates = it.candidates.toTypedArray()) } ?: effectiveResult,
                     transformed?.actions ?: emptyList(),
                 )
             }
@@ -754,9 +808,145 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
      * 从布局选择里点了布局时为 false，回到所选键盘（平板复现：手写时点 26 键仍停在手写）。
      * [quiet]：设置页已经说了换成什么（[com.kingzcheung.xime.settings.ImeSchemaRequests]），不再弹「已切换输入方案」。
      */
+    internal suspend fun switchStrategy(
+        strategyId: String,
+        stayInHandwriting: Boolean = false,
+        fromPending: Boolean = false,
+    ): Boolean {
+        if (service.editorInputPolicy.locksNativeInput) return false
+        val allStrategies = InputStrategyStore.loadAll(service, service.uiState.value.schemas)
+        val strategy = allStrategies.firstOrNull { it.id == strategyId } ?: return false
+        val panel = PanelLibrary.find(strategy.panelId, service)
+        val currentSchema = service.rimeEngine.getCurrentSchema()
+        val candState = service.candidateState.value
+        val isDirectEnglish = strategy.languageId == InputLanguage.ENGLISH.id &&
+            (strategy.schemeId.isBlank() || strategy.schemeId == InputModes.ENGLISH)
+        val targetSchemaCandidate = if (isDirectEnglish || strategy.schemeId.isBlank()) currentSchema else strategy.schemeId
+        val changesSchema = targetSchemaCandidate.isNotBlank() && targetSchemaCandidate != currentSchema
+
+        if (changesSchema && service.japaneseInputController.commit() && service.keyRouter.hasPendingCandidateCommit) {
+            return false
+        }
+        if (candState.pendingEnglishText.isNotEmpty()) {
+            withContext(Dispatchers.Main) {
+                service.candidateState.value = service.candidateState.value.copy(
+                    pendingEnglishText = "",
+                    associationCandidates = emptyList(),
+                )
+            }
+        } else if (candState.isComposing || service.rimeEngine.getInput().isNotEmpty() || service.t9PartialSegments.isNotEmpty()) {
+            if (!service.textCommit.commitCompositionAndLiteral(asTyped = true)) return false
+        }
+
+        InputStrategyStore.setActiveStrategyId(service, strategy.id)
+        KeysConfigHelper.setActivePanelOverride(panel)
+        strategy.numberPanelId?.takeIf { it.isNotBlank() }?.let {
+            SettingsPreferences.setActiveNumberPanelId(service, it)
+        }
+
+        var missingScheme = false
+        var preparingScheme = false
+        var finalAscii = isDirectEnglish ||
+            (strategy.schemeId.isBlank() && strategy.panelId != PanelLibrary.ID_12KEY_KANA)
+        if (strategy.schemeId.isNotBlank() && !isDirectEnglish) {
+            if (strategy.schemeId != currentSchema) {
+                applyPageSizeSetting(strategy.schemeId)
+                if (!service.rimeEngine.switchSchema(strategy.schemeId)) {
+                    val discoverable = !fromPending && runCatching {
+                        SchemaManager.discoverSchemas(service).any { it.schemaId == strategy.schemeId }
+                    }.getOrDefault(false)
+                    if (discoverable) {
+                        preparingScheme = true
+                        runCatching {
+                            com.kingzcheung.xime.settings.SchemaPicking.enable(service, strategy.schemeId)
+                            com.kingzcheung.xime.rime.SchemaChangeApplier.request(service)
+                        }
+                    } else {
+                        missingScheme = true
+                    }
+                    if (strategy.panelId == PanelLibrary.ID_12KEY_KANA) finalAscii = false
+                } else {
+                    service.rimeEngine.setOption("ascii_mode", false)
+                    finalAscii = false
+                }
+            } else {
+                service.rimeEngine.setOption("ascii_mode", false)
+                finalAscii = false
+            }
+        } else {
+            if (strategy.panelId == PanelLibrary.ID_12KEY_KANA) {
+                finalAscii = false
+            } else if (service.rimeEngine.isAsciiMode() != finalAscii) {
+                service.rimeEngine.toggleAsciiMode()
+            }
+        }
+
+        if (!finalAscii && !missingScheme && !preparingScheme) {
+            service.sessionController.applyPunctuationWidth(false)
+        }
+        val activeSchema = service.rimeEngine.getCurrentSchema().ifBlank { targetSchemaCandidate }
+        service.editorInputPolicy.choose(finalAscii, activeSchema)
+        if (!missingScheme && !preparingScheme) {
+            service.sessionController.persistSchemaOption("ascii_mode", finalAscii)
+        }
+        val label = strategy.displayLabel(service, availableSchemas = service.uiState.value.schemas)
+        val targetLanguage = InputLanguage.fromId(strategy.languageId) ?: InputLanguage.UNSPECIFIED
+        withContext(Dispatchers.Main) {
+            if (preparingScheme) {
+                holdUntilPrepared("${InputStrategyStore.STRATEGY_MENU_PREFIX}${strategy.id}", label)
+            } else if (missingScheme) {
+                clearPending()
+                val hint = if (strategy.panelId == PanelLibrary.ID_12KEY_KANA) {
+                    "已切换面板，日语方案未安装（可直输假名）"
+                } else {
+                    "当前策略对应方案「${strategy.schemeId}」未就绪，已仅切换面板"
+                }
+                Toast.makeText(service, hint, Toast.LENGTH_SHORT).show()
+            } else {
+                clearPending()
+            }
+            val keepHandwriting = stayInHandwriting && handwritingOpen()
+            com.kingzcheung.xime.handwriting.HandwritingEngine.release()
+            val model = service.keyboardViewModel
+            model.discardTemporaryHandwriting()
+            model.asciiStateMachine.reset()
+            model.switchMain(com.kingzcheung.xime.keyboard.MainType.FULL)
+            service.keyboardCallbacks?.onT9CompositionCleared?.invoke()
+            service.t9PartialSegments.clear()
+            service.uiState.value = service.uiState.value.copy(
+                isAsciiMode = finalAscii,
+                currentSchemaId = activeSchema,
+                schemaName = label,
+                activeStrategyId = strategy.id,
+                activePanelId = strategy.panelId,
+                activeStrategyVariant = strategy.variant,
+                t9RightCandidateSelectedCount = 0,
+                t9SelectedCandidatePinyin = "",
+            )
+            if (!service.editorInputPolicy.scoped && activeSchema.isNotBlank()) {
+                SettingsPreferences.setCurrentSchema(service, activeSchema, targetLanguage)
+            }
+            service.updateUI()
+            model.dispatch(com.kingzcheung.xime.ui.keyboard.KeyboardDispatchAction.AsciiModeChanged(finalAscii, activeSchema))
+            reopenHandwriting(keepHandwriting, targetLanguage)
+        }
+        if (changesSchema) service.japaneseInputController.cancel()
+        return true
+    }
+
     internal fun switchSchema(schemaId: String, stayInHandwriting: Boolean = true, quiet: Boolean = false,
                               fromPending: Boolean = false) {
         if (service.editorInputPolicy.locksNativeInput) return
+        if (schemaId.startsWith(InputStrategyStore.STRATEGY_MENU_PREFIX)) {
+            val strategyId = schemaId.removePrefix(InputStrategyStore.STRATEGY_MENU_PREFIX)
+            service.keyRouter.postRimeJob {
+                switchStrategy(strategyId, stayInHandwriting, fromPending = fromPending)
+            }
+            return
+        }
+        if (!InputStrategyStore.hasExplicitStrategies(service)) {
+            KeysConfigHelper.setActivePanelOverride(null)
+        }
         if (schemaId == com.kingzcheung.xime.settings.InputModes.ENGLISH) {
             service.keyRouter.postRimeJob {
                 // 点的是「英文 · 直接输入」：记下这个选择，之后语言键切英文也用直接输入（不是单词方案）。
@@ -881,16 +1071,25 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     private var pendingRevision = 0L
     private var pendingTimeout: kotlinx.coroutines.Job? = null
 
-    private fun schemeName(schemaId: String) = SchemaManager.getSchemaDisplayName(service, schemaId) ?: schemaId
+    private fun schemeName(schemaId: String): String {
+        if (schemaId.startsWith(InputStrategyStore.STRATEGY_MENU_PREFIX)) {
+            val stratId = schemaId.removePrefix(InputStrategyStore.STRATEGY_MENU_PREFIX)
+            return InputStrategyStore.loadAll(service, service.uiState.value.schemas)
+                .firstOrNull { it.id == stratId }
+                ?.displayLabel(service, availableSchemas = service.uiState.value.schemas)
+                ?: stratId
+        }
+        return SchemaManager.getSchemaDisplayName(service, schemaId) ?: schemaId
+    }
 
     private fun deploymentRevision(): Long =
         SettingsPreferences.getPrefsPublic(service).getLong(RimeConfigHelper.DEPLOYMENT_REVISION, 0L)
 
-    private fun holdUntilPrepared(schemaId: String) {
+    private fun holdUntilPrepared(schemaId: String, displayLabel: String? = null) {
         if (pendingSchema != schemaId) pendingRevision = deploymentRevision()
         pendingSchema = schemaId
         FileLogger.w(XimeInputMethodService.TAG, "switchSchema($schemaId) waits for deployment")
-        service.uiState.value = service.uiState.value.copy(schemePreparing = schemeName(schemaId))
+        service.uiState.value = service.uiState.value.copy(schemePreparing = displayLabel ?: schemeName(schemaId))
         pendingTimeout?.cancel()
         pendingTimeout = service.serviceScope.launch {
             kotlinx.coroutines.delay(PENDING_SWITCH_LIMIT_MS)
@@ -915,6 +1114,10 @@ internal class ImeSchemaController(private val service: XimeInputMethodService) 
     internal fun resumePendingSwitch() {
         val id = pendingSchema ?: return
         clearPending()
+        if (id.startsWith(InputStrategyStore.STRATEGY_MENU_PREFIX)) {
+            switchSchema(id, stayInHandwriting = false, fromPending = true)
+            return
+        }
         if (service.uiState.value.currentSchemaId == id && !service.uiState.value.isAsciiMode) return
         switchSchema(id, stayInHandwriting = false, fromPending = true)
     }

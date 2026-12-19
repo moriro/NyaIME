@@ -9,9 +9,11 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +49,7 @@ import androidx.compose.material.icons.twotone.ToggleOn
 import androidx.compose.material.icons.twotone.Tune
 import androidx.compose.material.icons.twotone.VolunteerActivism
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,14 +81,17 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.repeatOnLifecycle
 import com.kingzcheung.xime.R
+import com.kingzcheung.xime.settings.BackupCategory
+import com.kingzcheung.xime.settings.BackupManager
 import com.kingzcheung.xime.settings.SettingsPreferences
 import com.kingzcheung.xime.settings.SettingsYamlConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.kingzcheung.xime.ui.i18n.Text
 import com.kingzcheung.xime.ui.i18n.UiToast
 import com.kingzcheung.xime.ui.theme.IconAppearance
 import com.kingzcheung.xime.ui.theme.LauncherIconPreview
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -236,7 +243,7 @@ fun SettingsMainContent(
                         showArrow = true,
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -251,7 +258,7 @@ fun SettingsMainContent(
                         }
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -280,7 +287,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -292,7 +299,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -318,7 +325,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -330,7 +337,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -342,7 +349,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -354,7 +361,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -372,7 +379,7 @@ fun SettingsMainContent(
                         }
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -391,7 +398,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -403,7 +410,7 @@ fun SettingsMainContent(
                         showArrow = true
                     )
                     HorizontalDivider(
-                        modifier = Modifier.padding(start = 56.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                     )
@@ -499,11 +506,16 @@ private fun TypingStatsTitleEntry(onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var yamlText by remember { mutableStateOf(SettingsYamlConfig.exportYaml(context)) }
-    val exportLauncher = rememberLauncherForActivityResult(
+    var selectedCategories by remember { mutableStateOf(BackupCategory.DEFAULT_EXPORT) }
+    val pureYamlOnly = selectedCategories == setOf(BackupCategory.SETTINGS)
+
+    val exportYamlLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/yaml")
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
@@ -516,16 +528,57 @@ private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
             UiToast.makeText(context, "导出失败: ${it.message}", Toast.LENGTH_SHORT).show()
         }
     }
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        val cats = selectedCategories
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                BackupManager.exportSelectiveTo(context, uri, cats)
+            }
+            res.onSuccess {
+                UiToast.makeText(context, "已导出所选配置 (${cats.joinToString("、") { it.label }})", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                UiToast.makeText(context, "导出失败: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        runCatching {
-            val content = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-            yamlText = content
-            UiToast.makeText(context, "已读取，请核对后点“应用”", Toast.LENGTH_SHORT).show()
-        }.onFailure {
-            UiToast.makeText(context, "读取失败: ${it.message}", Toast.LENGTH_SHORT).show()
+        val cats = selectedCategories
+        scope.launch {
+            val bytesResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                }
+            }
+            bytesResult.onSuccess { bytes ->
+                val isZip = bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()
+                if (isZip) {
+                    val res = withContext(Dispatchers.IO) {
+                        BackupManager.importSelectiveBackup(context, bytes, cats)
+                    }
+                    res.onSuccess {
+                        yamlText = SettingsYamlConfig.exportYaml(context)
+                        com.kingzcheung.xime.ui.theme.IconAppearance.reload(context)
+                        com.kingzcheung.xime.ui.theme.VisualStyles.current = SettingsPreferences.getVisualStyle(context)
+                        com.kingzcheung.xime.ui.theme.KeyShapes.current = SettingsPreferences.getKeyShape(context)
+                        com.kingzcheung.xime.ui.keyboard.AppFonts.reload(context)
+                        UiToast.makeText(context, "已导入所选配置", Toast.LENGTH_SHORT).show()
+                    }.onFailure {
+                        UiToast.makeText(context, "导入失败: ${it.message}", Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    val content = bytes.toString(Charsets.UTF_8)
+                    yamlText = content
+                    UiToast.makeText(context, "已读取，请核对后点“应用”", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                UiToast.makeText(context, "读取失败: ${it.message}", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -533,17 +586,45 @@ private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.94f),
-        title = { Text("设置配置文件 (YAML)") },
+        title = { Text("配置与导入导出") },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "仅读写设置项，不含词库与按键扩展。",
+                    "下方编辑器仅读写纯设置配置，不含面板、方案、扩展字符与词库。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    BackupCategory.entries.forEach { cat ->
+                        val checked = cat in selectedCategories
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clickable {
+                                    val next = if (checked) selectedCategories - cat else selectedCategories + cat
+                                    selectedCategories = next.ifEmpty { setOf(cat) }
+                                }
+                                .padding(end = 6.dp),
+                        ) {
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = { on ->
+                                    val next = if (on) selectedCategories + cat else selectedCategories - cat
+                                    selectedCategories = next.ifEmpty { setOf(cat) }
+                                },
+                                modifier = Modifier.size(32.dp),
+                            )
+                            Text(cat.label, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -574,7 +655,7 @@ private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
                         Text("粘贴")
                     }
                     OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("text/*", "application/x-yaml", "*/*")) },
+                        onClick = { importLauncher.launch(arrayOf("text/*", "application/x-yaml", "application/zip", "*/*")) },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.TwoTone.FileDownload, null, Modifier.size(16.dp))
@@ -582,7 +663,13 @@ private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
                         Text("导入")
                     }
                     OutlinedButton(
-                        onClick = { exportLauncher.launch("NyaIME-settings.yaml") },
+                        onClick = {
+                            if (pureYamlOnly) {
+                                exportYamlLauncher.launch("NyaIME-settings.yaml")
+                            } else {
+                                exportZipLauncher.launch("NyaIME-export.zip")
+                            }
+                        },
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Icon(Icons.TwoTone.FileUpload, null, Modifier.size(16.dp))
@@ -595,7 +682,7 @@ private fun SettingsYamlConfigDialog(onDismiss: () -> Unit) {
                     onTextChange = { yamlText = it },
                     isYaml = true,
                     placeholderQuery = "搜索设置键…",
-                    modifier = Modifier.fillMaxWidth().height(360.dp),
+                    modifier = Modifier.fillMaxWidth().height(320.dp),
                 )
             }
         },

@@ -1,0 +1,9 @@
+@name="Classic789"
+@version="1.0.261213"
+@name_lang_en="Classic 789"
+@name_lang_zh="小键盘 789"
+@name_lang_zh_tw="數字鍵盤 789"
+
+id: classic_789
+subtitle: "7 8 9 在上 · 电脑小键盘"
+kind: CLASSIC_789

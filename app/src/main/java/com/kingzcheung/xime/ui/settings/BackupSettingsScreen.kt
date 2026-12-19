@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kingzcheung.xime.settings.BackupCategory
 import com.kingzcheung.xime.settings.BackupManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -56,8 +57,7 @@ import java.util.Locale
 fun BackupSettingsContent(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // 和其他开关一样记住选择（以前只存在页面状态里，退出再进来就变回关）。
-    var includePersonal by remember { mutableStateOf(BackupChoices.includePersonal(context)) }
+    var selectedCategories by remember { mutableStateOf(BackupChoices.categories(context)) }
     var includeClipboardHistory by remember { mutableStateOf(BackupChoices.includeClipboardHistory(context)) }
     // 当前操作（"export"/"import"）：loading 只出现在触发它的按钮上，其余按钮仅禁用
     var busyOp by remember { mutableStateOf<String?>(null) }
@@ -71,11 +71,12 @@ fun BackupSettingsContent(onBack: () -> Unit) {
         if (uri == null) return@rememberLauncherForActivityResult
         busyOp = "export"
         message = null
+        val cats = selectedCategories
         scope.launch {
-            val result = withContext(Dispatchers.IO) { BackupManager.exportTo(context, uri, includePersonal, includeClipboardHistory) }
+            val result = withContext(Dispatchers.IO) { BackupManager.exportSelectiveTo(context, uri, cats, includeClipboardHistory) }
             busyOp = null
             message = result.fold(
-                onSuccess = { "备份已导出" + if (includePersonal) "(含个人词库与学习数据)" else "" },
+                onSuccess = { "备份已导出 (${cats.joinToString("、") { it.label }})" },
                 onFailure = { "导出失败：${it.message ?: "未知错误"}" }
             )
         }
@@ -107,11 +108,12 @@ fun BackupSettingsContent(onBack: () -> Unit) {
                     pendingImport = null
                     busyOp = "import"
                     message = null
+                    val cats = selectedCategories
                     scope.launch {
-                        val result = withContext(Dispatchers.IO) { BackupManager.importBackup(context, bytes) }
+                        val result = withContext(Dispatchers.IO) { BackupManager.importSelectiveBackup(context, bytes, cats) }
                         busyOp = null
                         message = result.fold(
-                            onSuccess = { "恢复完成，设置已生效" },
+                            onSuccess = { "恢复完成，所选配置已生效" },
                             onFailure = { "恢复失败：${it.message ?: "未知错误"}" }
                         )
                     }
@@ -150,28 +152,36 @@ fun BackupSettingsContent(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             SettingsSection(
-                title = "备份内容",
+                title = "导入导出内容",
                 content = {
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.Person,
-                        title = "包含个人词库与学习数据",
-                        subtitle = "自造词、词频和个人词库",
-                        checked = includePersonal,
-                        onCheckedChange = { includePersonal = it; BackupChoices.setIncludePersonal(context, it) }
-                    )
-                    SettingsToggleItem(
-                        icon = Icons.TwoTone.ContentPaste,
-                        title = "包含剪贴板历史",
-                        subtitle = "没固定的剪贴板记录也备份",
-                        checked = includeClipboardHistory,
-                        onCheckedChange = { includeClipboardHistory = it; BackupChoices.setIncludeClipboardHistory(context, it) }
-                    )
-                    Text(
-                        text = "设置、主题、布局和固定的剪贴板记录总会备份；不含插件、模型、图片和密码。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-                    )
+                    BackupCategory.entries.forEach { cat ->
+                        val checked = cat in selectedCategories
+                        SettingsToggleItem(
+                            title = cat.label,
+                            subtitle = when (cat) {
+                                BackupCategory.SETTINGS -> "纯设置项、主题与外观偏好"
+                                BackupCategory.PANELS_SCHEMES -> "主/数字/符号面板、自定义布局、双拼与方案"
+                                BackupCategory.KEY_EXTENSIONS -> "各语言按键扩展与自定义符号栏"
+                                BackupCategory.DICTIONARIES -> "分类词库、自定义短语与用户词库"
+                                BackupCategory.LEARNING_DATA -> "自造词、词频与手写学习数据"
+                                BackupCategory.CLIPBOARD -> "固定的剪贴板与分组记录"
+                            },
+                            checked = checked,
+                            onCheckedChange = { on ->
+                                val next = if (on) selectedCategories + cat else selectedCategories - cat
+                                selectedCategories = next.ifEmpty { setOf(cat) }
+                                BackupChoices.setCategories(context, selectedCategories)
+                            },
+                        )
+                    }
+                    if (BackupCategory.CLIPBOARD in selectedCategories) {
+                        SettingsToggleItem(
+                            title = "包含剪贴板历史",
+                            subtitle = "没固定的剪贴板记录也一并导出",
+                            checked = includeClipboardHistory,
+                            onCheckedChange = { includeClipboardHistory = it; BackupChoices.setIncludeClipboardHistory(context, it) }
+                        )
+                    }
                 }
             )
 
@@ -241,6 +251,26 @@ private fun BusyIcon(busy: Boolean, icon: @Composable () -> Unit) {
 /** 备份页记住的选项。 */
 internal object BackupChoices {
     const val KEY_INCLUDE_PERSONAL = "backup_include_personal"
+    const val KEY_SELECTED_CATEGORIES = "backup_selected_categories"
+
+    fun categories(context: android.content.Context): Set<BackupCategory> {
+        val prefs = com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context)
+        val saved = prefs.getStringSet(KEY_SELECTED_CATEGORIES, null)
+        if (!saved.isNullOrEmpty()) {
+            val mapped = saved.mapNotNull { id -> BackupCategory.entries.firstOrNull { it.id == id } }.toSet()
+            if (mapped.isNotEmpty()) return mapped
+        }
+        val personal = prefs.getBoolean(KEY_INCLUDE_PERSONAL, false)
+        return BackupCategory.FULL_LEGACY + if (personal) setOf(BackupCategory.LEARNING_DATA) else emptySet()
+    }
+
+    fun setCategories(context: android.content.Context, categories: Set<BackupCategory>) {
+        com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context).edit()
+            .putStringSet(KEY_SELECTED_CATEGORIES, categories.map { it.id }.toSet())
+            .putBoolean(KEY_INCLUDE_PERSONAL, BackupCategory.LEARNING_DATA in categories)
+            .apply()
+    }
+
     fun includePersonal(context: android.content.Context): Boolean =
         com.kingzcheung.xime.settings.SettingsPreferences.getPrefsPublic(context).getBoolean(KEY_INCLUDE_PERSONAL, false)
     fun setIncludePersonal(context: android.content.Context, include: Boolean) {

@@ -1,0 +1,14 @@
+@name="26KeySemicolon"
+@version="1.0.261213"
+@name_lang_en="26 Key + Semicolon"
+@name_lang_zh="26键带分号"
+@name_lang_zh_tw="26鍵帶分號"
+
+id: 26key_semicolon
+kind: ALPHABETIC
+semicolon: true
+keycap_style: default
+rows:
+  - [q, w, e, r, t, y, u, i, o, p]
+  - [a, s, d, f, g, h, j, k, l, ;]
+  - [z, x, c, v, b, n, m]

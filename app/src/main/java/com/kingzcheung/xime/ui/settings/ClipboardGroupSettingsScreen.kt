@@ -209,12 +209,6 @@ private fun ClipboardGroupRow(name: String, detail: String, modifier: Modifier =
                               onRename: () -> Unit, onDelete: () -> Unit) {
     Row(modifier.fillMaxWidth().clickable(onClick = onRename).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
-            Icon(Icons.TwoTone.Folder, contentDescription = null, tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface)

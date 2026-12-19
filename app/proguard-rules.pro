@@ -54,4 +54,15 @@
 # 以后任何带参数的方法在正式包里到 257 个寄存器都可能这样崩：出包后可用 dexdump 看 registers，接近 256 的要拆。
 -keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.T9KeyboardLayoutKt {
     *** T9KeyboardContent*(...);
+    *** T9LeftRailColumn*(...);
+}
+
+# 防止 R8 把拆分出去的 26 键标点/语言子组件重新内联回 KeyboardLayout lambda，导致寄存器超过 256 个触发 ART VerifyError。
+-keepclassmembers,allowobfuscation,allowshrinking class com.kingzcheung.xime.ui.keyboard.KeyboardLayoutKt {
+    *** QwertyCustomRow2*(...);
+    *** QwertyCustomBottomRow*(...);
+    *** QwertyRow3Letters*(...);
+    *** QwertyPunctuationKey*(...);
+    *** QwertyLegacyCommaKey*(...);
+    *** QwertyEarthKey*(...);
 }

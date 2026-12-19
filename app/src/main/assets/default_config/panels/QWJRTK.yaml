@@ -1,0 +1,14 @@
+@name="QWJRTK"
+@version="1.0.261213"
+@name_lang_en="QWJRTK"
+@name_lang_zh="QWJRTK（双拇指）"
+@name_lang_zh_tw="QWJRTK（雙拇指）"
+
+id: pinyin_qwjrtk
+kind: ALPHABETIC
+semicolon: false
+keycap_style: default
+rows:
+  - [q, w, j, r, t, k, u, i, o, p]
+  - [a, s, d, f, g, h, e, n, l]
+  - [z, x, c, y, b, v, m]

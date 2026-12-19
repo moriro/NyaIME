@@ -104,6 +104,8 @@ fun LanguageSettingsContent(
     val profilesState by profilesModel.uiState.collectAsState()
     var remembered by remember { mutableStateOf(InputModes.rememberedModes(context)) }
     var numberPanelEditor by remember { mutableStateOf<Pair<NumberPanelLayout, Boolean>?>(null) }
+    var strategiesRevision by remember { mutableIntStateOf(0) }
+    var strategyEditor by remember { mutableStateOf<Pair<InputStrategy, Boolean>?>(null) }
     NumberPanelLayouts.revision
     val customNumberPanels = remember(NumberPanelLayouts.revision) { NumberPanelLayouts.loadCustom(context) }
 
@@ -242,11 +244,39 @@ fun LanguageSettingsContent(
                 val customLayouts = remember(languages, profilesState.enabledSchemas) {
                     CustomKeyboardLayouts.load(context)
                 }
+                val explicitStrategies = remember(strategiesRevision) {
+                    InputStrategyStore.hasExplicitStrategies(context)
+                }
+                val strategies = remember(strategiesRevision, languages, availableProfiles) {
+                    InputStrategyStore.loadAll(context, availableProfiles)
+                }
+                val activeStrategyId = remember(strategiesRevision, profilesState.currentSchema) {
+                    InputStrategyStore.getActiveStrategyId(context)
+                }
+                val panelLibrary = remember(strategiesRevision, customLayouts) {
+                    PanelLibrary.all(context)
+                }
                 val inputPrefs = com.kingzcheung.xime.ui.keyboard.rememberKeyboardInputPreferences()
                 val activeProfile = availableProfiles.firstOrNull { it.schemaId == profilesState.currentSchema }
                     ?: allProfiles.firstOrNull { it.schemaId == profilesState.currentSchema }
                 val activeLayoutId = activeProfile?.profile?.layout?.id
-                val activeCustomLayoutId = activeProfile?.profile?.layout?.id
+                fun ensureStrategySchemasEnabled(targetStrategies: List<InputStrategy>) {
+                    val neededIds = targetStrategies
+                        .filter { it.enabled && it.schemeId.isNotBlank() && it.schemeId != InputModes.ENGLISH }
+                        .map { it.schemeId }
+                        .distinct()
+                        .filter { id -> id !in profilesState.enabledSchemas && profilesState.allSchemas.any { it.schemaId == id } }
+                    if (neededIds.isEmpty()) return
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                neededIds.forEach { id -> SchemaPicking.enable(context, id) }
+                            }
+                            profilesModel.refresh()
+                            profilesModel.deploySchema { reloadAll() }
+                        }
+                    }
+                }
                 LazyColumn(
                     modifier = modifier
                         .settingsGutterScroll(dragOrder.list)
@@ -256,6 +286,45 @@ fun LanguageSettingsContent(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     contentPadding = keyboardPreviewContentPadding(),
                 ) {
+                    // 0. 输入策略（面板 × 语言 × 方案）
+                    item(key = "input-strategy-section") {
+                        InputStrategySection(
+                            strategies = strategies,
+                            explicitEnabled = explicitStrategies,
+                            activeStrategyId = activeStrategyId,
+                            availableSchemas = allProfiles,
+                            onUpdateStrategies = { updated ->
+                                InputStrategyStore.saveStrategies(context, updated)
+                                ensureStrategySchemasEnabled(updated)
+                                strategiesRevision++
+                            },
+                            onSelectActiveStrategy = { selected ->
+                                if (!explicitStrategies) {
+                                    InputStrategyStore.saveStrategies(context, strategies)
+                                }
+                                InputStrategyStore.setActiveStrategyId(context, selected.id)
+                                ensureStrategySchemasEnabled(listOf(selected))
+                                ImeSchemaRequests.pick("${InputStrategyStore.STRATEGY_MENU_PREFIX}${selected.id}")
+                                strategiesRevision++
+                                message = "已选中策略：${selected.displayLabel(context, availableSchemas = allProfiles)}"
+                            },
+                            onEditStrategy = { strat, isNew -> strategyEditor = strat to isNew },
+                            onLoadSampleStrategies = {
+                                val samples = InputStrategyStore.sampleStrategies()
+                                InputStrategyStore.saveStrategies(context, samples)
+                                ensureStrategySchemasEnabled(samples)
+                                strategiesRevision++
+                                message = "已加载多策略示例（已同步后台启用所需方案，切语言将在已启用策略间切换）"
+                            },
+                            onResetStrategies = {
+                                InputStrategyStore.clearExplicitStrategies(context)
+                                KeysConfigHelper.setActivePanelOverride(null)
+                                strategiesRevision++
+                                message = "已恢复按语言自动派生策略"
+                            },
+                        )
+                    }
+
                     // 1. 我的输入法（语言 → 布局 → 方案）
                     item(key = "languages-header") {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -377,102 +446,13 @@ fun LanguageSettingsContent(
                         }
                     }
 
-                    // 2. 主面板（26键 / 14键 / 9键 / 自定义面板）
+                    // 2. 主面板库（不区分语言）
                     item(key = "main-panel-section") {
-                        SettingsSection(title = "主面板", searchKey = "主面板") {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = "主面板决定字母键位规格（26 键 / 14 键 / 9 键 / 自建面板）；各语言在下方数字面板与符号面板独立切换。",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    LiveMainPanelCard(
-                                        title = "26键",
-                                        subtitle = "按键与手势设置",
-                                        isSelected = activeLayoutId == InputLayout.QWERTY.id,
-                                        rows = listOf(
-                                            listOf("Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"),
-                                            listOf("A", "S", "D", "F", "G", "H", "J", "K", "L"),
-                                            listOf("⇧", "Z", "X", "C", "V", "B", "N", "M", "⌫"),
-                                            listOf("123", "，", "␣", "。", "↵"),
-                                        ),
-                                        onClick = { onOpenLayout(LayoutInputCategory.Qwerty.route) },
-                                    )
-                                    LiveMainPanelCard(
-                                        title = "14键",
-                                        subtitle = "按键与合并键设置",
-                                        isSelected = activeLayoutId == InputLayout.MERGED14.id,
-                                        rows = listOf(
-                                            listOf("QW", "ER", "TY", "UI", "OP"),
-                                            listOf("AS", "DF", "GH", "JK", "L"),
-                                            listOf("⇧", "ZX", "CV", "BN", "M", "⌫"),
-                                            listOf("123", "，", "␣", "。", "↵"),
-                                        ),
-                                        onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
-                                    )
-                                    LiveMainPanelCard(
-                                        title = "9键",
-                                        subtitle = "九宫格按键与滑行",
-                                        isSelected = activeLayoutId == InputLayout.T9.id,
-                                        rows = listOf(
-                                            listOf("ABC", "DEF", "GHI"),
-                                            listOf("JKL", "MNO", "PQR"),
-                                            listOf("⇧", "STU", "VWX", "YZ", "⌫"),
-                                            listOf("123", "，", "␣", "。", "↵"),
-                                        ),
-                                        onClick = { onOpenLayout(LayoutInputCategory.Nine.route) },
-                                    )
-                                }
-                                HorizontalDivider()
-                                if (customLayouts.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        customLayouts.forEach { layout ->
-                                            val previewRows = layout.rows.take(3).map { r ->
-                                                r.filter { it != CustomKeyboardLayout.EMPTY_SLOT }.take(10).map { tok ->
-                                                    CustomFunctionKey.fromToken(tok)?.label ?: tok.uppercase()
-                                                }
-                                            }.filter { it.isNotEmpty() }
-                                            LiveMainPanelCard(
-                                                title = layout.name,
-                                                subtitle = if (layout.fullPanel) "全键盘面板" else "自定义面板",
-                                                isSelected = activeCustomLayoutId == layout.id,
-                                                rows = previewRows.ifEmpty { listOf(listOf("A", "B", "C")) },
-                                                onClick = {
-                                                    context.startActivity(
-                                                        android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                                                            .putExtra("layout_id", layout.id),
-                                                    )
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        context.startActivity(
-                                            android.content.Intent(context, com.kingzcheung.xime.CustomLayoutActivity::class.java)
-                                                .putExtra("create_layout", true),
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.fillMaxWidth().testTag("new-custom-panel"),
-                                ) {
-                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("新建面板")
-                                }
-                            }
-                        }
+                        PanelLibrarySection(
+                            panels = panelLibrary,
+                            activePanelId = KeysConfigHelper.activePanelOverride()?.id ?: activeLayoutId,
+                            onOpenCategory = { category -> onOpenLayout(category.route) },
+                        )
                     }
 
                     // 3. 数字面板
@@ -667,7 +647,6 @@ fun LanguageSettingsContent(
                                 SettingsPreferences.setSymbolAutoExpandEnabled(context, false)
                                 SettingsPreferences.setSymbolRememberExpandedHeightEnabled(context, false)
                                 SettingsPreferences.setSymbolRememberedHeightDp(context, 0)
-                                inputPrefs.copy(symbolPanelLongPressMs = 450).save(context)
                                 message = "已重置符号面板设置"
                             },
                         ) {
@@ -728,19 +707,6 @@ fun LanguageSettingsContent(
                                     },
                                     searchKey = "选完符号自动返回",
                                 )
-                                NumericSliderRow(
-                                    title = "符号面板长按时长",
-                                    value = inputPrefs.symbolPanelLongPressMs.toFloat(),
-                                    valueRange = 200f..1000f,
-                                    step = 50f,
-                                    unit = "ms",
-                                    defaultValue = 450f,
-                                    onValueChange = { ms ->
-                                        val snapped = com.kingzcheung.xime.ui.keyboard.normalizeSymbolPanelLongPressMs(ms.toInt())
-                                        inputPrefs.copy(symbolPanelLongPressMs = snapped).save(context)
-                                    },
-                                    modifier = Modifier.settingsSearchAnchor("符号面板长按时长"),
-                                )
                             }
                         }
                     }
@@ -759,7 +725,7 @@ fun LanguageSettingsContent(
                             SettingsItem(
                                 Icons.TwoTone.FolderOpen,
                                 "配置文件",
-                                "查看、编辑或管理 Rime 配置文件",
+                                "查看、编辑 default_config / user_config 与词库方案目录",
                                 onClick = onOpenRimeFileBrowser,
                                 showArrow = true,
                                 searchKey = "RIME 配置文件",
@@ -1328,6 +1294,41 @@ fun LanguageSettingsContent(
                 }
             }
         }
+    }
+
+    strategyEditor?.let { (strat, isNew) ->
+        StrategyEditorDialog(
+            initial = strat,
+            isNew = isNew,
+            panels = PanelLibrary.all(context),
+            availableSchemas = allProfiles,
+            onDismiss = { strategyEditor = null },
+            onSave = { saved ->
+                val base = InputStrategyStore.loadAll(context, availableProfiles)
+                val updated = if (isNew || base.none { it.id == saved.id }) {
+                    base + saved
+                } else {
+                    base.map { if (it.id == saved.id) saved else it }
+                }
+                InputStrategyStore.saveStrategies(context, updated)
+                val enableId = saved.schemeId.takeIf {
+                    saved.enabled && it.isNotBlank() && it != InputModes.ENGLISH &&
+                        it !in profilesState.enabledSchemas && profilesState.allSchemas.any { s -> s.schemaId == it }
+                }
+                if (enableId != null) {
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { SchemaPicking.enable(context, enableId) }
+                            profilesModel.refresh()
+                            profilesModel.deploySchema { reloadAll() }
+                        }
+                    }
+                }
+                strategiesRevision++
+                strategyEditor = null
+                message = "已保存策略：${saved.displayLabel(context, availableSchemas = allProfiles)}"
+            },
+        )
     }
 
     numberPanelEditor?.let { (panel, isNew) ->

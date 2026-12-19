@@ -1,0 +1,9 @@
+@name="DefaultSettings"
+@version="1.0.261213"
+@name_lang_en="Default Settings"
+@name_lang_zh="默认设置"
+@name_lang_zh_tw="預設設定"
+
+kime_settings:
+  active_number_panel_id: "classic_123"
+  main_tap_gesture_mode: "FOUR_WAY"

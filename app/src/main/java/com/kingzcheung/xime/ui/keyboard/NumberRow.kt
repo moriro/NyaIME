@@ -129,7 +129,7 @@ internal fun NumberKeyRow(
                 onSwipeDown = downSymbol?.let { symbol -> { emitted: String -> dispatchNumberRowToken(emitted.ifEmpty { symbol }) } },
                 onSwipeLeft = leftSymbol?.let { symbol -> { dispatchNumberRowToken(symbol) } },
                 onSwipeRight = rightSymbol?.let { symbol -> { dispatchNumberRowToken(symbol) } },
-                longPressItems = if (fourWay) null else longPressList,
+                longPressItems = if (hasCustom && fourWay) null else longPressList,
                 longPressCenterItems = listOfNotNull(upSymbol),
                 longPressMenuFirst = !fourWay && hasCustom && !longPressList.isNullOrEmpty(),
                 onLongPressSelect = ::dispatchNumberRowToken,

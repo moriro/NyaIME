@@ -152,13 +152,19 @@ fun LanguageKeyButton(
 ) {
     val actions = LocalKeyboardInputActions.current
     val context = LocalContext.current
-    val schemas by rememberUpdatedState(com.kingzcheung.xime.settings.InputModes.languageChoices(
-        actions.schemas, actions.currentInputModeId,
-        com.kingzcheung.xime.settings.InputModes.rememberedModes(context, actions.schemas),
-        com.kingzcheung.xime.settings.InputModes.languageOrder(context),
-        com.kingzcheung.xime.settings.InputModes.selectedProfiles(context), actions.fieldNativeModeId))
+    val schemas by rememberUpdatedState(com.kingzcheung.xime.settings.InputStrategyStore.menuChoices(
+        context, actions.schemas, actions.currentInputModeId,
+        actions.activeStrategyId, actions.fieldNativeModeId))
+    val activeMenuId = if (com.kingzcheung.xime.settings.InputStrategyStore.hasExplicitStrategies(context) &&
+        actions.activeStrategyId != null
+    ) {
+        "${com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX}${actions.activeStrategyId}"
+    } else {
+        actions.currentInputModeId
+    }
     val switchSchema by rememberUpdatedState(actions.onSwitchSchema)
-    val hasMenu = schemas.isNotEmpty() && switchSchema != null
+    val switchStrategy by rememberUpdatedState(actions.onSwitchStrategy)
+    val hasMenu = schemas.isNotEmpty() && (switchSchema != null || switchStrategy != null)
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val suppressCursorMove = LocalSuppressCursorMove.current
@@ -196,7 +202,7 @@ fun LanguageKeyButton(
 
     LaunchedEffect(menuOpen) {
         if (menuOpen) scroll.scrollTo(languageMenuInitialScroll(menuGeometry,
-            menuSchemas.indexOfFirst { it.schemaId == actions.currentInputModeId }, density.density))
+            menuSchemas.indexOfFirst { it.schemaId == activeMenuId }, density.density))
     }
     LaunchedEffect(menuOpen, viewport) {
         if (menuOpen && viewport.width > 0f && viewport.height > 0f &&
@@ -238,9 +244,17 @@ fun LanguageKeyButton(
         pointer = Offset.Unspecified
         edgeScrollArmed = false
     }
+    fun dispatchSelection(id: String) {
+        if (id.startsWith(com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX)) {
+            val strategyId = id.removePrefix(com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX)
+            switchStrategy?.invoke(strategyId) ?: switchSchema?.invoke(id)
+        } else {
+            switchSchema?.invoke(id)
+        }
+    }
     fun choose(id: String) {
         closeMenu()
-        switchSchema?.invoke(id)
+        dispatchSelection(id)
     }
     // 常驻菜单时键盘被收起，下次弹出不再残留上次的菜单。
     DisposableEffect(view, menuOpen) {
@@ -325,8 +339,9 @@ fun LanguageKeyButton(
                                 if (!change.pressed) break
                             } else if (menuOpen) {
                                 change.consume()
-                                val livePointer = keyCoords?.takeIf { it.isAttached }?.localToScreen(change.position)
-                                    ?: (keyScreenPosition + change.position)
+                                val livePointer = keyCoords?.takeIf { it.isAttached }?.let { coords ->
+                                    runCatching { coords.localToScreen(change.position) }.getOrNull()
+                                } ?: (keyScreenPosition + change.position)
                                 pointer = livePointer
                                 val resolved = languageMenuSelection(
                                     currentMenuSchemas,
@@ -360,7 +375,7 @@ fun LanguageKeyButton(
                             pointer = Offset.Unspecified
                         } else closeMenu()
                     }
-                    chosenId?.let { switchSchema?.invoke(it) }
+                    chosenId?.let { dispatchSelection(it) }
                 }
             }
     ) {
@@ -410,7 +425,7 @@ fun LanguageKeyButton(
                         LanguageMenuCard(
                             schemas = menuSchemas,
                             originalSchemas = actions.schemas,
-                            selectedId = selectedId ?: actions.currentInputModeId,
+                            selectedId = selectedId ?: activeMenuId,
                             width = with(density) { menuGeometry.bounds.width.toDp() },
                             height = with(density) { menuGeometry.bounds.height.toDp() },
                             rowHeight = with(density) { rowHeight.toDp() },
@@ -560,8 +575,14 @@ internal fun LanguageMenuCard(
                     .verticalScroll(scroll)
             ) {
                 schemas.forEach { schema ->
-                    val modeName = originalSchemas.firstOrNull { it.schemaId == schema.schemaId }?.selectionLabel
-                        ?: schema.selectionLabel
+                    val modeName = if (schema.schemaId.startsWith(com.kingzcheung.xime.settings.InputStrategyStore.STRATEGY_MENU_PREFIX) &&
+                        schema.description.isNotBlank()
+                    ) {
+                        schema.description
+                    } else {
+                        originalSchemas.firstOrNull { it.schemaId == schema.schemaId }?.selectionLabel
+                            ?: schema.selectionLabel
+                    }
                     val isSelected = schema.schemaId == selectedId
                     Column(
                         Modifier.fillMaxWidth().height(rowHeight)

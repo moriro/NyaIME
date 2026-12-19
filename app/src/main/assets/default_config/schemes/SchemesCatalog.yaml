@@ -1,0 +1,59 @@
+@name="SchemesCatalog"
+@version="1.0.261213"
+@name_lang_en="Schemes Catalog"
+@name_lang_zh="方案目录"
+@name_lang_zh_tw="方案目錄"
+
+schemes:
+  - id: rime_ice
+    language: zh
+    name_zh: 雾凇拼音
+    name_en: Rime Ice Pinyin
+    recommended_panel: 26key
+  - id: double_pinyin_flypy
+    language: zh
+    name_zh: 小鹤双拼
+    name_en: Flypy Double Pinyin
+    recommended_panel: 26key
+  - id: double_pinyin_mspy
+    language: zh
+    name_zh: 微软双拼
+    name_en: Microsoft Double Pinyin
+    recommended_panel: 26key_semicolon
+  - id: pinyin_14jian
+    language: zh
+    name_zh: 14键拼音
+    name_en: 14-Key Pinyin
+    recommended_panel: 14key
+  - id: t9_pinyin
+    language: zh
+    name_zh: 9键拼音
+    name_en: 9-Key Pinyin
+    recommended_panel: 9key
+  - id: cyime_cangjie
+    language: zh
+    name_zh: 仓颉五代
+    name_en: Cangjie 5
+    recommended_panel: 26key_cangjie
+  - id: japanese_kana
+    language: ja
+    name_zh: 日语假名
+    name_en: Japanese Kana
+    recommended_panel: 12key_kana
+    variants: [hiragana, katakana]
+  - id: japanese
+    language: ja
+    name_zh: 日语罗马字
+    name_en: Japanese Romaji
+    recommended_panel: 26key
+    variants: [hiragana, katakana]
+  - id: "__xime_english"
+    language: en
+    name_zh: 直接输入
+    name_en: Direct English
+    recommended_panel: 26key
+  - id: cyime_english
+    language: en
+    name_zh: 英文单词
+    name_en: English Words
+    recommended_panel: 26key

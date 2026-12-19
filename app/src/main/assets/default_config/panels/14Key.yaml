@@ -1,0 +1,14 @@
+@name="14Key"
+@version="1.0.261213"
+@name_lang_en="14 Key"
+@name_lang_zh="14键"
+@name_lang_zh_tw="14鍵"
+
+id: 14key
+kind: MERGED
+semicolon: false
+keycap_style: default
+rows:
+  - [qw, er, ty, ui, op]
+  - [as, df, gh, jk, l]
+  - [zx, cv, bn, m]

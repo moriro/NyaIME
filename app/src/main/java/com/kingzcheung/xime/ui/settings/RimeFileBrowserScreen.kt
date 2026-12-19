@@ -27,8 +27,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
@@ -86,6 +88,7 @@ import com.kingzcheung.xime.settings.CategorizedRimeEntry
 import com.kingzcheung.xime.settings.ExportMode
 import com.kingzcheung.xime.settings.ExportResult
 import com.kingzcheung.xime.settings.KeysConfigHelper
+import com.kingzcheung.xime.settings.NyaimeWorkspaceOrganizer
 import com.kingzcheung.xime.settings.RimeDefaultDiffState
 import com.kingzcheung.xime.settings.RimeExportManager
 import com.kingzcheung.xime.settings.RimeFileCategory
@@ -116,18 +119,28 @@ data class FileEntry(
     val lastModified: Long
 )
 
+private enum class ConfigBrowserScope(val label: String) {
+    WORKSPACE("NyaIME 目录"),
+    RIME("Rime 引擎目录"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RimeFileBrowserContent(onBack: () -> Unit) {
     val context = LocalContext.current
-    val rootDir = remember { SchemaManager.getRimeDir(context) }
-    var currentDir by remember { mutableStateOf(rootDir) }
+    val filesRoot = remember { context.filesDir }
+    val rimeRoot = remember { SchemaManager.getRimeDir(context) }
+    var browserScope by remember { mutableStateOf(ConfigBrowserScope.WORKSPACE) }
+    val rootDir = if (browserScope == ConfigBrowserScope.WORKSPACE) filesRoot else rimeRoot
+    var currentDir by remember { mutableStateOf(filesRoot) }
     var searchQuery by remember { mutableStateOf("") }
     var quickFilter by remember { mutableStateOf(RimeFileQuickFilter.ALL) }
     var entries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
     var searchEntries by remember { mutableStateOf(listOf<CategorizedRimeEntry>()) }
     var viewingEntry by remember { mutableStateOf<CategorizedRimeEntry?>(null) }
     var showDeleteDialog by remember { mutableStateOf<File?>(null) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
+    var newFileName by remember { mutableStateOf("") }
     var showExportDialog by remember { mutableStateOf(false) }
     var exportMode by remember { mutableStateOf(ExportMode.CONFIG_ONLY) }
     var exportInProgress by remember { mutableStateOf(false) }
@@ -138,6 +151,11 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
     fun toEntry(file: File): CategorizedRimeEntry {
         val rel = file.absolutePath.removePrefix(rootDir.absolutePath).trimStart('/', '\\').ifEmpty { file.name }
         val isDir = file.isDirectory
+        val isUser = if (browserScope == ConfigBrowserScope.WORKSPACE) {
+            NyaimeWorkspaceOrganizer.isUserEditableDir(filesRoot, file)
+        } else {
+            RimeFileClassifier.isUserCustom(file.name, rel)
+        }
         return CategorizedRimeEntry(
             file = file,
             relativePath = rel,
@@ -146,20 +164,35 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             size = if (isDir) 0L else file.length(),
             lastModified = file.lastModified(),
             category = RimeFileClassifier.classify(file.name, isDir, rel),
-            isUserCustom = RimeFileClassifier.isUserCustom(file.name, rel),
-            diffState = RimeFileClassifier.diffAgainstBundledAsset(context, rel, file),
+            isUserCustom = isUser,
+            diffState = if (browserScope == ConfigBrowserScope.RIME) {
+                RimeFileClassifier.diffAgainstBundledAsset(context, rel, file)
+            } else {
+                RimeDefaultDiffState.UNKNOWN
+            },
         )
     }
 
     // 列目录和逐个读文件大小放到 IO 线程：大目录（词库、build）在主线程读会卡住页面。
-    fun refresh() {
+    fun refresh(syncFirst: Boolean = false) {
         val dir = currentDir
+        val activeScope = browserScope
         scope.launch {
             entries = withContext(Dispatchers.IO) {
-                dir.listFiles()
-                    ?.map(::toEntry)
-                    ?.sortedWith(compareByDescending<CategorizedRimeEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
-                    ?: emptyList()
+                if (syncFirst && activeScope == ConfigBrowserScope.WORKSPACE) {
+                    runCatching { NyaimeWorkspaceOrganizer.syncWorkspace(context, filesRoot, rimeRoot) }
+                }
+                val children = if (activeScope == ConfigBrowserScope.WORKSPACE && dir.absolutePath == filesRoot.absolutePath) {
+                    NyaimeWorkspaceOrganizer.workspaceTopFolders(filesRoot)
+                } else {
+                    dir.listFiles()?.toList().orEmpty()
+                }
+                children
+                    .map(::toEntry)
+                    .let { list ->
+                        if (activeScope == ConfigBrowserScope.WORKSPACE && dir.absolutePath == filesRoot.absolutePath) list
+                        else list.sortedWith(compareByDescending<CategorizedRimeEntry> { it.isDirectory }.thenBy { it.name.lowercase() })
+                    }
             }
         }
     }
@@ -174,7 +207,11 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             searchEntries = withContext(Dispatchers.IO) {
                 val out = ArrayList<CategorizedRimeEntry>()
                 fun walk(dir: File, depth: Int) {
-                    val children = dir.listFiles() ?: return
+                    val children = if (browserScope == ConfigBrowserScope.WORKSPACE && dir.absolutePath == filesRoot.absolutePath) {
+                        NyaimeWorkspaceOrganizer.workspaceTopFolders(filesRoot).toTypedArray()
+                    } else {
+                        dir.listFiles() ?: return
+                    }
                     for (child in children) {
                         if (out.size >= 400) return
                         val item = toEntry(child)
@@ -203,7 +240,9 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
         com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已删除: ${file.name}", Toast.LENGTH_SHORT).show()
     }
 
-    LaunchedEffect(currentDir) { refresh() }
+    LaunchedEffect(browserScope, currentDir) {
+        refresh(syncFirst = currentDir.absolutePath == filesRoot.absolutePath)
+    }
 
     val activeSource = if (searchQuery.isNotBlank()) searchEntries else entries
     val filteredEntries = remember(activeSource, quickFilter, searchQuery) {
@@ -212,14 +251,36 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 
     SettingsSubPages(viewingEntry, onBack = { viewingEntry = null }) { targetEntry ->
         if (targetEntry != null) {
+            val readOnlyDefault = browserScope == ConfigBrowserScope.WORKSPACE &&
+                NyaimeWorkspaceOrganizer.isReadOnlyDefault(filesRoot, targetEntry.file)
             YamlEditor(
                 file = targetEntry.file,
                 relativePath = targetEntry.relativePath,
+                readOnlyDefault = readOnlyDefault,
+                filesRoot = filesRoot,
+                onCopyDefaultToUser = { copiedFile ->
+                    val rel = copiedFile.absolutePath.removePrefix(filesRoot.absolutePath).trimStart('/', '\\')
+                    viewingEntry = toEntry(copiedFile).copy(relativePath = rel)
+                    refresh()
+                    com.kingzcheung.xime.ui.i18n.UiToast.makeText(
+                        context,
+                        "已复制到 user_config / user_dic，可自由编辑",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                },
                 onDeleted = {
                     viewingEntry = null
                     refresh()
                 },
-                onSaved = { refresh() },
+                onSaved = {
+                    if (browserScope == ConfigBrowserScope.WORKSPACE &&
+                        NyaimeWorkspaceOrganizer.isUserEditableDir(filesRoot, targetEntry.file)
+                    ) {
+                        val msg = NyaimeWorkspaceOrganizer.applyUserEdit(context, targetEntry.file, filesRoot, rimeRoot)
+                        com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    }
+                    refresh()
+                },
                 onBack = { viewingEntry = null }
             )
         } else {
@@ -228,7 +289,7 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                 TopAppBar(
                     title = {
                         Column {
-                            Text("Rime 配置文件", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("配置文件", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val rel = if (currentDir == rootDir) "" else
                                 currentDir.absolutePath.removePrefix(rootDir.absolutePath).replace('\\', '/')
                             if (rel.isNotEmpty()) {
@@ -254,10 +315,21 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         }
                     },
                     actions = {
+                        if (browserScope == ConfigBrowserScope.WORKSPACE &&
+                            NyaimeWorkspaceOrganizer.isUserEditableDir(filesRoot, currentDir) &&
+                            currentDir.absolutePath != File(filesRoot, "user_config").absolutePath
+                        ) {
+                            IconButton(onClick = {
+                                newFileName = ""
+                                showNewFileDialog = true
+                            }) {
+                                Icon(Icons.Default.Add, contentDescription = "新建文件")
+                            }
+                        }
                         IconButton(onClick = { currentDir = rootDir }) {
                             Icon(Icons.Default.Home, contentDescription = "根目录")
                         }
-                        IconButton(onClick = { refresh() }) {
+                        IconButton(onClick = { refresh(syncFirst = true) }) {
                             Icon(Icons.Default.Refresh, contentDescription = "刷新")
                         }
                         IconButton(onClick = { showExportDialog = true }) {
@@ -273,6 +345,28 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { innerPadding ->
             Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                // 目录视图切换（NyaIME 结构化配置目录 / 原始 Rime 引擎目录）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ConfigBrowserScope.entries.forEach { tabScope ->
+                        FilterChip(
+                            selected = browserScope == tabScope,
+                            onClick = {
+                                if (browserScope != tabScope) {
+                                    browserScope = tabScope
+                                    currentDir = if (tabScope == ConfigBrowserScope.WORKSPACE) filesRoot else rimeRoot
+                                    searchQuery = ""
+                                }
+                            },
+                            label = { Text(tabScope.label) },
+                            modifier = Modifier.testTag("browser-scope:${tabScope.name}"),
+                        )
+                    }
+                }
                 // 搜索框 + 快捷筛选标签
                 OutlinedTextField(
                     value = searchQuery,
@@ -333,8 +427,15 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
                         modifier = Modifier.settingsGutterScroll(listState).fillMaxSize()
                     ) {
                         items(filteredEntries, key = { "raw:${it.file.absolutePath}" }) { entry ->
+                            val folderNote = if (browserScope == ConfigBrowserScope.WORKSPACE && entry.isDirectory) {
+                                NyaimeWorkspaceOrganizer.folderSubtitle(entry.relativePath)
+                            } else ""
+                            val allowDelete = browserScope != ConfigBrowserScope.WORKSPACE ||
+                                NyaimeWorkspaceOrganizer.isUserEditableDir(filesRoot, entry.file)
                             FileEntryRow(
                                 entry = entry,
+                                folderSubtitle = folderNote,
+                                allowDelete = allowDelete,
                                 showRelativePath = searchQuery.isNotBlank(),
                                 onView = { onOpenEntry(entry) },
                                 onDelete = { showDeleteDialog = entry.file },
@@ -350,6 +451,51 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
             }
         }
         }
+    }
+
+    if (showNewFileDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewFileDialog = false },
+            title = { Text("新建配置文件") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "将在 ${currentDir.name}/ 下新建文件（推荐 .yaml 或 .txt）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = newFileName,
+                        onValueChange = { newFileName = it },
+                        singleLine = true,
+                        label = { Text("文件名") },
+                        placeholder = { Text("my_custom.yaml") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val cleaned = newFileName.trim().ifBlank { "custom_${System.currentTimeMillis()}.yaml" }
+                        val safeName = if ('.' in cleaned) cleaned else "$cleaned.yaml"
+                        val target = File(currentDir, safeName)
+                        if (!target.exists()) {
+                            val stub = if (safeName.endsWith(".yaml", ignoreCase = true)) {
+                                "@name=\"${safeName.substringBeforeLast('.')}\"\n@version=\"1.0.261213\"\n@name_lang_zh=\"${safeName.substringBeforeLast('.')}\"\n\n"
+                            } else ""
+                            target.writeText(stub, Charsets.UTF_8)
+                        }
+                        showNewFileDialog = false
+                        viewingEntry = toEntry(target)
+                        refresh()
+                    }
+                ) { Text("创建并编辑") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFileDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     showDeleteDialog?.let { file ->
@@ -465,13 +611,18 @@ fun RimeFileBrowserContent(onBack: () -> Unit) {
 private fun YamlEditor(
     file: File,
     relativePath: String,
+    readOnlyDefault: Boolean = false,
+    filesRoot: File? = null,
+    onCopyDefaultToUser: (File) -> Unit = {},
     onDeleted: () -> Unit,
     onSaved: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
-    val directlyEditable = remember(file.name) { RimeFileClassifier.isDirectlyEditable(file.name) }
-    var isEditing by remember(file) { mutableStateOf(directlyEditable) }
+    val directlyEditable = remember(file.name, readOnlyDefault) {
+        !readOnlyDefault && RimeFileClassifier.isDirectlyEditable(file.name)
+    }
+    var isEditing by remember(file, readOnlyDefault) { mutableStateOf(directlyEditable) }
     var isModified by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<CodeEditor?>(null) }
     var textLength by remember { mutableIntStateOf(0) }
@@ -523,7 +674,11 @@ private fun YamlEditor(
             }
             reloadKeyboardConfig()
             onSaved()
-            com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, if (keyboardConfig) "已保存，键盘已更新" else "已保存", Toast.LENGTH_SHORT).show()
+            if (keyboardConfig) {
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已保存，键盘已更新", Toast.LENGTH_SHORT).show()
+            } else if (filesRoot == null || !NyaimeWorkspaceOrganizer.isUserEditableDir(filesRoot, file)) {
+                com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "已保存", Toast.LENGTH_SHORT).show()
+            }
         } catch (e: Exception) {
             com.kingzcheung.xime.ui.i18n.UiToast.makeText(context, "保存失败: ${e.message}", Toast.LENGTH_SHORT).show()
         }
@@ -663,7 +818,15 @@ private fun YamlEditor(
                     }
                 },
                 actions = {
-                    if (isEditing && isModified) {
+                    if (readOnlyDefault && filesRoot != null) {
+                        TextButton(onClick = {
+                            NyaimeWorkspaceOrganizer.copyDefaultToUser(filesRoot, file)?.let(onCopyDefaultToUser)
+                        }) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("复制编辑")
+                        }
+                    } else if (isEditing && isModified) {
                         IconButton(onClick = { save() }) {
                             Icon(Icons.Default.Check, contentDescription = "保存",
                                 tint = MaterialTheme.colorScheme.primary)
@@ -674,7 +837,7 @@ private fun YamlEditor(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    if (bundledDefault != null && (diffFromDefault == RimeDefaultDiffState.MODIFIED || isModified)) {
+                    if (!readOnlyDefault && bundledDefault != null && (diffFromDefault == RimeDefaultDiffState.MODIFIED || isModified)) {
                         IconButton(onClick = { showResetConfirm = true }) {
                             Icon(
                                 Icons.Default.RestartAlt,
@@ -697,23 +860,25 @@ private fun YamlEditor(
                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    IconButton(onClick = {
-                        isEditing = !isEditing
-                        editor?.editable = isEditing
-                    }) {
-                        Icon(
-                            if (isEditing) Icons.Default.Visibility else Icons.Default.Edit,
-                            contentDescription = if (isEditing) "只读预览" else "编辑",
-                            tint = if (isEditing) MaterialTheme.colorScheme.primary
-                                   else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = { showDeleteConfirm = true }) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.error
-                        )
+                    if (!readOnlyDefault) {
+                        IconButton(onClick = {
+                            isEditing = !isEditing
+                            editor?.editable = isEditing
+                        }) {
+                            Icon(
+                                if (isEditing) Icons.Default.Visibility else Icons.Default.Edit,
+                                contentDescription = if (isEditing) "只读预览" else "编辑",
+                                tint = if (isEditing) MaterialTheme.colorScheme.primary
+                                       else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { showDeleteConfirm = true }) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "删除",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -807,6 +972,8 @@ private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault(
 @Composable
 private fun FileEntryRow(
     entry: CategorizedRimeEntry,
+    folderSubtitle: String = "",
+    allowDelete: Boolean = true,
     showRelativePath: Boolean = false,
     onView: () -> Unit,
     onDelete: () -> Unit,
@@ -852,6 +1019,15 @@ private fun FileEntryRow(
         },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (folderSubtitle.isNotBlank()) {
+                    Text(
+                        text = folderSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (showRelativePath && entry.relativePath != entry.name) {
                     val parentDir = entry.relativePath.substringBeforeLast('/', "")
                     if (parentDir.isNotEmpty()) {
@@ -929,13 +1105,15 @@ private fun FileEntryRow(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = "删除",
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(18.dp),
-                        )
+                    if (allowDelete) {
+                        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = "删除",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }

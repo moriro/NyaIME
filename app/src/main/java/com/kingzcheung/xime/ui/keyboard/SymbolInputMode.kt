@@ -7,17 +7,21 @@ enum class SymbolInputMode(val label: String) {
     NONE("无"), SWIPE_UP("滑动输入"), LONG_PRESS("长按输入")
 }
 
-/** Existing up/down configuration remains the top/bottom slot, including custom values.
- * Apply after long-press adaptation so its disabled top-slot gesture follows the same direction.
- * Corner-symbol keys and clear/undo follow this setting; kana flick gestures keep their contracts.
+/**
+ * 拂动方向统一映射：
+ * - [reverse] == false（默认）：物理拂动方向与键帽角标/轮盘方位一致（上滑出上方/TOP、下滑出下方/BOTTOM、左滑出左方、右滑出右方）。
+ * - [reverse] == true（开启「拂动反向」）：所有生效方向 180° 对调（上↔下、左↔右、左上↔右下、右上↔左下）。
  */
 internal fun KeyGestureActions.withSymbolSwipeDirection(reverse: Boolean): KeyGestureActions =
-    if (reverse) this else copy(
+    if (!reverse) this else copy(
         upText = downText, downText = upText,
         onUp = onDown, onDown = onUp,
         upPreviewText = downPreviewText, downPreviewText = upPreviewText,
         upPreviewFromTop = downPreviewFromTop, downPreviewFromTop = upPreviewFromTop,
         blockUpSwipe = blockDownSwipe, blockDownSwipe = blockUpSwipe,
+        leftText = rightText, rightText = leftText,
+        onLeft = onRight, onRight = onLeft,
+        octaChoices = octaChoices.mapKeys { (dir, _) -> dir.opposite() },
     )
 
 /** Function keys opt in explicitly; repeat, tap and horizontal editing actions stay unchanged. */
@@ -55,7 +59,7 @@ internal fun KeyGestureActions.withSymbolInput(
     val commitLeft = onLeft
     val commitRight = onRight
     val selectExtra = onLongPressSelect
-    val top = symbol?.takeIf { it.isNotEmpty() && (commitUpper != null || selectExtra != null) }
+    val top = symbol?.takeIf { it.isNotBlank() && (commitUpper != null || selectExtra != null) }
     val bottom = downSymbol?.takeIf { it.isNotEmpty() && (commitLower != null || selectExtra != null) }
     val left = leftSymbol?.takeIf { it.isNotEmpty() && (commitLeft != null || selectExtra != null) }
     val right = rightSymbol?.takeIf { it.isNotEmpty() && (commitRight != null || selectExtra != null) }

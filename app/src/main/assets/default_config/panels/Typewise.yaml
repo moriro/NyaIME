@@ -1,0 +1,15 @@
+@name="Typewise"
+@version="1.0.261213"
+@name_lang_en="Typewise"
+@name_lang_zh="Typewise 蜂窝"
+@name_lang_zh_tw="Typewise 蜂巢"
+
+id: pinyin_typewise
+kind: ALPHABETIC
+semicolon: false
+keycap_style: honeycomb
+rows:
+  - [w, e, t, y, i, o]
+  - [q, s, r, g, u, k, p]
+  - [a, d, f, h, j, l]
+  - [z, x, c, v, b, n, m]

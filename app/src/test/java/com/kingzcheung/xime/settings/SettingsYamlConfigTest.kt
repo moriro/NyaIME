@@ -37,13 +37,18 @@ class SettingsYamlConfigTest {
     }
 
     @Test
-    fun pureSettingKeyFilterExcludesDictionariesKeyExtensionsAndDeviceState() {
+    fun pureSettingKeyFilterExcludesDictionariesKeyExtensionsPanelsSchemesAndDeviceState() {
         assertTrue(SettingsYamlConfig.isPureSettingKey("dark_mode"))
         assertTrue(SettingsYamlConfig.isPureSettingKey("number_row_height_percent"))
         assertFalse(SettingsYamlConfig.isPureSettingKey("qwerty_symbol_up_q"))
         assertFalse(SettingsYamlConfig.isPureSettingKey("cell_dictionary_enabled"))
         assertFalse(SettingsYamlConfig.isPureSettingKey("symbol_tab_order_v1"))
         assertFalse(SettingsYamlConfig.isPureSettingKey("custom_keyboard_layouts"))
+        assertFalse(SettingsYamlConfig.isPureSettingKey("current_schema"))
+        assertFalse(SettingsYamlConfig.isPureSettingKey("enabled_schemas"))
+        assertFalse(SettingsYamlConfig.isPureSettingKey("enabled_languages"))
+        assertFalse(SettingsYamlConfig.isPureSettingKey("active_input_strategy_id_v1"))
+        assertFalse(SettingsYamlConfig.isPureSettingKey("active_number_panel_id"))
         assertFalse(SettingsYamlConfig.isPureSettingKey("llm_api_key"))
     }
 }

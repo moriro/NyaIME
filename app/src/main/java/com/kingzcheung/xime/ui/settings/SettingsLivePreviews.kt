@@ -953,7 +953,7 @@ internal fun LiveCornerWheelBubbleCard(
                                     color = cornerTextColor,
                                     modifier = Modifier.align(align),
                                 )
-                                SymbolBadgeStyle.CONTENT -> {
+                                SymbolBadgeStyle.CONTENT, SymbolBadgeStyle.CUSTOM -> {
                                     val glyph = contentGlyphs[idx % contentGlyphs.size]
                                     if (idx == 0 && fullWidthBox) {
                                         Box(

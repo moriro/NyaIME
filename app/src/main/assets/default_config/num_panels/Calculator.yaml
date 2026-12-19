@@ -1,0 +1,21 @@
+@name="Calculator"
+@version="1.0.261213"
+@name_lang_en="Calculator"
+@name_lang_zh="计算器"
+@name_lang_zh_tw="計算機"
+
+id: calculator
+subtitle: "常用运算符与括号"
+kind: GRID
+rows:
+  - ["(", ")", "%", "÷", "#delete"]
+  - ["7", "8", "9", "×", "#space"]
+  - ["4", "5", "6", "-", "="]
+  - ["1", "2", "3", "+", "."]
+  - ["#symbol", "#abc", "0", ",", "#enter"]
+widths:
+  "#delete": 1.0
+  "#space": 1.0
+  "#symbol": 1.0
+  "#abc": 1.0
+  "#enter": 1.0

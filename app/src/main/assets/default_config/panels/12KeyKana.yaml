@@ -1,0 +1,15 @@
+@name="12KeyKana"
+@version="1.0.261213"
+@name_lang_en="12 Key Kana"
+@name_lang_zh="12键假名"
+@name_lang_zh_tw="12鍵假名"
+
+id: 12key_kana
+kind: KANA_KEYPAD
+semicolon: false
+keycap_style: kana_flick
+rows:
+  - ["あ", "か", "さ"]
+  - ["た", "な", "は"]
+  - ["ま", "や", "ら"]
+  - ["わ"]

@@ -138,6 +138,8 @@ fun KeyboardLayoutScreen(
                         enterKeyText = uiState.enterKeyText,
                         onGestureAction = onGestureAction,
                         accentColor = accentColor,
+                        katakanaMode = uiState.activeStrategyVariant == com.kingzcheung.xime.settings.InputStrategyVariant.KATAKANA,
+                        spaceLabel = uiState.schemaName.ifBlank { "日本語" },
                     )
                 } else {
                     KeyboardLayout(

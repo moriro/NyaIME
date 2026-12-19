@@ -16,7 +16,20 @@ import kotlin.math.abs
 
 /** 米字（八向）拂动方向：从 9 点钟方向顺时针排列（左→左上→上→右上→右→右下→下→左下）。 */
 internal enum class OctaFlickDirection {
-    TAP, LEFT, UP_LEFT, UP, UP_RIGHT, RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT
+    TAP, LEFT, UP_LEFT, UP, UP_RIGHT, RIGHT, DOWN_RIGHT, DOWN, DOWN_LEFT;
+
+    /** 拂动反向时返回 180° 相对的方向。 */
+    fun opposite(): OctaFlickDirection = when (this) {
+        TAP -> TAP
+        LEFT -> RIGHT
+        UP_LEFT -> DOWN_RIGHT
+        UP -> DOWN
+        UP_RIGHT -> DOWN_LEFT
+        RIGHT -> LEFT
+        DOWN_RIGHT -> UP_LEFT
+        DOWN -> UP
+        DOWN_LEFT -> UP_RIGHT
+    }
 }
 
 internal fun octaFlickDirection(dx: Float, dy: Float, threshold: Float): OctaFlickDirection {

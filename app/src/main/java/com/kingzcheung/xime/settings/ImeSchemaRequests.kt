@@ -23,6 +23,17 @@ object ImeSchemaRequests {
      * 键盘界面已经是这个方案就不再换，免得清掉正在打的字；引擎被设置页换了而界面还是旧的，照样要换。
      * 键盘正在打英文时不换：在设置里改中文的方案不等于要切回中文，存好了，切回中文时就是新的。
      */
-    fun needsSwitch(picked: String, keyboardSchema: String, englishNow: Boolean): Boolean =
-        picked.isNotBlank() && picked != keyboardSchema && !englishNow
+    fun needsSwitch(
+        picked: String,
+        keyboardSchema: String,
+        englishNow: Boolean,
+        activeStrategyId: String? = null,
+    ): Boolean {
+        if (picked.isBlank()) return false
+        if (picked.startsWith(InputStrategyStore.STRATEGY_MENU_PREFIX)) {
+            val targetId = picked.removePrefix(InputStrategyStore.STRATEGY_MENU_PREFIX)
+            return targetId.isNotBlank() && targetId != activeStrategyId
+        }
+        return picked != keyboardSchema && !englishNow
+    }
 }

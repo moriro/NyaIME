@@ -1,0 +1,20 @@
+@name="CompactLarge"
+@version="1.0.261213"
+@name_lang_en="Compact Large"
+@name_lang_zh="大键极简"
+@name_lang_zh_tw="大鍵極簡"
+
+id: compact_large
+subtitle: "无侧栏 · 大按键"
+kind: GRID
+rows:
+  - ["1", "2", "3", "#delete"]
+  - ["4", "5", "6", "#space"]
+  - ["7", "8", "9", "-"]
+  - ["#symbol", "#abc", "0", ".", "#enter"]
+widths:
+  "#delete": 1.0
+  "#space": 1.0
+  "#symbol": 0.5
+  "#abc": 0.5
+  "#enter": 1.0

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -265,10 +266,108 @@ object NumberPanelLayouts {
         return parsed
     }
 
-    fun all(context: Context): List<NumberPanelLayout> = builtinPresets + loadCustom(context)
+    fun allMerged(context: Context, rootDir: File = context.filesDir): List<NumberPanelLayout> {
+        val byId = LinkedHashMap<String, NumberPanelLayout>()
+        builtinPresets.forEach { byId[it.id] = it }
+        val entries = NyaimeConfigDirs.listMergedEntries(
+            context = context,
+            rootDir = rootDir,
+            category = ConfigCategory.NUM_PANELS,
+            extensions = setOf(".yaml", ".yml"),
+        )
+        for (entry in entries) {
+            val decoded = decodeYaml(entry.content, builtIn = !entry.isUserOverride)
+            if (decoded != null) byId[decoded.id] = decoded
+        }
+        loadCustom(context).forEach { custom ->
+            if (custom.id !in byId) byId[custom.id] = custom
+        }
+        return byId.values.toList()
+    }
+
+    fun all(context: Context): List<NumberPanelLayout> = allMerged(context)
 
     fun find(context: Context, id: String?): NumberPanelLayout? =
-        id?.let { target -> all(context).firstOrNull { it.id == target } }
+        id?.let { target -> allMerged(context).firstOrNull { it.id == target } }
+
+    fun encodeYaml(panel: NumberPanelLayout): String {
+        val meta = ConfigMetadata(
+            name = panel.name,
+            version = "1.0.261213",
+            localizedNames = mapOf("zh" to panel.name, "en" to panel.name),
+        )
+        val body = buildString {
+            append("id: ").appendLine(AnnotatedYamlHeader.quoteValue(panel.id))
+            append("subtitle: ").appendLine(AnnotatedYamlHeader.quoteValue(panel.subtitle))
+            append("kind: ").appendLine(panel.kind.name)
+            if (panel.rows.isNotEmpty()) {
+                appendLine("rows:")
+                panel.rows.forEach { row ->
+                    val items = row.joinToString(", ") { AnnotatedYamlHeader.quoteValue(it) }
+                    append("  - [").append(items).appendLine("]")
+                }
+            }
+            if (panel.widths.isNotEmpty()) {
+                appendLine("widths:")
+                panel.widths.toSortedMap().forEach { (k, v) ->
+                    append("  ").append(AnnotatedYamlHeader.quoteValue(k)).append(": ").appendLine(v.toString())
+                }
+            }
+        }
+        return AnnotatedYamlHeader.format(meta, body)
+    }
+
+    fun decodeYaml(raw: String, builtIn: Boolean = false): NumberPanelLayout? {
+        val doc = AnnotatedYamlHeader.parse(raw)
+        var id = ""
+        var subtitle = if (builtIn) "" else "自定义面板"
+        var kind = NumberPanelKind.GRID
+        val rows = ArrayList<List<String>>()
+        val widths = LinkedHashMap<String, Float>()
+        var section = ""
+        for (rawLine in doc.body.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val indent = rawLine.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) 0 else it }
+            if (indent == 0) {
+                section = ""
+                val colon = trimmed.indexOf(':')
+                if (colon <= 0) continue
+                val key = trimmed.substring(0, colon).trim()
+                val value = trimmed.substring(colon + 1).trim()
+                when (key) {
+                    "id" -> id = AnnotatedYamlHeader.unquoteValue(value)
+                    "subtitle" -> subtitle = AnnotatedYamlHeader.unquoteValue(value)
+                    "kind" -> kind = runCatching { NumberPanelKind.valueOf(AnnotatedYamlHeader.unquoteValue(value).uppercase()) }
+                        .getOrDefault(NumberPanelKind.GRID)
+                    "rows" -> section = "rows"
+                    "widths" -> section = "widths"
+                }
+            } else if (section == "rows" && trimmed.startsWith("-")) {
+                val parsed = PanelLibrary.parseInlineRow(trimmed.removePrefix("-").trim())
+                if (parsed.isNotEmpty()) rows += parsed
+            } else if (section == "widths") {
+                val colon = trimmed.indexOf(':')
+                if (colon > 0) {
+                    val k = AnnotatedYamlHeader.unquoteValue(trimmed.substring(0, colon).trim())
+                    val v = AnnotatedYamlHeader.unquoteValue(trimmed.substring(colon + 1).trim()).toFloatOrNull()
+                    if (k.isNotEmpty() && v != null && v in 0.5f..3.0f) widths[k] = v
+                }
+            }
+        }
+        if (id.isBlank()) return null
+        val displayName = doc.metadata.resolveDisplayName(fallback = id)
+        val panel = NumberPanelLayout(
+            id = id,
+            name = displayName,
+            subtitle = subtitle,
+            builtIn = builtIn,
+            kind = kind,
+            rows = rows,
+            widths = widths,
+        )
+        return panel.takeIf { it.valid() }
+    }
 
     fun resolveActive(context: Context, activeId: String?): NumberPanelLayout =
         find(context, activeId) ?: builtinPresets.first()
@@ -289,6 +388,14 @@ object NumberPanelLayouts {
             existing + clean
         }
         persistCustom(context, updated)
+        runCatching {
+            NyaimeConfigDirs.writeUserFile(
+                rootDir = context.filesDir,
+                category = ConfigCategory.NUM_PANELS,
+                fileName = "${clean.id}.yaml",
+                content = encodeYaml(clean),
+            )
+        }
         return updated
     }
 
@@ -296,6 +403,13 @@ object NumberPanelLayouts {
     fun deleteCustom(context: Context, id: String): List<NumberPanelLayout> {
         val updated = loadCustom(context).filterNot { it.id == id }
         persistCustom(context, updated)
+        runCatching {
+            NyaimeConfigDirs.deleteUserFile(
+                rootDir = context.filesDir,
+                category = ConfigCategory.NUM_PANELS,
+                fileName = "$id.yaml",
+            )
+        }
         if (SettingsPreferences.getActiveNumberPanelId(context) == id) {
             SettingsPreferences.setActiveNumberPanelId(context, ID_CLASSIC_123)
         }

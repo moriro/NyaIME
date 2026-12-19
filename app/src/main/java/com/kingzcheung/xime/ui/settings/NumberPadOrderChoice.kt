@@ -41,22 +41,13 @@ internal fun NumberPadOrderChoice() {
     val top789 = rememberKeyboardInputPreferences().numberPadTop789
     val colors = MaterialTheme.colorScheme
     Column(Modifier.settingsSearchAnchor("数字位置").fillMaxWidth().padding(16.dp).testTag("number-pad-order")) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // 图标、标题和说明同 SettingsItem，一列对齐。
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(colors.surfaceVariant.copy(alpha = 0.5f)),
-                contentAlignment = Alignment.Center) {
-                Icon(Icons.TwoTone.Dialpad, contentDescription = null, tint = colors.primary, modifier = Modifier.size(22.dp))
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("数字位置", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text("数字键盘最上面一排是 1 2 3 还是 7 8 9", style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant)
-            }
+        Column(Modifier.fillMaxWidth()) {
+            Text("数字位置", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text("数字键盘最上面一排是 1 2 3 还是 7 8 9", style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant)
         }
         Spacer(Modifier.height(10.dp))
-        // 和说明左对齐（16 + 图标 40 + 16 = 56dp 起），两张一样宽，平板上不拉得太宽。
-        BoxWithConstraints(Modifier.padding(start = 56.dp).widthIn(max = SETTINGS_LEGEND_MAX_WIDTH).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.widthIn(max = SETTINGS_LEGEND_MAX_WIDTH).fillMaxWidth()) {
             val spacing = 10.dp
             val cardWidth = (maxWidth - spacing) / 2
             Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {

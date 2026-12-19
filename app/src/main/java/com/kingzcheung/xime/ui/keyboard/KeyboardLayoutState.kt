@@ -93,13 +93,25 @@ fun KeyboardLayoutState.transition(
 fun initialKeyboardLayoutState(
     isAsciiMode: Boolean,
     schemaId: String = "",
-): KeyboardLayoutState = when {
-    isT9Schema(schemaId) && !isAsciiMode -> KeyboardLayoutState.T9Pinyin
-    isStrokeSchema(schemaId) && !isAsciiMode -> KeyboardLayoutState.Stroke
-    isAsciiMode -> KeyboardLayoutState.English
-    isStrokeSchema(schemaId) -> KeyboardLayoutState.Stroke
-    isT9Schema(schemaId) -> KeyboardLayoutState.T9Pinyin
-    else -> KeyboardLayoutState.Chinese
+): KeyboardLayoutState {
+    KeysConfigHelper.activePanelOverride()?.let { panel ->
+        return when (panel.kind) {
+            LayoutKind.T9 -> KeyboardLayoutState.T9Pinyin
+            LayoutKind.STROKE_KEYPAD -> KeyboardLayoutState.Stroke
+            LayoutKind.KANA_KEYPAD -> KeyboardLayoutState.Chinese
+            LayoutKind.HANDWRITING, LayoutKind.NUMBER -> if (isAsciiMode) KeyboardLayoutState.English else KeyboardLayoutState.Chinese
+            LayoutKind.ALPHABETIC, LayoutKind.MERGED, LayoutKind.ZHUYIN ->
+                if (isAsciiMode) KeyboardLayoutState.English else KeyboardLayoutState.Chinese
+        }
+    }
+    return when {
+        isT9Schema(schemaId) && !isAsciiMode -> KeyboardLayoutState.T9Pinyin
+        isStrokeSchema(schemaId) && !isAsciiMode -> KeyboardLayoutState.Stroke
+        isAsciiMode -> KeyboardLayoutState.English
+        isStrokeSchema(schemaId) -> KeyboardLayoutState.Stroke
+        isT9Schema(schemaId) -> KeyboardLayoutState.T9Pinyin
+        else -> KeyboardLayoutState.Chinese
+    }
 }
 
 /**
